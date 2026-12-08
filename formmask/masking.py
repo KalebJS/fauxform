@@ -265,6 +265,29 @@ def _resolve_box(
     return box, score, warn
 
 
+def _redact_spans_in_box(page: pymupdf.Page, box: list[float]) -> bool:
+    """Redact every text span whose bbox intersects ``box``."""
+    rect = pymupdf.Rect(box)
+    blocks = page.get_text("dict")["blocks"]
+    found = False
+    for block in blocks:
+        for line in block.get("lines", []):
+            for span in line.get("spans", []):
+                sx0, sy0, sx1, sy1 = span["bbox"]
+                if (
+                    sx1 < rect.x0 - 5
+                    or sx0 > rect.x1 + 5
+                    or sy1 < rect.y0 - 5
+                    or sy0 > rect.y1 + 5
+                ):
+                    continue
+                page.add_redact_annot(pymupdf.Rect(span["bbox"]), fill=False)
+                found = True
+    if found:
+        page.apply_redactions()
+    return found
+
+
 def _mask_text_path(
     page: pymupdf.Page,
     box: list[float],
@@ -289,6 +312,60 @@ def _mask_text_path(
         color=rgb_from_int(span["color"]),
     )
     return True
+
+
+def _background_is_plain_white(page: pymupdf.Page, box: list[float], dpi: int = 150) -> bool:
+    """Return True if the pixels just outside ``box`` are plain white (mean >= 250)."""
+    img = page_to_numpy(page, dpi=dpi)
+    gray = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
+    H, W = gray.shape
+    pad = 4
+    x0 = int(max(0, pt_to_px(box[0], dpi) - pad))
+    y0 = int(max(0, pt_to_px(box[1], dpi) - pad))
+    x1 = int(min(W, pt_to_px(box[2], dpi) + pad))
+    y1 = int(min(H, pt_to_px(box[3], dpi) + pad))
+    if x1 <= x0 or y1 <= y0:
+        return True
+    region = gray[y0:y1, x0:x1]
+    # Mask the ring just outside the field box (not the box interior).
+    box_x0 = int(pt_to_px(box[0], dpi) - x0)
+    box_y0 = int(pt_to_px(box[1], dpi) - y0)
+    box_x1 = int(pt_to_px(box[2], dpi) - x0)
+    box_y1 = int(pt_to_px(box[3], dpi) - y0)
+    mask = np.zeros_like(region, dtype=bool)
+    mask[:pad, :] = True
+    mask[-pad:, :] = True
+    mask[pad:-pad, :max(0, box_x0)] = True
+    mask[pad:-pad, min(box_x1, region.shape[1] - pad):] = True
+    if not np.any(mask):
+        return True
+    return int(np.mean(region[mask])) >= 250
+
+
+def _raster_box_patch(
+    page: pymupdf.Page,
+    box: list[float],
+    text: str,
+    baseline_pt: float,
+    dpi: int = 300,
+    font_size_pt: float | None = None,
+) -> Image.Image:
+    """Render only ``box``, erase existing ink, draw ``text``, and return a PIL image."""
+    rect = pymupdf.Rect(box)
+    matrix = pymupdf.Matrix(dpi / 72.0, dpi / 72.0)
+    pix = page.get_pixmap(matrix=matrix, clip=rect)
+    patch = pixmap_to_numpy(pix)
+    h, w = patch.shape[:2]
+    # Work in 1px == 1pt so the box maps directly to the patch pixels.
+    patch = _raster_inpaint_and_draw(
+        patch,
+        [0.0, 0.0, float(w), float(h)],
+        text,
+        float(h),
+        dpi=72,
+        font_size_pt=font_size_pt,
+    )
+    return Image.fromarray(patch)
 
 
 def process_field(
@@ -355,6 +432,93 @@ def process_field(
     }, page_img
 
 
+def process_field_text_layer(
+    field: FieldConfig,
+    box: list[float],
+    cache: ValueCache,
+    page: pymupdf.Page,
+    warnings: list[str],
+    dpi: int = 300,
+) -> dict[str, Any]:
+    """Apply masking for one field on a text-layer page; return manifest row."""
+    old_text = page.get_textbox(pymupdf.Rect(box)).strip()
+    value = generate_value(field.name, field.generator, cache, old_text=old_text)
+    status = "unknown"
+    new_text = ""
+    raster_fallback = False
+
+    if field.kind == "text":
+        ok = False
+        if old_text:
+            ok = _mask_text_path(page, box, old_text, value)
+        if ok:
+            status = "replaced"
+            new_text = value
+        else:
+            patch = _raster_box_patch(page, box, value, box[3], dpi=dpi, font_size_pt=field.font_size_pt)
+            bio = io.BytesIO()
+            patch.save(bio, format="PNG")
+            page.insert_image(pymupdf.Rect(box), stream=bio.getvalue())
+            status = "replaced-raster"
+            new_text = value
+            raster_fallback = True
+            warnings.append(f"field {field.name} fell back to raster patch on text page")
+    elif field.kind == "blank":
+        ok = False
+        if old_text:
+            ok = _mask_text_path(page, box, old_text, "")
+        if not ok:
+            ok = _redact_spans_in_box(page, box)
+        if ok:
+            status = "erased"
+            new_text = ""
+        else:
+            patch = _raster_box_patch(page, box, "", box[3], dpi=dpi, font_size_pt=field.font_size_pt)
+            bio = io.BytesIO()
+            patch.save(bio, format="PNG")
+            page.insert_image(pymupdf.Rect(box), stream=bio.getvalue())
+            status = "erased-raster"
+            new_text = ""
+            raster_fallback = True
+            warnings.append(f"field {field.name} fell back to raster patch on text page")
+    elif field.kind == "region":
+        page.add_redact_annot(pymupdf.Rect(box), fill=False)
+        page.apply_redactions(
+            graphics=pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_TOUCHED,
+            images=pymupdf.PDF_REDACT_IMAGE_REMOVE,
+        )
+        if not _background_is_plain_white(page, box):
+            patch = _raster_box_patch(page, box, "", box[3], dpi=dpi, font_size_pt=field.font_size_pt)
+            bio = io.BytesIO()
+            patch.save(bio, format="PNG")
+            page.insert_image(pymupdf.Rect(box), stream=bio.getvalue())
+        status = "erased"
+        new_text = ""
+    elif field.kind == "overlay_image":
+        image_path = Path(field.generator.get("image", ""))
+        if image_path.exists():
+            page.insert_image(pymupdf.Rect(box), filename=str(image_path))
+            status = "overlay"
+            new_text = value
+        else:
+            status = "overlay-missing"
+            new_text = value
+
+    return {
+        "name": field.name,
+        "page": field.page,
+        "kind": field.kind,
+        "box_ref": field.box,
+        "box_target": box,
+        "old_text": old_text,
+        "new_text": new_text,
+        "generator": field.generator.get("type", "blank"),
+        "status": status,
+        "raster_fallback": raster_fallback,
+        "verify": field.verify,
+    }
+
+
 def process_document(
     input_path: Path,
     output_path: Path,
@@ -390,33 +554,20 @@ def process_document(
 
     for page_index, field_list in pages_with_fields.items():
         page = doc[page_index]
-        # Decide per-page strategy.
-        needs_raster = False
-        if not page_has_text_layer(page):
-            needs_raster = True
+        if page_has_text_layer(page):
+            # Text-layer pages are always processed in PDF space.
+            for field, box, score in field_list:
+                row = process_field_text_layer(field, box, cache, page, warnings, dpi=300)
+                row["anchor_score"] = score
+                fields_out.append(row)
         else:
-            for field, box, _ in field_list:
-                if field.kind in ("region", "overlay_image", "blank"):
-                    needs_raster = True
-                    break
-                if field.kind == "text":
-                    old = page.get_textbox(pymupdf.Rect(box)).strip()
-                    if not old or find_span(page, old) is None:
-                        needs_raster = True
-                        break
-
-        if needs_raster:
+            # Image-only pages: full-page raster path.
             page_img = page_to_numpy(page, dpi=300)
             for field, box, score in field_list:
                 row, page_img = process_field(field, box, cache, page_img, page, dpi=300)
                 row["anchor_score"] = score
                 fields_out.append(row)
             _replace_page_with_image(doc, page_index, Image.fromarray(page_img))
-        else:
-            for field, box, score in field_list:
-                row, _ = process_field(field, box, cache, None, page, dpi=300)
-                row["anchor_score"] = score
-                fields_out.append(row)
 
     doc.save(str(output_path), garbage=4, deflate=True)
     doc.close()
