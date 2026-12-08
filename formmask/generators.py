@@ -222,10 +222,11 @@ def generate_value(field_name: str, generator: dict[str, Any], cache: ValueCache
         return str(cache.get(field_name, generator, lambda r: _make_digits(r, groups, separator)))
     if gtype == "date":
         fmt_cfg = generator.get("format", "auto")
-        if fmt_cfg == "auto":
-            fmt = _detect_date_format(old_text) or "%m/%d/%Y"
+        if old_text:
+            # Preserve the original punctuation pattern when the old value is known.
+            fmt = _detect_date_format(old_text) or (fmt_cfg if fmt_cfg != "auto" else "%m/%d/%Y")
         else:
-            fmt = fmt_cfg
+            fmt = fmt_cfg if fmt_cfg != "auto" else "%m/%d/%Y"
         min_age = int(generator.get("min_age", 18))
         max_age = int(generator.get("max_age", 90))
         return str(cache.get(field_name, generator, lambda r: _make_date(r, fmt, min_age, max_age)))
