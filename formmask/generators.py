@@ -215,7 +215,11 @@ def generate_value(field_name: str, generator: dict[str, Any], cache: ValueCache
         if separator_cfg == "auto" or groups_cfg is None:
             detected_groups, detected_sep = _detect_digit_pattern(old_text)
             groups = groups_cfg if groups_cfg is not None else detected_groups
-            separator = separator_cfg if separator_cfg != "auto" else detected_sep
+            if separator_cfg == "auto":
+                # Default to "-" when there is no old value to mimic.
+                separator = detected_sep if old_text else "-"
+            else:
+                separator = separator_cfg
         else:
             groups = groups_cfg
             separator = separator_cfg

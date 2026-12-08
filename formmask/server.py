@@ -28,10 +28,12 @@ HTML = """
 <title>formmask annotator</title>
 <style>
 body { font-family: sans-serif; margin: 0; display: flex; height: 100vh; }
-#left { flex: 1; overflow: auto; position: relative; touch-action: none; }
+#left { flex: 1; overflow: auto; position: relative; touch-action: none; display: flex; align-items: flex-start; justify-content: flex-start; }
 #right { width: 320px; border-left: 1px solid #ccc; padding: 10px; overflow: auto; }
 #canvas { position: absolute; top: 0; left: 0; cursor: crosshair; }
-#img { display: block; user-select: none; }
+#img { display: block; user-select: none; max-width: 100%; max-height: calc(100vh - 120px); object-fit: contain; }
+#readout { font-size: 12px; color: #555; margin-top: 4px; }
+.rect { position: absolute; border: 2px dashed red; pointer-events: none; }
 .row { margin-bottom: 6px; }
 .row input, .row select { width: 100%; box-sizing: border-box; }
 button { margin-top: 6px; }
@@ -59,6 +61,7 @@ button { margin-top: 6px; }
   <button id="load">Load</button>
   <hr>
   <p>Drag on the image to draw a field box.</p>
+  <div id="readout">Box (pt): —</div>
   <div id="fields"></div>
   <button id="add">Add field</button>
   <hr>
@@ -83,25 +86,42 @@ function loadImage() {
   $('img').src = `/api/page?pdf=${encodeURIComponent(pdf)}&page=${page}&dpi=${dpi}`;
 }
 
+function imageScale() {
+  const img = $('img');
+  if (!img.naturalWidth || !img.clientWidth) return 1;
+  return img.naturalWidth / img.clientWidth;
+}
+
 $('load').onclick = loadImage;
 $('img').onload = () => {
   const c = $('canvas');
-  c.width = $('img').naturalWidth; c.height = $('img').naturalHeight;
-  c.style.width = $('img').width + 'px'; c.style.height = $('img').height + 'px';
+  c.width = $('img').clientWidth; c.height = $('img').clientHeight;
+  c.style.width = $('img').clientWidth + 'px'; c.style.height = $('img').clientHeight + 'px';
   drawRects();
 };
 
 function toDoc(x, y) {
-  const img = $('img');
-  return { x: x * 72 / $('dpi').value, y: y * 72 / $('dpi').value };
+  const scale = imageScale();
+  const dpi = $('dpi').value;
+  return { x: x * scale * 72 / dpi, y: y * scale * 72 / dpi };
+}
+
+function toScreen(pt) {
+  const scale = imageScale();
+  const dpi = $('dpi').value;
+  return pt * dpi / 72 / scale;
+}
+
+function updateReadout(l, t, r, b) {
+  const p0 = toDoc(l, t), p1 = toDoc(r, b);
+  $('readout').textContent = `Box (pt): [${p0.x.toFixed(1)}, ${p0.y.toFixed(1)}, ${p1.x.toFixed(1)}, ${p1.y.toFixed(1)}]`;
 }
 
 $('canvas').addEventListener('pointerdown', e => {
   const rect = $('canvas').getBoundingClientRect();
   start = { x: e.clientX - rect.left, y: e.clientY - rect.top };
   rectEl = document.createElement('div');
-  rectEl.style.position = 'absolute';
-  rectEl.style.border = '2px dashed red';
+  rectEl.className = 'rect';
   rectEl.style.background = 'rgba(255,0,0,0.1)';
   $('left').appendChild(rectEl);
 });
@@ -110,8 +130,10 @@ $('canvas').addEventListener('pointermove', e => {
   const rect = $('canvas').getBoundingClientRect();
   const x = e.clientX - rect.left, y = e.clientY - rect.top;
   const l = Math.min(start.x, x), t = Math.min(start.y, y);
+  const r = Math.max(start.x, x), b = Math.max(start.y, y);
   rectEl.style.left = l + 'px'; rectEl.style.top = t + 'px';
   rectEl.style.width = Math.abs(x - start.x) + 'px'; rectEl.style.height = Math.abs(y - start.y) + 'px';
+  updateReadout(l, t, r, b);
 });
 $('canvas').addEventListener('pointerup', e => {
   const rect = $('canvas').getBoundingClientRect();
@@ -143,17 +165,16 @@ function renderFields() {
 }
 
 function drawRects() {
-  document.querySelectorAll('div[style*="border: 2px dashed red"]').forEach(e => e.remove());
+  document.querySelectorAll('.rect').forEach(e => e.remove());
   const img = $('img');
+  if (!img.naturalWidth) return;
   fields.forEach(f => {
     const d = document.createElement('div');
-    d.style.position = 'absolute';
-    d.style.border = '2px dashed red';
-    const dpi = $('dpi').value;
-    d.style.left = (f.box[0] * dpi / 72) + 'px';
-    d.style.top = (f.box[1] * dpi / 72) + 'px';
-    d.style.width = ((f.box[2]-f.box[0]) * dpi / 72) + 'px';
-    d.style.height = ((f.box[3]-f.box[1]) * dpi / 72) + 'px';
+    d.className = 'rect';
+    d.style.left = toScreen(f.box[0]) + 'px';
+    d.style.top = toScreen(f.box[1]) + 'px';
+    d.style.width = (toScreen(f.box[2]) - toScreen(f.box[0])) + 'px';
+    d.style.height = (toScreen(f.box[3]) - toScreen(f.box[1])) + 'px';
     $('left').appendChild(d);
   });
 }
@@ -241,6 +262,26 @@ def create_app(config_path: Path | None = None) -> FastAPI:
 
     @app.post("/api/config")
     def export_config(raw: dict[str, Any]) -> str:
+        # Accept the annotator's compact payload and the full config schema.
+        if "reference" not in raw and "pdf" in raw:
+            raw = {
+                "version": raw.get("version", 1),
+                "name": raw.get("name", "annotated"),
+                "reference": {
+                    "pdf": raw["pdf"],
+                    "page": raw.get("page", 1),
+                    "dpi": raw.get("dpi", 150),
+                },
+                "defaults": raw.get(
+                    "defaults",
+                    {"search_radius": 60, "min_anchor_score": 0.72, "font_family": "auto"},
+                ),
+                "fields": raw.get("fields", []),
+            }
+        for f in raw.get("fields", []):
+            gen = f.get("generator")
+            if isinstance(gen, str):
+                f["generator"] = {"type": gen}
         # Write next to the reference PDF.
         pdf = raw.get("reference", {}).get("pdf", "")
         out = Path(pdf).parent / "annotated.yaml" if pdf else Path("annotated.yaml")

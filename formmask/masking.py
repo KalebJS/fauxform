@@ -120,6 +120,33 @@ def _measure_ink_height(gray: np.ndarray, box_px: list[int], paper: int | None =
     return float(ys[-1] - ys[0] + 1)
 
 
+def _ink_bottom_px(
+    gray: np.ndarray,
+    box_px: list[int],
+    paper: int | None = None,
+) -> int | None:
+    """Return y coordinate of the bottom-most original ink row inside ``box_px``.
+
+    Rule rows are ignored.  Returns ``None`` if the box contains no ink.
+    """
+    x0, y0, x1, y1 = box_px
+    roi = gray[y0:y1, x0:x1]
+    if roi.size == 0:
+        return None
+    paper = int(np.median(roi)) if paper is None else paper
+    ink = (paper - roi) > 45
+
+    row_coverage = ink.mean(axis=1)
+    rule_rows = row_coverage > 0.55
+    ink_clean = ink.copy()
+    ink_clean[rule_rows, :] = False
+
+    rows = np.any(ink_clean, axis=1)
+    if not np.any(rows):
+        return None
+    return int(y0 + int(np.where(rows)[0][-1]))
+
+
 def _raster_inpaint_and_draw(
     page_img: np.ndarray,
     box_pt: list[float],
@@ -151,6 +178,12 @@ def _raster_inpaint_and_draw(
     ink_clean = ink.copy()
     ink_clean[rule_rows, :] = False
 
+    # Measure the original ink baseline before erasing.
+    ink_bottom_px = _ink_bottom_px(gray, [x0, y0, x1, y1], paper=paper)
+    box_h_px = pt_to_px(box_pt[3] - box_pt[1], dpi)
+    if ink_bottom_px is None:
+        ink_bottom_px = int(pt_to_px(box_pt[3], dpi) - 0.18 * box_h_px)
+
     kernel = np.ones((3, 3), np.uint8)
     mask = cv2.dilate(ink_clean.astype(np.uint8) * 255, kernel, iterations=1)
 
@@ -166,7 +199,6 @@ def _raster_inpaint_and_draw(
             font_px = font_size_pt * dpi / 72.0
         else:
             h_ink = _measure_ink_height(gray, [x0, y0, x1, y1], paper=paper)
-            box_h_px = pt_to_px(box_pt[3] - box_pt[1], dpi)
             # Clamp the measured ink height to survive a bad measurement.
             lo = 0.6 * box_h_px * 0.62
             hi = 1.4 * box_h_px * 0.62
@@ -178,7 +210,10 @@ def _raster_inpaint_and_draw(
         # Color: darkest 5% of original glyph pixels.
         color = _sample_glyph_color(roi, ink.astype(bool))
         x = pt_to_px(box_pt[0], dpi)
-        y = pt_to_px(baseline_pt, dpi)
+        # Place the text so its glyph bounding-box bottom sits at the
+        # measured original ink bottom, accounting for descenders.
+        bbox = draw.textbbox((0, 0), text, font=font, anchor="ls")
+        y = ink_bottom_px - bbox[3]
         draw.text((x, y), text, fill=color, font=font, anchor="ls")
         img = np.array(pil)
 
@@ -484,7 +519,7 @@ def process_field_text_layer(
     elif field.kind == "region":
         page.add_redact_annot(pymupdf.Rect(box), fill=False)
         page.apply_redactions(
-            graphics=pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_TOUCHED,
+            graphics=pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED,
             images=pymupdf.PDF_REDACT_IMAGE_REMOVE,
         )
         if not _background_is_plain_white(page, box):

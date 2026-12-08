@@ -55,14 +55,17 @@ def generate_review(out_dir: Path, input_dir: Path | None = None) -> Path:
             after = _crop_pdf_page(out_pdf, page_index, box, dpi=200)
             b64_before = base64.b64encode(before).decode("ascii")
             b64_after = base64.b64encode(after).decode("ascii")
+            display_fld = dict(fld)
+            if display_fld.get("anchor_score") is None:
+                display_fld["anchor_score"] = "—"
             rows.append(
                 f"""<tr data-field="{fld['name']}">
                 <td><input type="checkbox" data-field="{fld['name']}"></td>
                 <td>{input_name}</td>
                 <td>{fld['name']}</td>
-                <td><img src="data:image/png;base64,{b64_before}" alt="before"></td>
-                <td><img src="data:image/png;base64,{b64_after}" alt="after"></td>
-                <td><pre>{json.dumps(fld, indent=2)}</pre></td>
+                <td><img class="crop" src="data:image/png;base64,{b64_before}" alt="before"></td>
+                <td><img class="crop" src="data:image/png;base64,{b64_after}" alt="after"></td>
+                <td><details><summary>manifest</summary><pre>{json.dumps(display_fld, indent=2, ensure_ascii=False)}</pre></details></td>
                 </tr>"""
             )
 
@@ -73,15 +76,35 @@ def generate_review(out_dir: Path, input_dir: Path | None = None) -> Path:
 <title>formmask review</title>
 <style>
   body {{ font-family: sans-serif; margin: 20px; }}
-  table {{ border-collapse: collapse; width: 100%; }}
-  th, td {{ border: 1px solid #ccc; padding: 8px; vertical-align: top; }}
-  img {{ max-width: 300px; }}
-  pre {{ font-size: 10px; max-width: 300px; overflow: auto; }}
+  #controls {{ margin-bottom: 10px; }}
+  table {{ border-collapse: collapse; width: 100%; table-layout: fixed; }}
+  th, td {{ border: 1px solid #ccc; padding: 8px; vertical-align: top; overflow-wrap: anywhere; }}
+  thead th {{ position: sticky; top: 0; background: #fff; z-index: 1; }}
+  .crop {{ max-height: 110px; max-width: 100%; width: auto; display: block; }}
+  pre {{ font-size: 10px; max-width: 100%; overflow: auto; }}
+  .col-ok {{ width: 50px; }}
+  .col-doc {{ width: 120px; }}
+  .col-field {{ width: 120px; }}
+  .col-before {{ width: 18%; }}
+  .col-after {{ width: 18%; }}
+  .col-manifest {{ width: auto; }}
 </style>
 </head>
 <body>
 <h1>formmask review</h1>
+<div id="controls">
+  <label><input type="checkbox" id="hideTicked"> hide ticked</label>
+  <span id="counter"></span>
+</div>
 <table>
+<colgroup>
+  <col class="col-ok">
+  <col class="col-doc">
+  <col class="col-field">
+  <col class="col-before">
+  <col class="col-after">
+  <col class="col-manifest">
+</colgroup>
 <thead>
 <tr><th>OK</th><th>Doc</th><th>Field</th><th>Before</th><th>After</th><th>Manifest</th></tr>
 </thead>
@@ -89,6 +112,23 @@ def generate_review(out_dir: Path, input_dir: Path | None = None) -> Path:
 {''.join(rows)}
 </tbody>
 </table>
+<script>
+const rows = document.querySelectorAll('tbody tr');
+const hideTicked = document.getElementById('hideTicked');
+const counter = document.getElementById('counter');
+function update() {{
+  let reviewed = 0;
+  rows.forEach(r => {{
+    const cb = r.querySelector('input[type="checkbox"]');
+    if (cb.checked) reviewed++;
+    r.style.display = hideTicked.checked && cb.checked ? 'none' : '';
+  }});
+  counter.textContent = reviewed + ' / ' + rows.length + ' reviewed';
+}}
+hideTicked.addEventListener('change', update);
+rows.forEach(r => r.querySelector('input[type="checkbox"]').addEventListener('change', update));
+update();
+</script>
 </body>
 </html>"""
 

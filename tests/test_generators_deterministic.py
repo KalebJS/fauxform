@@ -17,10 +17,10 @@ def test_generators_deterministic() -> None:
     assert generate_value("holder_name", gen_name, c1a) == generate_value("holder_name", gen_name, c1b)
     assert generate_value("holder_name", gen_name, c1a) != generate_value("holder_name", gen_name, c2)
 
-    # Digits respects group widths.
+    # Digits respects group widths; defaults to "-" when no old text.
     g = {"type": "digits", "groups": [3, 3, 4]}
     v = generate_value("acct", g, ValueCache(seed1))
-    parts = v.split()
+    parts = v.split("-")
     assert [len(p) for p in parts] == [3, 3, 4]
 
     # Date respects format.
@@ -37,6 +37,17 @@ def test_digits_auto_format_preserves_pattern() -> None:
     assert re.fullmatch(r"\d{4}-\d{4}-\d{4}", v)
     # Spaces.
     v = generate_value("acct2", g, cache, old_text="9142 8704 2135")
+    assert re.fullmatch(r"\d{4} \d{4} \d{4}", v)
+
+
+def test_digits_defaults_to_dash_when_no_old_text() -> None:
+    cache = ValueCache(seed_for("cfg", "a.pdf", 1))
+    g = {"type": "digits", "groups": [4, 4, 4]}
+    v = generate_value("acct", g, cache, old_text="")
+    assert re.fullmatch(r"\d{4}-\d{4}-\d{4}", v)
+    # Explicit separator overrides the default.
+    g = {"type": "digits", "groups": [4, 4, 4], "separator": " "}
+    v = generate_value("acct2", g, cache, old_text="")
     assert re.fullmatch(r"\d{4} \d{4} \d{4}", v)
 
 
