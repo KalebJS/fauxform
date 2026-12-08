@@ -28,10 +28,10 @@ HTML = """
 <title>formmask annotator</title>
 <style>
 body { font-family: sans-serif; margin: 0; display: flex; height: 100vh; }
-#left { flex: 1; overflow: auto; position: relative; touch-action: none; display: flex; align-items: flex-start; justify-content: flex-start; }
-#right { width: 320px; border-left: 1px solid #ccc; padding: 10px; overflow: auto; }
+#left { flex: 1; min-width: 0; overflow: auto; position: relative; touch-action: none; }
+#right { width: 280px; border-left: 1px solid #ccc; padding: 10px; overflow: auto; }
 #canvas { position: absolute; top: 0; left: 0; cursor: crosshair; }
-#img { display: block; user-select: none; max-width: 100%; max-height: calc(100vh - 120px); object-fit: contain; }
+#img { display: block; user-select: none; width: 100%; height: auto; }
 #readout { font-size: 12px; color: #555; margin-top: 4px; }
 .rect { position: absolute; border: 2px dashed red; pointer-events: none; }
 .row { margin-bottom: 6px; }

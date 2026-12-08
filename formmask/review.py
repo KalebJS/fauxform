@@ -58,11 +58,12 @@ def generate_review(out_dir: Path, input_dir: Path | None = None) -> Path:
             display_fld = dict(fld)
             if display_fld.get("anchor_score") is None:
                 display_fld["anchor_score"] = "—"
+            gen_type = display_fld.get("generator", "")
             rows.append(
                 f"""<tr data-field="{fld['name']}">
                 <td><input type="checkbox" data-field="{fld['name']}"></td>
                 <td>{input_name}</td>
-                <td>{fld['name']}</td>
+                <td>{fld['name']} · {gen_type}</td>
                 <td><img class="crop" src="data:image/png;base64,{b64_before}" alt="before"></td>
                 <td><img class="crop" src="data:image/png;base64,{b64_after}" alt="after"></td>
                 <td><details><summary>manifest</summary><pre>{json.dumps(display_fld, indent=2, ensure_ascii=False)}</pre></details></td>
@@ -84,10 +85,11 @@ def generate_review(out_dir: Path, input_dir: Path | None = None) -> Path:
   pre {{ font-size: 10px; max-width: 100%; overflow: auto; }}
   .col-ok {{ width: 50px; }}
   .col-doc {{ width: 120px; }}
-  .col-field {{ width: 120px; }}
-  .col-before {{ width: 18%; }}
-  .col-after {{ width: 18%; }}
+  .col-field {{ width: 140px; }}
+  .col-before {{ width: 33%; }}
+  .col-after {{ width: 33%; }}
   .col-manifest {{ width: auto; }}
+  th:nth-child(3) {{ width: 140px; }}
 </style>
 </head>
 <body>

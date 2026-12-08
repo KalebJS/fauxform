@@ -61,6 +61,16 @@ def test_review_page(samples: Path, tmp_path: Path) -> None:
     assert 'table-layout: fixed;' in html
     assert 'thead th { position: sticky; top: 0;' in html
 
+    # Column widths: field header fixed, crop columns 33% each.
+    assert '.col-field { width: 140px; }' in html
+    assert '.col-before { width: 33%; }' in html
+    assert '.col-after { width: 33%; }' in html
+    assert 'th:nth-child(3) { width: 140px; }' in html
+
+    # Generator type shown next to the field name.
+    assert 'holder_name · person_name' in html
+    assert 'account_number · digits' in html
+
     # Manifest is collapsed into details/summary.
     assert '<details>' in html and '<summary>manifest</summary>' in html
 
