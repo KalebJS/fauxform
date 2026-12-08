@@ -111,11 +111,54 @@ def _make_phone(r: random.Random) -> str:
     return f"({area}) {prefix:03d}-{line:04d}"
 
 
-def _make_digits(r: random.Random, groups: list[int]) -> str:
+def _detect_digit_pattern(text: str) -> tuple[list[int], str]:
+    """Detect group widths and separator from a digit string."""
+    if not text:
+        return [4], " "
+    # Most frequent non-digit character is the separator.
+    counts: dict[str, int] = {}
+    for ch in text:
+        if not ch.isdigit():
+            counts[ch] = counts.get(ch, 0) + 1
+    if counts:
+        separator = max(counts, key=counts.get)
+    else:
+        separator = " "
+    parts = text.split(separator)
+    groups = [len(part) for part in parts]
+    return groups, separator
+
+
+def _make_digits(r: random.Random, groups: list[int], separator: str) -> str:
     chars = []
     for length in groups:
         chars.append("".join(r.choice(string.digits) for _ in range(length)))
-    return " ".join(chars)
+    return separator.join(chars)
+
+
+_DATE_FORMATS = (
+    "%Y-%m-%d",
+    "%m/%d/%Y",
+    "%d/%m/%Y",
+    "%m-%d-%Y",
+    "%B %d, %Y",
+    "%d %b %Y",
+    "%Y%m%d",
+)
+
+
+def _detect_date_format(text: str) -> str | None:
+    from datetime import datetime
+
+    if not text:
+        return None
+    for fmt in _DATE_FORMATS:
+        try:
+            datetime.strptime(text.strip(), fmt)
+            return fmt
+        except ValueError:
+            continue
+    return None
 
 
 def _make_date(r: random.Random, fmt: str, min_age: int, max_age: int) -> str:
@@ -154,7 +197,7 @@ def _make_blank(_r: random.Random) -> str:
     return ""
 
 
-def generate_value(field_name: str, generator: dict[str, Any], cache: ValueCache) -> str:
+def generate_value(field_name: str, generator: dict[str, Any], cache: ValueCache, old_text: str = "") -> str:
     gtype = generator.get("type", "blank")
     makers: dict[str, Callable[[random.Random], Any]] = {
         "person_name": _make_name,
@@ -167,10 +210,22 @@ def generate_value(field_name: str, generator: dict[str, Any], cache: ValueCache
         "blank": _make_blank,
     }
     if gtype == "digits":
-        groups = generator.get("groups", [4])
-        return str(cache.get(field_name, generator, lambda r: _make_digits(r, groups)))
+        separator_cfg = generator.get("separator", "auto")
+        groups_cfg = generator.get("groups")
+        if separator_cfg == "auto" or groups_cfg is None:
+            detected_groups, detected_sep = _detect_digit_pattern(old_text)
+            groups = groups_cfg if groups_cfg is not None else detected_groups
+            separator = separator_cfg if separator_cfg != "auto" else detected_sep
+        else:
+            groups = groups_cfg
+            separator = separator_cfg
+        return str(cache.get(field_name, generator, lambda r: _make_digits(r, groups, separator)))
     if gtype == "date":
-        fmt = generator.get("format", "%m/%d/%Y")
+        fmt_cfg = generator.get("format", "auto")
+        if fmt_cfg == "auto":
+            fmt = _detect_date_format(old_text) or "%m/%d/%Y"
+        else:
+            fmt = fmt_cfg
         min_age = int(generator.get("min_age", 18))
         max_age = int(generator.get("max_age", 90))
         return str(cache.get(field_name, generator, lambda r: _make_date(r, fmt, min_age, max_age)))
