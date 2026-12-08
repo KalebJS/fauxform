@@ -42,6 +42,7 @@ class FieldConfig:
     anchor: AnchorConfig | None = None
     generator: dict[str, Any] = field(default_factory=dict)
     verify: bool = True
+    font_size_pt: float | None = None
 
     def __post_init__(self) -> None:
         if self.kind not in KINDS:
@@ -102,6 +103,7 @@ def load_config(path: Path | str) -> Config:
                 anchor=anchor,
                 generator=dict(fd.get("generator", {"type": "blank"})),
                 verify=bool(fd.get("verify", True)),
+                font_size_pt=float(fd["font_size_pt"]) if fd.get("font_size_pt") is not None else None,
             )
         )
     return Config(

@@ -95,12 +95,38 @@ def _sample_glyph_color(gray: np.ndarray, mask: np.ndarray) -> tuple[int, int, i
     return (0, 0, 0)
 
 
+def _measure_ink_height(gray: np.ndarray, box_px: list[int], paper: int | None = None) -> float:
+    """Return glyph bounding-box height in pixels inside ``box_px``.
+
+    Rule rows (high horizontal ink coverage) are ignored.
+    """
+    x0, y0, x1, y1 = box_px
+    roi = gray[y0:y1, x0:x1]
+    if roi.size == 0:
+        return float(y1 - y0) * 0.62
+    paper = int(np.median(roi)) if paper is None else paper
+    ink = (paper - roi) > 45
+
+    # Drop rows that look like rules.
+    row_coverage = ink.mean(axis=1)
+    rule_rows = row_coverage > 0.55
+    ink_clean = ink.copy()
+    ink_clean[rule_rows, :] = False
+
+    rows = np.any(ink_clean, axis=1)
+    if not np.any(rows):
+        return float(y1 - y0) * 0.62
+    ys = np.where(rows)[0]
+    return float(ys[-1] - ys[0] + 1)
+
+
 def _raster_inpaint_and_draw(
     page_img: np.ndarray,
     box_pt: list[float],
     text: str,
     baseline_pt: float,
     dpi: int = 300,
+    font_size_pt: float | None = None,
 ) -> np.ndarray:
     """Apply ink-mask inpaint and draw replacement text on a full-page RGB image."""
     img = page_img.copy()
@@ -136,8 +162,18 @@ def _raster_inpaint_and_draw(
     if text:
         pil = Image.fromarray(img)
         draw = ImageDraw.Draw(pil)
-        # Font size in pixels: pt * dpi / 72.
-        font_size = max(8, (box_pt[3] - box_pt[1]) * dpi / 72.0)
+        if font_size_pt is not None:
+            font_px = font_size_pt * dpi / 72.0
+        else:
+            h_ink = _measure_ink_height(gray, [x0, y0, x1, y1], paper=paper)
+            box_h_px = pt_to_px(box_pt[3] - box_pt[1], dpi)
+            # Clamp the measured ink height to survive a bad measurement.
+            lo = 0.6 * box_h_px * 0.62
+            hi = 1.4 * box_h_px * 0.62
+            h_ink = max(lo, min(hi, h_ink))
+            # Helvetica/Arial cap height ≈ 0.72 em.
+            font_px = h_ink / 0.72
+        font_size = max(8, int(round(font_px)))
         font = _pil_font(font_size)
         # Color: darkest 5% of original glyph pixels.
         color = _sample_glyph_color(roi, ink.astype(bool))
@@ -274,7 +310,7 @@ def process_field(
             ok = _mask_text_path(page, box, old_text, "")
             status = "erased" if ok else "erased-raster"
         if not ok or not page_has_text_layer(page):
-            page_img = _raster_inpaint_and_draw(page_img, box, "", box[3], dpi=dpi)
+            page_img = _raster_inpaint_and_draw(page_img, box, "", box[3], dpi=dpi, font_size_pt=field.font_size_pt)
             status = "erased-raster"
         new_text = ""
     elif field.kind == "text":
@@ -284,15 +320,15 @@ def process_field(
                 status = "replaced"
                 new_text = value
             else:
-                page_img = _raster_inpaint_and_draw(page_img, box, value, box[3], dpi=dpi)
+                page_img = _raster_inpaint_and_draw(page_img, box, value, box[3], dpi=dpi, font_size_pt=field.font_size_pt)
                 status = "replaced-raster"
                 new_text = value
         else:
-            page_img = _raster_inpaint_and_draw(page_img, box, value, box[3], dpi=dpi)
+            page_img = _raster_inpaint_and_draw(page_img, box, value, box[3], dpi=dpi, font_size_pt=field.font_size_pt)
             status = "replaced-raster"
             new_text = value
     elif field.kind == "region":
-        page_img = _raster_inpaint_and_draw(page_img, box, "", box[3], dpi=dpi)
+        page_img = _raster_inpaint_and_draw(page_img, box, "", box[3], dpi=dpi, font_size_pt=field.font_size_pt)
         status = "erased"
         new_text = ""
     elif field.kind == "overlay_image":
