@@ -1,0 +1,28 @@
+[project]
+name = "formmask"
+version = "0.2.0"
+description = "Mask fields in families of fixed-layout PDFs and emit a ground-truth manifest"
+requires-python = ">=3.10"
+dependencies = [
+  "pymupdf>=1.23",
+  "numpy",
+  "opencv-python-headless",
+  "pillow",
+  "pyyaml",
+  "fastapi",
+  "uvicorn",
+  "jinja2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "httpx", "reportlab"]
+
+[project.scripts]
+formmask = "formmask.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["formmask*"]
