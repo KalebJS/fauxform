@@ -43,6 +43,7 @@ class FieldConfig:
     generator: dict[str, Any] = field(default_factory=dict)
     verify: bool = True
     font_size_pt: float | None = None
+    erase_graphics: Literal["bands", "touched", "none"] = "bands"
 
     def __post_init__(self) -> None:
         if self.kind not in KINDS:
@@ -52,6 +53,10 @@ class FieldConfig:
             raise ValueError(f"Unknown generator {gtype!r} for field {self.name}")
         if len(self.box) != 4:
             raise ValueError(f"box must have 4 values, got {self.box!r}")
+        if self.erase_graphics not in ("bands", "touched", "none"):
+            raise ValueError(
+                f"erase_graphics must be bands/touched/none, got {self.erase_graphics!r}"
+            )
 
 
 @dataclass
@@ -104,6 +109,7 @@ def load_config(path: Path | str) -> Config:
                 generator=dict(fd.get("generator", {"type": "blank"})),
                 verify=bool(fd.get("verify", True)),
                 font_size_pt=float(fd["font_size_pt"]) if fd.get("font_size_pt") is not None else None,
+                erase_graphics=fd.get("erase_graphics", "bands"),
             )
         )
     return Config(

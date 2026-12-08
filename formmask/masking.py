@@ -15,7 +15,7 @@ from formmask.anchors import search_anchor
 from formmask.config import Config, FieldConfig
 from formmask.generators import ValueCache, generate_value, make_signature_image, seed_for
 from formmask.registration import Registration
-from formmask.render import page_to_numpy, pt_to_px
+from formmask.render import page_to_numpy, pixmap_to_numpy, pt_to_px
 
 
 def map_font(font_name: str) -> str:
@@ -377,6 +377,97 @@ def _background_is_plain_white(page: pymupdf.Page, box: list[float], dpi: int = 
     return int(np.mean(region[mask])) >= 250
 
 
+def _rule_y_positions(page: pymupdf.Page, box: list[float]) -> list[float]:
+    """Return y coordinates of horizontal rules that cross ``box``.
+
+    A rule is a vector path whose bounding rectangle is very thin and
+    substantially wider than the box.
+    """
+    bx0, by0, bx1, by1 = box
+    box_width = bx1 - bx0
+    positions: list[float] = []
+    for d in page.get_drawings():
+        rect = d.get("rect")
+        if rect is None:
+            continue
+        # PyMuPDF Rect is normalised; width/height may be 0 for degenerate lines.
+        if rect.height >= 2 or rect.width <= 1.25 * box_width:
+            continue
+        rx0, ry0, rx1, ry1 = rect
+        # Must cross the box horizontally and pass through its vertical range.
+        if rx1 <= bx0 or rx0 >= bx1:
+            continue
+        cy = (ry0 + ry1) / 2.0
+        if by0 < cy < by1:
+            positions.append(cy)
+    # Deduplicate within 1 pt and sort.
+    positions.sort()
+    deduped: list[float] = []
+    for y in positions:
+        if not deduped or abs(y - deduped[-1]) > 1.0:
+            deduped.append(y)
+    return deduped
+
+
+def _band_boxes(box: list[float], rule_ys: list[float], inset: float = 1.5) -> list[list[float]]:
+    """Split ``box`` into horizontal bands between ``rule_ys``.
+
+    Each band is inset by ``inset`` points from the neighbouring rule so the
+    redaction region does not touch the rule itself.
+    """
+    bx0, by0, bx1, by1 = box
+    bounds = [by0] + sorted(rule_ys) + [by1]
+    bands: list[list[float]] = []
+    for i in range(len(bounds) - 1):
+        top = bounds[i]
+        bottom = bounds[i + 1]
+        if i > 0:
+            top += inset
+        if i + 1 < len(bounds) - 1:
+            bottom -= inset
+        if bottom > top:
+            bands.append([bx0, top, bx1, bottom])
+    return bands
+
+
+def _redact_region_bands(
+    page: pymupdf.Page,
+    box: list[float],
+    erase_graphics: str,
+    dpi: int = 300,
+    font_size_pt: float | None = None,
+) -> None:
+    """Erase the inside of a region field while keeping crossing rules."""
+    rect = pymupdf.Rect(box)
+
+    if erase_graphics == "none":
+        bands: list[list[float]] = []
+    elif erase_graphics == "touched":
+        bands = [list(rect)]
+    else:  # default "bands"
+        rules = _rule_y_positions(page, box)
+        bands = _band_boxes(box, rules)
+        if not bands:
+            bands = [list(rect)]
+
+    for band in bands:
+        page.add_redact_annot(pymupdf.Rect(band), fill=False)
+
+    if bands:
+        page.apply_redactions(
+            graphics=pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_TOUCHED,
+            images=pymupdf.PDF_REDACT_IMAGE_REMOVE,
+        )
+
+    # Always paste a local, inpainted raster patch over the whole box. This
+    # covers any 1-2 px slivers left at band edges and guarantees the visual
+    # result even if a path object survived.
+    patch = _raster_box_patch(page, box, "", box[3], dpi=dpi, font_size_pt=font_size_pt)
+    bio = io.BytesIO()
+    patch.save(bio, format="PNG")
+    page.insert_image(rect, stream=bio.getvalue())
+
+
 def _raster_box_patch(
     page: pymupdf.Page,
     box: list[float],
@@ -517,16 +608,13 @@ def process_field_text_layer(
             raster_fallback = True
             warnings.append(f"field {field.name} fell back to raster patch on text page")
     elif field.kind == "region":
-        page.add_redact_annot(pymupdf.Rect(box), fill=False)
-        page.apply_redactions(
-            graphics=pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED,
-            images=pymupdf.PDF_REDACT_IMAGE_REMOVE,
+        _redact_region_bands(
+            page,
+            box,
+            field.erase_graphics,
+            dpi=dpi,
+            font_size_pt=field.font_size_pt,
         )
-        if not _background_is_plain_white(page, box):
-            patch = _raster_box_patch(page, box, "", box[3], dpi=dpi, font_size_pt=field.font_size_pt)
-            bio = io.BytesIO()
-            patch.save(bio, format="PNG")
-            page.insert_image(pymupdf.Rect(box), stream=bio.getvalue())
         status = "erased"
         new_text = ""
     elif field.kind == "overlay_image":
