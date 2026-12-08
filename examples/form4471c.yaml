@@ -1,0 +1,50 @@
+version: 1
+name: form4471c
+reference:
+  pdf: samples/form4471c.pdf
+  page: 1
+  dpi: 150
+defaults:
+  search_radius: 60
+  min_anchor_score: 0.72
+  font_family: auto
+fields:
+  - name: holder_name
+    page: 1
+    kind: text
+    anchor:
+      patch: anchors/holder_label.png
+      search: [70, 105, 70, 20]
+    box: [222, 109, 276, 123]
+    generator:
+      type: person_name
+      key: holder
+    verify: true
+  - name: account_number
+    page: 1
+    kind: text
+    anchor:
+      patch: anchors/acct_label.png
+      search: [70, 135, 85, 20]
+    box: [222, 139, 294, 153]
+    generator:
+      type: digits
+      groups: [4, 4, 4]
+  - name: date_of_birth
+    page: 1
+    kind: text
+    anchor:
+      patch: anchors/dob_label.png
+      search: [70, 165, 70, 20]
+    box: [222, 169, 272, 183]
+    generator:
+      type: date
+      format: "%m/%d/%Y"
+      min_age: 18
+      max_age: 90
+  - name: signature
+    page: 1
+    kind: region
+    box: [222, 195, 400, 215]
+    generator:
+      type: signature_scribble
