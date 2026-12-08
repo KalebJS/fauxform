@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import glob as stdlib_glob
-import json
 import sys
 from pathlib import Path
 from typing import Any
@@ -17,25 +15,11 @@ from formmask.anchors import load_anchor_patch
 from formmask.cache import ensure_cache
 from formmask.config import Config, FieldConfig, load_config
 from formmask.manifest import write_manifest
-from formmask.masking import process_document
 from formmask.registration import register_reference_to_target
 from formmask.render import page_to_numpy, pt_to_px
 from formmask.review import generate_review
+from formmask.runner import open_reference, resolve_inputs, run_batch
 from formmask.server import create_app
-
-
-def _resolve_inputs(pattern: str) -> list[Path]:
-    p = Path(pattern)
-    if p.is_dir():
-        return sorted(p.glob("*.pdf"))
-    # Expand glob.
-    return sorted(Path(x) for x in stdlib_glob.glob(pattern) if x.lower().endswith(".pdf"))
-
-
-def _reference_doc(config: Config) -> tuple[pymupdf.Document, int]:
-    doc = pymupdf.open(str(config.reference_pdf.resolve()))
-    page_index = config.reference_page - 1
-    return doc, page_index
 
 
 def cmd_init(args: argparse.Namespace) -> int:
@@ -64,7 +48,7 @@ def cmd_init(args: argparse.Namespace) -> int:
 def cmd_anchors(args: argparse.Namespace) -> int:
     config = load_config(args.config)
     config_dir = Path(args.config).parent
-    doc, page_index = _reference_doc(config)
+    doc, page_index = open_reference(config)
     page = doc[page_index]
     cache = ensure_cache(config.name)
     anchors_dir = config_dir / "anchors"
@@ -140,7 +124,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    inputs = _resolve_inputs(args.input)
+    inputs = resolve_inputs(args.input)
     if not inputs:
         print(f"no PDFs found for {args.input}")
         return 1
@@ -148,42 +132,23 @@ def cmd_run(args: argparse.Namespace) -> int:
     if args.limit is not None:
         inputs = inputs[: args.limit]
 
-    doc, page_index = _reference_doc(config)
-    ref_page = doc[page_index]
-    records: list[dict[str, Any]] = []
-
-    for input_path in inputs:
-        tgt_doc = pymupdf.open(str(input_path))
-        tgt_page = tgt_doc[0]  # registration assumes page 1 for now
-        registration = register_reference_to_target(ref_page, tgt_page, config.reference_dpi, config.name)
-        tgt_doc.close()
-
-        output_path = out_dir / f"{input_path.stem}.masked.pdf"
-        if args.dry_run:
+    if args.dry_run:
+        for input_path in inputs:
+            output_path = out_dir / f"{input_path.stem}.masked.pdf"
             print(f"dry-run: would write {output_path} for {input_path}")
-            continue
+        return 0
 
-        record = process_document(
-            input_path,
-            output_path,
-            config,
-            registration,
-            config_dir,
-            args.seed,
-        )
-        records.append(record)
-        print(f"masked {input_path} -> {output_path}")
+    records = run_batch(config, config_dir, inputs, out_dir, args.seed)
+    for record in records:
+        print(f"masked {record['input']} -> {record['output']}")
         for warn in record.get("warnings", []):
             print(f"  warning: {warn}")
 
-    doc.close()
-
-    if not args.dry_run:
-        manifest_path = write_manifest(records, out_dir)
-        print(f"wrote {manifest_path}")
-        if args.review:
-            review_path = generate_review(out_dir, input_dir=inputs[0].parent if inputs else None)
-            print(f"wrote {review_path}")
+    manifest_path = write_manifest(records, out_dir)
+    print(f"wrote {manifest_path}")
+    if args.review:
+        review_path = generate_review(out_dir, input_dir=inputs[0].parent if inputs else None)
+        print(f"wrote {review_path}")
 
     return 0
 
@@ -206,7 +171,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
 def cmd_doctor(args: argparse.Namespace) -> int:
     config = load_config(args.config)
     config_dir = Path(args.config).parent
-    doc, page_index = _reference_doc(config)
+    doc, page_index = open_reference(config)
     ref_page = doc[page_index]
     tgt_doc = pymupdf.open(args.input)
     tgt_page = tgt_doc[0]
