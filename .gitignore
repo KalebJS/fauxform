@@ -6,3 +6,4 @@ run.log
 /tmp/
 samples/*.pdf
 tmpcheck/
+out/
