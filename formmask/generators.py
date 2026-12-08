@@ -248,16 +248,53 @@ def generate_value(field_name: str, generator: dict[str, Any], cache: ValueCache
     return str(cache.get(field_name, generator, maker))
 
 
-def make_signature_image(width: int = 240, height: int = 80, seed: str = "sig") -> Image.Image:
-    """Return a procedurally drawn transparent signature PNG."""
+def make_signature_image(width: int = 600, height: int = 200, seed: str = "sig") -> Image.Image:
+    """Return a procedurally drawn transparent signature PNG.
+
+    A sum of two sines with a small loop and an underline flourish reads as
+    handwriting far better than joining random points, which looks like a
+    seismograph.
+    """
+    import math
+
     r = random.Random(seed)
-    img = Image.new("RGBA", (width, height), (255, 255, 255, 0))
+    W, H = max(120, int(width)), max(50, int(height))
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
-    points = [(r.randint(10, width - 10), r.randint(10, height - 10))]
-    for _ in range(12):
-        points.append((r.randint(10, width - 10), r.randint(10, height - 10)))
-    for i in range(len(points) - 1):
-        draw.line([points[i], points[i + 1]], fill=(0, 0, 0, 230), width=2)
+    ink = (18, 22, 58, 228)
+
+    n = 480
+    x0, x1 = 0.05 * W, 0.95 * W
+    base = 0.55 * H
+    a1 = r.uniform(0.10, 0.18) * H
+    a2 = r.uniform(0.04, 0.09) * H
+    f1 = r.uniform(1.4, 2.2)
+    f2 = r.uniform(3.0, 4.5)
+    ph1, ph2 = r.uniform(0, 6.28), r.uniform(0, 6.28)
+    slope = r.uniform(-0.05, 0.05) * H
+
+    pts = []
+    for i in range(n):
+        t = i / (n - 1)
+        x = x0 + (x1 - x0) * t
+        y = base + a1 * math.sin(2 * math.pi * f1 * t + ph1) + a2 * math.sin(
+            2 * math.pi * f2 * t + ph2
+        ) + slope * t
+        if 0.40 < t < 0.54:
+            y += 0.16 * H * math.sin(2 * math.pi * (t - 0.40) / 0.14)
+        pts.append((x, y))
+
+    for i in range(1, len(pts)):
+        w = 3 if i % 41 < 14 else 2
+        draw.line([pts[i - 1], pts[i]], fill=ink, width=w)
+
+    flourish = [
+        (0.10 * W + (0.85 * W) * t, 0.86 * H + 0.035 * H * math.sin(2 * math.pi * 2.2 * t + ph1))
+        for t in (j / 140 for j in range(141))
+    ]
+    for i in range(1, len(flourish)):
+        draw.line([flourish[i - 1], flourish[i]], fill=(18, 22, 58, 185), width=2)
+
     return img
 
 

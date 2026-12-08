@@ -468,6 +468,41 @@ def _redact_region_bands(
     page.insert_image(rect, stream=bio.getvalue())
 
 
+
+def _signature_png(field, cache, box: list[float], dpi: int = 300) -> bytes | None:
+    """Return PNG bytes for the value that should replace a region field."""
+    gen = field.generator or {}
+    gtype = gen.get("type")
+    if gtype == "overlay_image" or (gen.get("image") and gtype != "signature_scribble"):
+        path = Path(gen.get("image", ""))
+        return path.read_bytes() if path.exists() else None
+    if gtype != "signature_scribble":
+        return None
+    w = max(120, int((box[2] - box[0]) * dpi / 72))
+    h = max(50, int((box[3] - box[1]) * dpi / 72))
+    seed = f"{getattr(cache, 'seed', field.name)}:{field.name}"
+    img = make_signature_image(width=w, height=h, seed=seed)
+    bio = io.BytesIO()
+    img.save(bio, format="PNG")
+    return bio.getvalue()
+
+
+def _composite_png(page_img: np.ndarray, box: list[float], png: bytes, dpi: int = 300) -> np.ndarray:
+    """Alpha-composite a PNG into the page raster inside ``box``."""
+    img = page_img.copy()
+    H, W = img.shape[:2]
+    x0 = int(max(0, pt_to_px(box[0], dpi)))
+    y0 = int(max(0, pt_to_px(box[1], dpi)))
+    x1 = int(min(W, pt_to_px(box[2], dpi)))
+    y1 = int(min(H, pt_to_px(box[3], dpi)))
+    bw, bh = max(1, x1 - x0), max(1, y1 - y0)
+    base = Image.fromarray(cv2.cvtColor(img, cv2.COLOR_BGR2RGB)).convert("RGBA")
+    sig = Image.open(io.BytesIO(png)).convert("RGBA").resize((bw, bh), Image.Resampling.LANCZOS)
+    layer = Image.new("RGBA", base.size, (0, 0, 0, 0))
+    layer.paste(sig, (x0, y0), sig)
+    out = Image.alpha_composite(base, layer).convert("RGB")
+    return cv2.cvtColor(np.array(out), cv2.COLOR_RGB2BGR)
+
 def _raster_box_patch(
     page: pymupdf.Page,
     box: list[float],
@@ -531,8 +566,15 @@ def process_field(
             status = "replaced-raster"
             new_text = value
     elif field.kind == "region":
-        page_img = _raster_inpaint_and_draw(page_img, box, "", box[3], dpi=dpi, font_size_pt=field.font_size_pt)
-        status = "erased"
+        page_img = _raster_inpaint_and_draw(
+            page_img, box, "", box[3], dpi=dpi, font_size_pt=field.font_size_pt
+        )
+        png = _signature_png(field, cache, box, dpi=dpi)
+        if png:
+            page_img = _composite_png(page_img, box, png, dpi=dpi)
+            status = "replaced-signature"
+        else:
+            status = "erased"
         new_text = ""
     elif field.kind == "overlay_image":
         image_path = Path(field.generator.get("image", ""))
@@ -615,7 +657,12 @@ def process_field_text_layer(
             dpi=dpi,
             font_size_pt=field.font_size_pt,
         )
-        status = "erased"
+        png = _signature_png(field, cache, box, dpi=dpi)
+        if png:
+            page.insert_image(pymupdf.Rect(box), stream=png)
+            status = "replaced-signature"
+        else:
+            status = "erased"
         new_text = ""
     elif field.kind == "overlay_image":
         image_path = Path(field.generator.get("image", ""))

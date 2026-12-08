@@ -158,7 +158,7 @@ def test_region_real_text_page_keeps_rule_and_text_layer(tmp_path: Path) -> None
                 "page": 1,
                 "kind": "region",
                 "box": sig_box,
-                "generator": {"type": "signature_scribble"},
+                "generator": {"type": "blank"},
                 "erase_graphics": "bands",
                 "verify": True,
             }
@@ -246,3 +246,75 @@ def test_region_erase_graphics_touched_removes_rule(tmp_path: Path) -> None:
     ]
     assert not rule_spanners, "touched mode should remove the crossing rule"
     out_doc.close()
+
+def test_region_with_scribble_draws_replacement_signature(tmp_path: Path) -> None:
+    """A region field with signature_scribble must erase the ink AND draw a new one."""
+    pdf = Path("tmpcheck/form_src.pdf")
+    assert pdf.exists()
+    sig_box = [226, 390, 375, 450]
+
+    cfg = {
+        "version": 1,
+        "name": "sigdraw",
+        "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+        "defaults": {"search_radius": 45, "min_anchor_score": 0.7, "font_family": "auto"},
+        "fields": [
+            {
+                "name": "signature",
+                "page": 1,
+                "kind": "region",
+                "box": sig_box,
+                "generator": {"type": "signature_scribble"},
+                "erase_graphics": "bands",
+                "verify": True,
+            }
+        ],
+    }
+    cfg_path = tmp_path / "sigdraw.yaml"
+    with open(cfg_path, "w", encoding="utf-8") as f:
+        yaml.safe_dump(cfg, f)
+
+    out = tmp_path / "out"
+    ret = cli_main(
+        ["run", "--config", str(cfg_path), "--input", str(pdf), "--out", str(out), "--seed", "3"]
+    )
+    assert ret == 0
+
+    doc = pymupdf.open(str(out / "form_src.masked.pdf"))
+    page = doc[0]
+
+    # The original vector signature is gone.
+    for d in page.get_drawings():
+        r = d.get("rect")
+        if r is None:
+            continue
+        rx0, ry0, rx1, ry1 = r
+        assert not (
+            rx0 >= sig_box[0] and rx1 <= sig_box[2] and ry0 >= sig_box[1] and ry1 <= sig_box[3]
+        ), "original signature drawing survived"
+
+    # A replacement image landed inside the box.
+    placed = []
+    for img in page.get_images():
+        placed.extend(page.get_image_rects(img[0]))
+    assert placed, "no replacement signature image inserted"
+    inside = [
+        r
+        for r in placed
+        if r.x0 >= sig_box[0] - 2 and r.x1 <= sig_box[2] + 2
+        and r.y0 >= sig_box[1] - 2 and r.y1 <= sig_box[3] + 2
+    ]
+    assert inside, f"replacement image not inside the field box: {placed}"
+
+    # Something is actually drawn there (ink well above the bare rule).
+    assert _ink_fraction(page, sig_box, dpi=200) > 0.015
+
+    # Text layer is intact.
+    assert len(page.get_text()) > 100
+
+    # Manifest records the new status.
+    import json
+
+    rec = json.loads((out / "manifest.jsonl").read_text().strip().splitlines()[0])
+    assert rec["fields"][0]["status"] == "replaced-signature"
+    doc.close()

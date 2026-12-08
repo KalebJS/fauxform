@@ -22,7 +22,7 @@
 
 5. **PIL font in raster path** — the raster path tries a small list of system TTFs and falls back to PIL's default bitmap font. No network font downloads are performed.
 
-6. **Signature / region generator** — `signature_scribble` produces a simple procedurally drawn transparent PNG in memory. The `region` kind erases the box and does not paste the signature image back, keeping the output clean.
+6. **Signature / region generator** — `signature_scribble` draws a transparent PNG procedurally (sum of two sines with a loop and an underline flourish, seeded per document+field). `region` fields erase the original art, then paste that PNG into the box: `page.insert_image` on text pages, alpha composite on the raster path. Status `replaced-signature`. A `region` with `generator: {type: blank}` erases without drawing anything.
 
 7. **Angle extraction from affine matrix** — `cv2.estimateAffinePartial2D` returns a 2×3 similarity matrix. I extract the rotation angle via `atan2(matrix[1,0], matrix[0,0])` rather than `atan2(matrix[0,1], matrix[0,0])` to match the conventional right-handed sign.
 
