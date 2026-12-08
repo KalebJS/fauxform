@@ -197,8 +197,11 @@ def _resolve_box(
     config: Config,
     registration: Registration,
     config_dir: Path,
-) -> tuple[list[float] | None, float, str | None]:
-    """Return target box in points, anchor score, warning."""
+) -> tuple[list[float] | None, float | None, str | None]:
+    """Return target box in points, anchor score, warning.
+
+    Score is ``None`` for absolute boxes because no anchor matching happened.
+    """
     if field.anchor is None:
         # Map absolute reference box through registration.
         scale = max(registration.scale, 0.001)
@@ -209,7 +212,7 @@ def _resolve_box(
         cy = (y0 + y1) / 2
         hw = (field.box[2] - field.box[0]) / 2 * scale
         hh = (field.box[3] - field.box[1]) / 2 * scale
-        return [cx - hw, cy - hh, cx + hw, cy + hh], 1.0, None
+        return [cx - hw, cy - hh, cx + hw, cy + hh], None, None
 
     search_radius = int(config.get_default("search_radius", 60))
     min_score = float(config.get_default("min_anchor_score", 0.72))
@@ -261,8 +264,8 @@ def process_field(
     dpi: int = 300,
 ) -> dict[str, Any]:
     """Apply masking for one field; return field manifest row."""
-    value = generate_value(field.name, field.generator, cache)
     old_text = page.get_textbox(pymupdf.Rect(box)).strip()
+    value = generate_value(field.name, field.generator, cache, old_text=old_text)
     status = "unknown"
 
     if field.kind == "blank":
@@ -335,7 +338,7 @@ def process_document(
 
     fields_out: list[dict[str, Any]] = []
     # Group fields by page.
-    pages_with_fields: dict[int, list[tuple[FieldConfig, list[float], float]]] = {}
+    pages_with_fields: dict[int, list[tuple[FieldConfig, list[float], float | None]]] = {}
     doc_seed = seed_for(config.name, input_path.name, run_seed)
     cache = ValueCache(doc_seed)
 
