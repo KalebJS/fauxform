@@ -15,7 +15,7 @@ from formmask.anchors import search_anchor
 from formmask.config import Config, FieldConfig
 from formmask.generators import ValueCache, generate_value, make_signature_image, seed_for
 from formmask.registration import Registration
-from formmask.render import page_to_numpy, pixmap_to_numpy, pt_to_px
+from formmask.render import page_to_numpy, pixmap_to_numpy, pt_to_px, px_to_pt
 
 
 def map_font(font_name: str) -> str:
@@ -274,10 +274,15 @@ def _resolve_box(
     Score is ``None`` for absolute boxes because no anchor matching happened.
     """
     if field.anchor is None:
-        # Map absolute reference box through registration.
+        # Map absolute reference box through registration.  The registration
+        # matrix is estimated on pixels, so convert in and out of pixel space;
+        # feeding it points silently scales the offset by dpi/72.
         scale = max(registration.scale, 0.001)
-        x0, y0 = registration.apply(*field.box[:2])
-        x1, y1 = registration.apply(*field.box[2:])
+        dpi = config.reference_dpi
+        x0, y0 = registration.apply(pt_to_px(field.box[0], dpi), pt_to_px(field.box[1], dpi))
+        x1, y1 = registration.apply(pt_to_px(field.box[2], dpi), pt_to_px(field.box[3], dpi))
+        x0, y0 = px_to_pt(x0, dpi), px_to_pt(y0, dpi)
+        x1, y1 = px_to_pt(x1, dpi), px_to_pt(y1, dpi)
         # Enforce positive width/height by scaling sizes.
         cx = (x0 + x1) / 2
         cy = (y0 + y1) / 2
@@ -468,6 +473,39 @@ def _redact_region_bands(
     page.insert_image(rect, stream=bio.getvalue())
 
 
+
+
+DESKEW_MIN_DEG = 0.15
+
+
+def _rotate_image(img: np.ndarray, angle_deg: float) -> np.ndarray:
+    """Rotate a page raster about its centre, replicating the paper edge."""
+    h, w = img.shape[:2]
+    m = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), angle_deg, 1.0)
+    return cv2.warpAffine(
+        img, m, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE
+    )
+
+
+def _rotate_box(box: list[float], angle_deg: float, cx: float, cy: float) -> list[float]:
+    """Rotate a box about (cx, cy) and return its axis-aligned bounds."""
+    m = cv2.getRotationMatrix2D((cx, cy), angle_deg, 1.0)
+    corners = np.array(
+        [
+            [[box[0], box[1]]],
+            [[box[2], box[1]]],
+            [[box[2], box[3]]],
+            [[box[0], box[3]]],
+        ],
+        np.float32,
+    )
+    t = cv2.transform(corners, m).reshape(-1, 2)
+    return [float(t[:, 0].min()), float(t[:, 1].min()), float(t[:, 0].max()), float(t[:, 1].max())]
+
+
+def _deskew_mode(config) -> str:
+    raw = str(config.get_default("deskew", "straighten") or "off").lower()
+    return raw if raw in ("straighten", "rotate-back", "off") else "straighten"
 
 def _signature_png(field, cache, box: list[float], dpi: int = 300) -> bytes | None:
     """Return PNG bytes for the value that should replace a region field."""
@@ -707,6 +745,7 @@ def process_document(
         warnings.append(registration.warning)
 
     fields_out: list[dict[str, Any]] = []
+    deskew_log: list[dict[str, Any]] = []
     # Group fields by page.
     pages_with_fields: dict[int, list[tuple[FieldConfig, list[float], float | None]]] = {}
     doc_seed = seed_for(config.name, input_path.name, run_seed)
@@ -733,10 +772,37 @@ def process_document(
         else:
             # Image-only pages: full-page raster path.
             page_img = page_to_numpy(page, dpi=300)
+            angle = float(registration.angle_deg or 0.0)
+            mode = _deskew_mode(config) if abs(angle) >= DESKEW_MIN_DEG else "off"
+            cx, cy = page.rect.width / 2.0, page.rect.height / 2.0
+            if mode in ("straighten", "rotate-back"):
+                # Undo the page's rotation so every box is axis-aligned again.
+                page_img = _rotate_image(page_img, angle)
+                # Rotating the mapped box and taking its bounds inflates the
+                # box (a tilted 202x18 rect becomes ~202x29), which then feeds
+                # a too-large font size to the raster text measurement.  The
+                # deskewed frame is pure translation+scale, so keep the rotated
+                # centre and restore the exact reference size x scale.
+                resized = []
+                for f, b, sc in field_list:
+                    rb = _rotate_box(b, angle, cx, cy)
+                    bw = (f.box[2] - f.box[0]) * registration.scale
+                    bh = (f.box[3] - f.box[1]) * registration.scale
+                    rcx, rcy = (rb[0] + rb[2]) / 2.0, (rb[1] + rb[3]) / 2.0
+                    resized.append(
+                        (f, [rcx - bw / 2, rcy - bh / 2, rcx + bw / 2, rcy + bh / 2], sc)
+                    )
+                field_list = resized
             for field, box, score in field_list:
                 row, page_img = process_field(field, box, cache, page_img, page, dpi=300)
                 row["anchor_score"] = score
                 fields_out.append(row)
+            if mode == "rotate-back":
+                page_img = _rotate_image(page_img, -angle)
+                for row in fields_out:
+                    if row.get("page") == page_index + 1 and row.get("box_target"):
+                        row["box_target"] = _rotate_box(row["box_target"], -angle, cx, cy)
+            deskew_log.append({"page": page_index + 1, "mode": mode, "angle_deg": round(angle, 2)})
             _replace_page_with_image(doc, page_index, Image.fromarray(page_img))
 
     doc.save(str(output_path), garbage=4, deflate=True)
@@ -750,6 +816,7 @@ def process_document(
         "output": output_path.name,
         "seed": run_seed,
         "pages": len(pymupdf.open(str(input_path))),
+        "deskew": deskew_log,
         "sha256_in": sha_in,
         "sha256_out": sha_out,
         "registration": {
