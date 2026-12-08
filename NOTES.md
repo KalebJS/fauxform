@@ -37,3 +37,36 @@
 - Anchor search is NCC-based and is not rotation/scale invariant; large skews may fall back to the nominal box.
 - The annotator server uses a hand-written FastAPI + vanilla JS UI with no build step or CDN assets.
 - Only page 1 is processed in the current CLI batch run; multi-page documents process each page if fields are configured per page, but the example only targets page 1.
+
+## Deskew and box mapping (measured)
+
+**Sign convention.** `cv2.getRotationMatrix2D(center, +3)` on a page makes registration report
+`angle_deg = -3`. So the deskew rotation is `_rotate_image(img, angle_deg)` — using `-angle`
+doubles the tilt instead of cancelling it. Verified: a 3° input straightens to 0.0° ±0.4, and
+`rotate-back` restores 3.0° ±0.6.
+
+**Threshold.** Pages under `DESKEW_MIN_DEG = 0.15` are left alone, so an already-straight scan is
+never resampled.
+
+**Unit bug found while implementing it.** `Registration.apply()` works in *pixels* — the matrix is
+estimated on keypoints from the rendered image — but `_resolve_box` was feeding it PDF points. With
+an identity registration the mistake is invisible (zero offset is zero in any unit), which is why
+the first round of tests and the demo form looked perfect. The moment a page actually moves, the
+offset is multiplied by `dpi/72` (~2× at 150 dpi). `anchors.py` always converted correctly;
+`_resolve_box` now does too.
+
+**Box size after rotation.** Rotating a mapped box and taking its axis-aligned bounds inflates it
+(a 202×18 pt field at 3° becomes ~202×29). That fed a too-large font size into the raster text
+measurement, so after rotation the box keeps the rotated centre but is reset to
+`reference size × scale`.
+
+## Known issues after the deskew work
+
+- Raster replacement type on **deskewed** scans is still larger than the original. Two attempts at
+  deriving it from the rule-free ink mask made it worse (the guard test caught 35 px vs 54 px), so
+  the previous estimator is in place and `tests/test_raster_font_size.py` guards the straight-page
+  case only.
+- Blank fields are not detected: a field whose old value cannot be found is filled like any other.
+- Registration is a similarity (4-DOF), not a homography; keystone or page curl appears as a low
+  inlier ratio plus a warning.
+- No page-type routing — every page in a batch is assumed to be the reference layout.
