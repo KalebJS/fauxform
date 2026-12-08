@@ -82,10 +82,12 @@ def run_batch(
                     seed,
                 )
                 record["status"] = "done"
+                record["input_path"] = str(input_path.resolve())
                 record["elapsed_s"] = round(time.time() - start, 2)
             except Exception as exc:
                 record = {
                     "input": input_path.name,
+                    "input_path": str(input_path.resolve()),
                     "output": "",
                     "status": "error",
                     "fields": [],
