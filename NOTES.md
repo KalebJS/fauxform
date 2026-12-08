@@ -6,7 +6,17 @@
 
 2. **Anchor patch crop source** — `formmask anchors` crops the patch from the optional `anchor.search` window; if missing, it falls back to the field box. The example config therefore supplies search windows around each label so the label itself becomes the anchor patch.
 
-3. **Mixed text/raster pages** — when a page contains a `region` or `overlay_image` field, the current implementation rebuilds the entire page as a raster image. This is simpler than the spec's ideal "paste back a local patch" approach. The consequence is that text fields on the same page lose their text layer when a region field is present. The dedicated `test_text_path_roundtrip` uses a region-free config to verify the text-layer path.
+3. **Region redaction on text pages** — `region` fields now use rule-aware banded redaction. Horizontal rules that cross the box are preserved, the space between them is redacted with `PDF_REDACT_LINE_ART_REMOVE_IF_TOUCHED`, and a local inpainted patch is pasted over the whole box to cover any slivers and keep the page visually intact. A `region` option `erase_graphics: bands | touched | none` (default `bands`) lets callers choose the behaviour when no rules need preserving.
+
+   Measured on `tmpcheck/form_src.pdf` (signature box `[226, 390, 375, 450]`):
+
+   | call | result |
+   |---|---|
+   | `add_redact_annot(rect, fill=False)` + `apply_redactions(graphics=REMOVE_IF_COVERED)` | signature drawing **survives**, rule survives |
+   | `add_redact_annot(rect, fill=False)` + `apply_redactions(graphics=REMOVE_IF_TOUCHED)` | signature removed, **rule at y=425 also removed** |
+   | `add_redact_annot(rect, fill=(1,1,1))` + `REMOVE_IF_COVERED` | signature survives, plus a filled rect is added |
+
+   The signature rule is only ~195 pt wide (≈1.3× the box width), so the rule detector uses a relaxed `width > 1.25 × box_width` threshold.
 
 4. **Font matching for insert_text** — I map span font names to PyMuPDF built-in Base-14 names (`Helv`, `Tibo`, `Cour`, etc.). If a font cannot be mapped, Helvetica is used as a safe default.
 
