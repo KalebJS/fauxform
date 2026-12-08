@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*.pyc
+.formmask_cache/
+run.log
+/tmp/
