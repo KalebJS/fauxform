@@ -96,7 +96,7 @@ layout, then run `uv lock && uv sync`.
 
 - `formmask serve` and `formmask-api` bind 127.0.0.1 only. The inline fallback workbench at `/` stays in `apps/api/src/formmask_api/ui.py`; tests assert no `http://`/`https://`, exact CSS/HTML snippets, and run `node --check` on the served script (skipped if node is absent). Update pinned tests with intentional inline-UI changes.
 - `apps/web` is the alpha React UI. Run the API and `npm run dev` as two processes; Vite proxies `/api` and CORS allows `127.0.0.1:5173`. The built SPA is not yet served by FastAPI.
-- The alpha added `GET /api/pdfinfo?pdf=` and `GET /api/config?path=`. The config route makes the requested file active for subsequent run/PII calls and reports `valid`/`validation_error`.
+- The alpha added `GET /api/pdfinfo?pdf=` and `GET /api/config?path=`. The GET config route is side-effect free: it reads the requested file and reports `valid`/`validation_error` without changing the active config. `POST /api/config` saves and activates the path for subsequent run/PII calls.
 - `POST /api/stage/{stage}` and `GET /api/stages` call the same `formmask_pipeline.registry` used by the CLI; stage options are `pdf`, `config`, `out`, `page`, `page_type`, `output`, `detector`, `seed` and `debug`.
 
 ## Test traps

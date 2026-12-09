@@ -111,9 +111,11 @@ process); the inline workbench at `/` remains the fallback.
 | Review | before/after crops with filters and reviewed state; full-page before/after with field overlays and page metrics |
 
 Two additive API routes support it: `GET /api/pdfinfo?pdf=` (page geometry) and
-`GET /api/config?path=` (load and activate a config). Saving posts the whole raw
-config, replacing edited `fields`/`recognition`/`preprocess` sections and
-preserving `reference.pages`, PII settings, anchors and unknown keys.
+`GET /api/config?path=` (side-effect-free read of a config). Saving posts the
+whole raw config to `POST /api/config`, which validates it, writes it, and
+activates that path. The whole-payload save replaces edited
+`fields`/`recognition`/`preprocess` sections and preserves `reference.pages`,
+PII settings, anchors and unknown keys.
 
 Deferred: anchor auto-crop UI, production static serving, per-stage debug
 screens, evaluation dashboard.

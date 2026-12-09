@@ -452,8 +452,8 @@ The same stage registry backs `GET /api/stages` and
 `POST /api/stage/{stage}`, so any stage above can also be run against the
 local API.
 
-API routes: `/api/config` (optionally `?path=` to switch the active config),
-`/api/pdfinfo`, `/api/pdfs`, `/api/page`, `/api/crop`, `/api/pii`,
+API routes: `/api/config` (`?path=` reads a specific config; POST saves and
+activates it), `/api/pdfinfo`, `/api/pdfs`, `/api/page`, `/api/crop`, `/api/pii`,
 `/api/pii/accept`, `/api/pii/queue`, `/api/stages`, `/api/stage/{stage}`,
 `/api/run`, `/api/run/{job_id}`, `/api/job/{job_id}/cancel`, `/api/manifest`.
 CORS is configured for the Vite dev server on `http://localhost:5173`.

@@ -76,8 +76,9 @@ All views are reloadable and shareable through search params:
 The alpha added two additive routes to `apps/api`:
 
 - `GET /api/pdfinfo?pdf=` — page count, page sizes, rotation and labels.
-- `GET /api/config?path=` — load and activate a specific config; the response
-  includes `valid` and `validation_error`.
+- `GET /api/config?path=` — read a specific config without changing the active
+  path; the response includes `valid` and `validation_error`. Saving uses
+  `POST /api/config`, which activates the saved path.
 
 Everything else uses the existing `/api/config`, `/api/pdfs`, `/api/page`,
 `/api/crop`, `/api/run*`, `/api/manifest` and `/api/pii*` routes.
