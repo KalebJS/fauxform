@@ -409,3 +409,50 @@ def test_corrupt_input_exits_nonzero(tmp_path: Path) -> None:
 
     record = _manifest(out)
     assert record["status"] == "error"
+
+
+def test_missing_overlay_fails_on_an_image_only_page(tmp_path: Path) -> None:
+    doc = pymupdf.open()
+    page = doc.new_page(width=400, height=300)
+    page.insert_text((20, 20), "KEEP", fontsize=10)
+    pix = page.get_pixmap(dpi=150)
+    doc.close()
+
+    pdf = tmp_path / "raster_overlay.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page(width=400, height=300)
+    page.insert_image(page.rect, pixmap=pix)
+    doc.save(str(pdf))
+    doc.close()
+
+    config = _write_config(
+        tmp_path / "raster_missing_overlay.yaml",
+        pdf,
+        [
+            {
+                "name": "mark",
+                "page": 1,
+                "kind": "overlay_image",
+                "box": [50, 100, 200, 150],
+                "generator": {
+                    "type": "constant",
+                    "value": "",
+                    "image": "assets/does-not-exist.png",
+                },
+                "verify": True,
+            }
+        ],
+    )
+    out = tmp_path / "out"
+    assert (
+        cli_main(
+            ["run", "--config", str(config), "--input", str(pdf), "--out", str(out), "--seed", "1"]
+        )
+        == 1
+    )
+
+    record = _manifest(out)
+    row = record["fields"][0]
+    assert row["image_backed"] is True
+    assert row["status"] == "overlay-missing-verify-failed"
+    assert any("overlay image is missing" in error for error in row["verify_errors"])
