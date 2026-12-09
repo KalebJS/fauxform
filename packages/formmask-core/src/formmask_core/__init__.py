@@ -1,4 +1,4 @@
-"""Core configuration, PDF rendering, caching and manifest primitives."""
+"""Core configuration, PDF rendering and manifest primitives."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from formmask_core.config import (
     AnchorConfig,
     Config,
     FieldConfig,
+    PiiConfig,
     PreprocessConfig,
     RecognitionConfig,
     RecognitionRule,
@@ -59,6 +60,7 @@ __all__ = [
     "PageTransform",
     "PipelineContext",
     "PiiCandidate",
+    "PiiConfig",
     "PreprocessConfig",
     "RecognitionConfig",
     "RecognitionRule",

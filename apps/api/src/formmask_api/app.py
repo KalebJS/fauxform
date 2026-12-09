@@ -360,6 +360,9 @@ def create_app(config_path: Path | None = None) -> FastAPI:
             page_type=payload.get("page_type"),
             output=payload.get("output"),
             detector=payload.get("detector"),
+            language=payload.get("language"),
+            model=payload.get("model"),
+            min_confidence=payload.get("min_confidence"),
             page_numbers=payload.get("page_numbers"),
         )
         return JSONResponse(
@@ -396,8 +399,11 @@ def create_app(config_path: Path | None = None) -> FastAPI:
         result = run_stage(
             "pii",
             context,
-            detector=body.get("detector") or "regex",
+            detector=body.get("detector"),
             page_type=body.get("page_type"),
+            language=body.get("language"),
+            model=body.get("model"),
+            min_confidence=body.get("min_confidence"),
         )
         return JSONResponse(
             status_code=200 if result.ok else 400,

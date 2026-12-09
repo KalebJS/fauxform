@@ -26,6 +26,7 @@ def _config(
     *,
     fields: list[dict] | None = None,
     recognition: dict | None = None,
+    pii: dict | None = None,
 ) -> Path:
     path = tmp_path / "pii.yaml"
     path.write_text(
@@ -41,6 +42,7 @@ def _config(
                     "crop": "off",
                     "deskew": "off",
                 },
+                "pii": pii or {},
                 "fields": fields or [],
             },
             sort_keys=False,
@@ -239,3 +241,49 @@ def test_pii_stage_does_not_fabricate_box_ref_on_identity_fallback(
     assert account["box_ref"] == []
     assert result.data["registration"]["method"] == "identity-fallback"
     assert any("no reference-page boxes" in warning for warning in result.warnings)
+
+
+def test_pii_stage_uses_configured_detector_options(
+    tmp_path: Path,
+    samples: Path,
+    monkeypatch,
+) -> None:
+    pdf = samples / "form4471c.pdf"
+    config_path = _config(
+        tmp_path,
+        pdf,
+        pii={
+            "detector": "presidio",
+            "language": "fr",
+            "model": "fr_core_news_lg",
+            "min_confidence": 0.5,
+        },
+    )
+    context = build_context(
+        input_path=pdf,
+        out_dir=tmp_path / "pii-out",
+        config_path=config_path,
+        page=1,
+    )
+    seen: dict = {}
+
+    class FakeDetector:
+        name = "presidio"
+
+        def detect(self, text, **kwargs):
+            seen["text"] = text
+            return []
+
+    def fake_get_detector(kind, **options):
+        seen["kind"] = kind
+        seen["options"] = options
+        return FakeDetector()
+
+    monkeypatch.setattr("formmask_pipeline.stages.get_detector", fake_get_detector)
+
+    result = run_stage("pii", context)
+
+    assert result.ok, result.error
+    assert seen["kind"] == "presidio"
+    assert seen["options"] == {"language": "fr", "model": "fr_core_news_lg"}
+    assert seen["text"]

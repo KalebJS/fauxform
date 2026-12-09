@@ -27,8 +27,10 @@ Alpha additions:
 
 PII routes:
 
-- `POST /api/pii` — `{config?, pdf, page, detector?, page_type?}` runs the `pii`
-  stage and returns candidates with `box_source`, `box_target` and `box_ref`.
+- `POST /api/pii` — `{config?, pdf, page, detector?, page_type?, language?,
+  model?, min_confidence?}` runs the `pii` stage and returns candidates with
+  `box_source`, `box_target` and `box_ref`. Omitted detector/language/model/
+  threshold fall back to the config `pii` block.
 - `POST /api/pii/accept` — `{config?, candidates: [...]}` appends explicitly
   selected candidates to the loaded config and returns the new fields.
 

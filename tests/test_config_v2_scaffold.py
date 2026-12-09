@@ -31,6 +31,7 @@ def test_v2_config_parses_page_templates_recognition_and_preprocess(tmp_path: Pa
                 "ocr": "auto",
                 "ocr_engine": "tesseract",
                 "ocr_min_chars": 12,
+                "ocr_language": "deu",
                 "rules": [
                     {
                         "page_type": "summary",
@@ -53,6 +54,12 @@ def test_v2_config_parses_page_templates_recognition_and_preprocess(tmp_path: Pa
                 "deskew": "rotate-back",
                 "perspective": True,
                 "margin_pt": 12,
+            },
+            "pii": {
+                "detector": "presidio",
+                "language": "fr",
+                "model": "fr_core_news_lg",
+                "min_confidence": 0.55,
             },
             "fields": [
                 {
@@ -90,6 +97,7 @@ def test_v2_config_parses_page_templates_recognition_and_preprocess(tmp_path: Pa
     assert config.recognition.ocr == "auto"
     assert config.recognition.ocr_engine == "tesseract"
     assert config.recognition.ocr_min_chars == 12
+    assert config.recognition.ocr_language == "deu"
     assert config.recognition.layout_fallback is False
     assert config.recognition.min_confidence == 0.7
     assert config.recognition.page_map == {2: "transactions", 3: "transactions"}
@@ -106,6 +114,10 @@ def test_v2_config_parses_page_templates_recognition_and_preprocess(tmp_path: Pa
     assert config.preprocess.deskew == "rotate-back"
     assert config.preprocess.perspective is True
     assert config.preprocess.margin_pt == 12
+    assert config.pii.detector == "presidio"
+    assert config.pii.language == "fr"
+    assert config.pii.model == "fr_core_news_lg"
+    assert config.pii.min_confidence == 0.55
 
     holder = config.fields[0]
     assert holder.page_type == "summary"

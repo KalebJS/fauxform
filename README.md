@@ -206,6 +206,7 @@ recognition:
   ocr: auto              # auto | never | always
   ocr_engine: auto       # auto | native | tesseract | rapidocr
   ocr_min_chars: 20      # auto uses OCR below this many native characters
+  ocr_language: eng      # Tesseract language code
   rules:
     - page_type: summary
       text_any: ["Account summary"]
@@ -222,6 +223,11 @@ recognition:
       optional: true       # may be absent from shorter documents
   layout_fallback: true
   page_map: {2: transactions, 4: signature}   # manual page overrides
+pii:
+  detector: regex        # regex | presidio
+  language: en           # Presidio language
+  model: en_core_web_lg  # optional spaCy model for Presidio
+  min_confidence: 0.5    # optional candidate threshold
 fields:
   - name: holder_name
     page_type: summary
@@ -255,7 +261,12 @@ span back to word boxes:
 formmask pii --config form.yaml --input incoming.pdf --page 1
 formmask pii --config form.yaml --input incoming.pdf --page 1 --accept 1,3
 formmask pii --config form.yaml --input incoming.pdf --page 1 --detector presidio
+formmask pii --config form.yaml --input incoming.pdf --page 1 \
+  --language fr --model fr_core_news_lg --min-confidence 0.6
 ```
+
+The config `pii` block supplies the detector, language, model and threshold;
+CLI/API options override it per call.
 
 Candidates carry three boxes in PDF points: `box_source` (raw input),
 `box_target` (normalized page) and `box_ref` (reference page). Only `box_ref`
@@ -287,7 +298,8 @@ formmask stage   STAGE --config form.yaml --input FILE [--page N] [--out DIR] \
                  [--page-map P=TYPE,...] [--detector regex|presidio]
 formmask stage   verify --input FILE --out RUN_OUT [--page N] [--output PDF]
 formmask pii     --config form.yaml --input FILE [--page N] \
-                 [--detector regex|presidio] [--accept N[,N]|all] [--json]
+                 [--detector regex|presidio] [--language LANG] [--model MODEL] \
+                 [--min-confidence N] [--accept N[,N]|all] [--json]
 formmask eval    REPORT_OR_DIR... [--out FILE] [--require-ok]
 formmask review  --out OUTDIR
 formmask serve   --config form.yaml [--port 8765]

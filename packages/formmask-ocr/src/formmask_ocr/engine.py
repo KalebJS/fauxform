@@ -29,12 +29,13 @@ class OcrExtraction:
         return self.ocr.engine not in ("native",)
 
 
-def get_engine(kind: str = "auto") -> OcrEngine:
+def get_engine(kind: str = "auto", language: str = "eng") -> OcrEngine:
     """Return an OCR engine.
 
     ``auto`` prefers a real OCR engine when one is installed and falls back to
     native text.  Callers that require OCR should inspect the returned engine
-    name and treat ``native`` as a fallback.
+    name and treat ``native`` as a fallback.  ``language`` is the Tesseract
+    language code; RapidOCR uses its bundled model.
     """
     if kind not in ENGINES:
         raise ValueError(f"Unknown OCR engine {kind!r}; expected one of {ENGINES}")
@@ -46,7 +47,7 @@ def get_engine(kind: str = "auto") -> OcrEngine:
         try:
             from formmask_ocr.tesseract import TesseractEngine
 
-            return TesseractEngine()
+            return TesseractEngine(language=language)
         except Exception:
             if kind == "tesseract":
                 raise
@@ -90,6 +91,7 @@ def extract_text(
     image: Any | None = None,
     dpi: int = 300,
     native: OcrPage | None = None,
+    language: str = "eng",
 ) -> OcrExtraction:
     """Extract text according to the configured OCR policy.
 
@@ -116,7 +118,7 @@ def extract_text(
 
     warnings: list[str] = []
     try:
-        selected = get_engine(engine)
+        selected = get_engine(engine, language=language)
     except Exception as exc:  # noqa: BLE001 - optional extras fail in many ways
         warnings.append(str(exc))
         return OcrExtraction(ocr=native, text_source=native.engine, warnings=warnings)

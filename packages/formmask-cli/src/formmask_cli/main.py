@@ -277,6 +277,9 @@ def cmd_stage(args: argparse.Namespace) -> int:
         page_type=args.page_type,
         output=args.output,
         detector=getattr(args, "detector", None),
+        language=getattr(args, "language", None),
+        model=getattr(args, "model", None),
+        min_confidence=getattr(args, "min_confidence", None),
     )
     print(json.dumps(result.to_dict(), indent=2, default=str))
     return 0 if result.ok else 1
@@ -355,6 +358,9 @@ def cmd_pii(args: argparse.Namespace) -> int:
         context,
         detector=args.detector,
         page_type=args.page_type,
+        language=args.language,
+        model=args.model,
+        min_confidence=args.min_confidence,
     )
     if not result.ok:
         print(f"error: {result.error}", file=sys.stderr)
@@ -565,9 +571,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_stage.add_argument("--output", help="masked PDF for stage verify")
     p_stage.add_argument(
         "--detector",
-        default="regex",
+        default=None,
         choices=("regex", "presidio"),
-        help="PII detector for stage pii",
+        help="PII detector for stage pii (default: config pii.detector)",
+    )
+    p_stage.add_argument("--language", help="OCR/Presidio language code")
+    p_stage.add_argument("--model", help="Presidio spaCy model name")
+    p_stage.add_argument(
+        "--min-confidence",
+        type=float,
+        default=None,
+        help="Minimum PII confidence",
     )
     p_stage.add_argument("--seed", type=int, default=1)
     p_stage.set_defaults(func=cmd_stage)
@@ -582,8 +596,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_pii.add_argument("--page-type")
     p_pii.add_argument(
         "--detector",
-        default="regex",
+        default=None,
         choices=("regex", "presidio"),
+        help="PII detector (default: config pii.detector)",
+    )
+    p_pii.add_argument("--language", help="OCR/Presidio language code")
+    p_pii.add_argument("--model", help="Presidio spaCy model name")
+    p_pii.add_argument(
+        "--min-confidence",
+        type=float,
+        default=None,
+        help="Minimum PII confidence",
     )
     p_pii.add_argument(
         "--accept",

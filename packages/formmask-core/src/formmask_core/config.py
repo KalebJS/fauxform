@@ -84,6 +84,7 @@ class SequenceEntry:
 
 
 OCR_ENGINES = ("auto", "native", "tesseract", "rapidocr")
+PII_DETECTORS = ("regex", "presidio")
 
 
 @dataclass
@@ -96,6 +97,7 @@ class RecognitionConfig:
     page_map: dict[int, str] = field(default_factory=dict)
     ocr_engine: str = "auto"
     ocr_min_chars: int = 20
+    ocr_language: str = "eng"
 
     def __post_init__(self) -> None:
         if self.ocr not in ("auto", "never", "always"):
@@ -110,6 +112,8 @@ class RecognitionConfig:
                 f"recognition.ocr_min_chars must be a non-negative integer, "
                 f"got {self.ocr_min_chars!r}"
             )
+        if not str(self.ocr_language).strip():
+            raise ValueError("recognition.ocr_language must not be empty")
         if self.ocr == "always" and self.ocr_engine == "native":
             raise ValueError(
                 "recognition.ocr_engine cannot be native when recognition.ocr is always"
@@ -148,6 +152,29 @@ class PreprocessConfig:
 
 
 @dataclass
+class PiiConfig:
+    detector: str = "regex"
+    language: str = "en"
+    model: str | None = None
+    min_confidence: float | None = None
+
+    def __post_init__(self) -> None:
+        if self.detector not in PII_DETECTORS:
+            raise ValueError(
+                f"pii.detector must be {'/'.join(PII_DETECTORS)}, got {self.detector!r}"
+            )
+        if not str(self.language).strip():
+            raise ValueError("pii.language must not be empty")
+        if self.min_confidence is not None:
+            threshold = float(self.min_confidence)
+            if not 0.0 <= threshold <= 1.0:
+                raise ValueError(
+                    f"pii.min_confidence must be between 0 and 1, got {threshold!r}"
+                )
+            object.__setattr__(self, "min_confidence", threshold)
+
+
+@dataclass
 class Config:
     version: int
     name: str
@@ -158,6 +185,7 @@ class Config:
     page_templates: list[PageTemplate] = field(default_factory=list)
     recognition: RecognitionConfig = field(default_factory=RecognitionConfig)
     preprocess: PreprocessConfig = field(default_factory=PreprocessConfig)
+    pii: PiiConfig = field(default_factory=PiiConfig)
 
     @property
     def reference_pdf(self) -> Path:
@@ -296,6 +324,18 @@ def _parse_recognition(
         page_map=page_map,
         ocr_engine=str(raw.get("ocr_engine", "auto")),
         ocr_min_chars=int(raw.get("ocr_min_chars", 20)),
+        ocr_language=str(raw.get("ocr_language", "eng")),
+    )
+
+
+def _parse_pii(raw: dict[str, Any]) -> PiiConfig:
+    model = raw.get("model")
+    min_confidence = raw.get("min_confidence")
+    return PiiConfig(
+        detector=str(raw.get("detector", "regex")),
+        language=str(raw.get("language", "en")),
+        model=str(model) if model not in (None, "") else None,
+        min_confidence=float(min_confidence) if min_confidence is not None else None,
     )
 
 
@@ -324,6 +364,7 @@ def load_config(path: Path | str) -> Config:
     fields = [_parse_field(fd, page_types) for fd in raw.get("fields", [])]
     recognition = _parse_recognition(raw.get("recognition", {}), page_types)
     preprocess = _parse_preprocess(raw.get("preprocess", {}), defaults)
+    pii = _parse_pii(raw.get("pii", {}))
 
     return Config(
         version=int(raw.get("version", 1)),
@@ -335,6 +376,7 @@ def load_config(path: Path | str) -> Config:
         page_templates=page_templates,
         recognition=recognition,
         preprocess=preprocess,
+        pii=pii,
     )
 
 

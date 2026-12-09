@@ -133,6 +133,7 @@ recognition:
   ocr: auto              # auto | never | always
   ocr_engine: auto       # auto | native | tesseract | rapidocr
   ocr_min_chars: 20
+  ocr_language: eng      # Tesseract language code
   rules:
     - page_type: summary
       text_any: ["Account summary"]
@@ -155,6 +156,12 @@ preprocess:
   deskew: straighten
   perspective: false
   margin_pt: 6
+
+pii:
+  detector: regex        # regex | presidio
+  language: en           # Presidio language
+  model: en_core_web_lg  # optional spaCy model
+  min_confidence: 0.5    # optional candidate threshold
 
 fields:
   - name: holder_name

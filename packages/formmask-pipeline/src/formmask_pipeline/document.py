@@ -197,6 +197,7 @@ def observe_page(
         image=image,
         dpi=config.reference_dpi,
         native=native,
+        language=recognition.ocr_language,
     )
     return ObservedPage(
         page=page_number,

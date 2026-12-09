@@ -20,6 +20,23 @@ from formmask_ocr import (
 from formmask_ocr.rapidocr import RapidOcrEngine
 
 
+def test_get_engine_passes_language_to_tesseract(monkeypatch) -> None:
+    import formmask_ocr.tesseract as tesseract_module  # noqa: F401
+
+    class FakeTesseract:
+        name = "tesseract"
+
+        def __init__(self, language: str = "eng") -> None:
+            self.language = language
+
+    monkeypatch.setattr(
+        "formmask_ocr.tesseract.TesseractEngine",
+        FakeTesseract,
+    )
+    engine = get_engine("tesseract", language="deu")
+    assert engine.language == "deu"
+
+
 def _text_pdf(path: Path, text: str = "Alice Smith") -> None:
     doc = pymupdf.open()
     page = doc.new_page(width=612, height=792)
@@ -98,7 +115,7 @@ def test_always_falls_back_with_a_warning_when_the_engine_is_missing(
     pdf = tmp_path / "text.pdf"
     _text_pdf(pdf)
 
-    def missing_engine(kind: str):
+    def missing_engine(kind: str, **kwargs):
         raise MissingDependency(f"{kind} is not installed")
 
     monkeypatch.setattr(engine_module, "get_engine", missing_engine)

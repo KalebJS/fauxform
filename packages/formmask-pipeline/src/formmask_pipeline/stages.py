@@ -484,7 +484,17 @@ def _native_word_boxes(page: pymupdf.Page, words: list[Any]) -> list[tuple[str, 
 def stage_pii(context: PipelineContext, **options: Any) -> StageResult:
     config = context.config
     page_number = context.resolve_page(1)
-    detector_name = str(options.get("detector") or "regex")
+    detector_name = str(
+        options.get("detector")
+        or (config.pii.detector if config is not None else "regex")
+    )
+    language = str(
+        options.get("language")
+        or (config.pii.language if config is not None else "en")
+    )
+    model = options.get("model")
+    if model is None and config is not None:
+        model = config.pii.model
     page_type = options.get("page_type")
     warnings: list[str] = []
     registration = None
@@ -503,6 +513,7 @@ def stage_pii(context: PipelineContext, **options: Any) -> StageResult:
                 image=image,
                 dpi=300,
                 native=native,
+                language=str(options.get("language") or "eng"),
             )
             ocr = extraction.ocr
             warnings.extend(extraction.warnings)
@@ -600,7 +611,7 @@ def stage_pii(context: PipelineContext, **options: Any) -> StageResult:
                 words = [(word.text, list(word.box)) for word in ocr.words]
 
     try:
-        detector = get_detector(detector_name)
+        detector = get_detector(detector_name, language=language, model=model)
         candidates = detector.detect(
             ocr.text,
             page=page_number,
@@ -618,6 +629,8 @@ def stage_pii(context: PipelineContext, **options: Any) -> StageResult:
         )
 
     min_confidence = options.get("min_confidence")
+    if min_confidence is None and config is not None:
+        min_confidence = config.pii.min_confidence
     if min_confidence is not None:
         threshold = float(min_confidence)
         candidates = [
