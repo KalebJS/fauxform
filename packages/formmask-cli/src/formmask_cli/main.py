@@ -35,7 +35,7 @@ from formmask_pipeline import (
     resolve_inputs,
     run_batch,
     run_stage,
-    score_page_types,
+    score_labels,
 )
 
 
@@ -339,7 +339,7 @@ def cmd_eval(args: argparse.Namespace) -> int:
         if manifests:
             summary["manifests"] = aggregate_manifests(manifests)
         if labels is not None:
-            summary["labels"] = score_page_types(manifests, labels)
+            summary["labels"] = score_labels(manifests, labels)
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -365,12 +365,23 @@ def cmd_eval(args: argparse.Namespace) -> int:
             or label_score["missing_documents"]
         ):
             failed = True
+        fields = label_score.get("fields") or {}
+        if fields and (
+            fields["correct_fields"] < fields["expected_fields"]
+            or fields["unexpected_fields"]
+        ):
+            failed = True
         if failed:
             return 1
     if args.min_accuracy is not None:
         label_score = summary.get("labels") or {}
         accuracy = label_score.get("accuracy")
         if accuracy is None or accuracy < args.min_accuracy:
+            return 1
+    if args.min_field_accuracy is not None:
+        label_score = summary.get("labels") or {}
+        accuracy = (label_score.get("fields") or {}).get("accuracy")
+        if accuracy is None or accuracy < args.min_field_accuracy:
             return 1
     return 0
 
@@ -736,7 +747,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_eval.add_argument(
         "--labels",
         metavar="FILE",
-        help="JSON page-type labels ({document: {page: page_type}})",
+        help="JSON page-type/field labels ({document: {page: label}})",
     )
     p_eval.add_argument(
         "--min-accuracy",
@@ -745,11 +756,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="exit non-zero when labeled page-type accuracy is below this value",
     )
     p_eval.add_argument(
+        "--min-field-accuracy",
+        type=float,
+        default=None,
+        help="exit non-zero when labeled field accuracy is below this value",
+    )
+    p_eval.add_argument(
         "--require-ok",
         action="store_true",
         help=(
             "exit non-zero on failed stages, document errors, failed verification "
-            "or labeled page-type mismatches"
+            "or labeled page-type/field mismatches"
         ),
     )
     p_eval.set_defaults(func=cmd_eval)

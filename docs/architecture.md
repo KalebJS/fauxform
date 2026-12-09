@@ -386,7 +386,10 @@ page types, unmatched pages, registration inlier ratios and
 `changed_outside_fields`. The `formmask eval PATH...` command scans directories
 for both `*_report.json` and `manifest.jsonl`, with `--out FILE` and
 `--require-ok` for CI (failed stages, document errors or failed verification).
-`--labels FILE` reads a page-type ground-truth map
-(`{"form.pdf": {"1": "summary"}}`) and `score_page_types` reports accuracy,
-per-type recall, mismatches and missing documents; `--min-accuracy` gates it.
-Broader field-level ground truth remains the next step.
+`--labels FILE` reads page-type and field ground truth
+(`{"form.pdf": {"1": "summary", "2": {"fields": ["account"], "fields_complete": false}}}`).
+`score_page_types` reports page-type accuracy, per-type recall, mismatches and
+missing documents; `score_fields` matches expected field names on each page,
+checks optional boxes by IoU (`reference`, `input` or `target` frame) and
+reports missed/unexpected fields. `--min-accuracy` and
+`--min-field-accuracy` gate the two scores.

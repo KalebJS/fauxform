@@ -19,7 +19,7 @@ uv sync        # creates .venv, installs every workspace package plus dev tools
   still works through the umbrella package.
   `doctor --config X --input FILE` prints registration quality and anchor scores without writing.
   `stage NAME --input FILE [--config X] [--page N] [--out DIR]` runs one pipeline stage and writes `<stage>_report.json`.
-  `eval REPORT_OR_DIR_OR_MANIFEST...` aggregates stage reports and run manifests; `--labels FILE` scores page-type ground truth and `--min-accuracy`/`--require-ok` gate it.
+  `eval REPORT_OR_DIR_OR_MANIFEST...` aggregates stage reports and run manifests; `--labels FILE` scores page-type and field ground truth and `--min-accuracy`/`--min-field-accuracy`/`--require-ok` gate it.
 - Smoke run:
   ```bash
   .venv/bin/formmask run --config examples/form4471c.yaml \

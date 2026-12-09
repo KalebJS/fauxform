@@ -327,7 +327,8 @@ formmask pii     --config form.yaml --input FILE [--page N] \
                  [--min-confidence N] [--accept N[,N]|all] [--json]
 formmask pii     --config form.yaml --queue FILE [--page N] [--accept N[,N]|all]
 formmask eval    REPORT_OR_DIR_OR_MANIFEST... [--out FILE] \
-                 [--labels FILE] [--min-accuracy F] [--require-ok]
+                 [--labels FILE] [--min-accuracy F] \
+                 [--min-field-accuracy F] [--require-ok]
 formmask review  --out OUTDIR
 formmask serve   --config form.yaml [--port 8765]
 ```
@@ -373,9 +374,31 @@ formmask eval out/run --labels labels.json --min-accuracy 0.98
 
 `eval` reports per-stage count, successes, elapsed time, warning count and
 min/max/mean/sum for numeric metrics; `--require-ok` makes it usable as a CI
-gate. For page-type ground truth, `--labels` accepts a JSON mapping of document
-name/path to `{page: page_type}` and reports accuracy, per-type recall,
-mismatches and missing documents.
+gate. For ground truth, `--labels` accepts a JSON mapping of document name/path
+to pages. A page may be a page type, or an object with `page_type` and expected
+fields:
+
+```json
+{
+  "form.pdf": {
+    "1": "summary",
+    "2": {
+      "page_type": "transactions",
+      "fields": [
+        "account",
+        {"name": "date", "box": [60, 120, 180, 140], "frame": "reference"}
+      ],
+      "fields_complete": true
+    }
+  }
+}
+```
+
+Field boxes use `[x0, y0, x1, y1]` in `reference` (default), `input` or
+`target` points. `eval` reports page-type accuracy/per-type recall and
+field presence, missed/unexpected fields, box IoU and mismatches; set
+`fields_complete: false` when the listed fields are only a subset.
+`--min-accuracy` and `--min-field-accuracy` gate the two scores.
 
 ## API and workbench
 

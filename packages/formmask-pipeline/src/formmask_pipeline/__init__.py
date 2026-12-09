@@ -18,9 +18,13 @@ from formmask_pipeline.document import (
     verify_stage,
 )
 from formmask_pipeline.eval import (
+    FieldLabel,
+    PageLabel,
     aggregate_manifests,
     aggregate_stage_reports,
     load_page_labels,
+    score_fields,
+    score_labels,
     score_page_types,
 )
 from formmask_pipeline.pii import accept_candidates, candidate_to_field, target_box_to_reference
@@ -38,7 +42,9 @@ __all__ = [
     "STAGES",
     "DocumentPipeline",
     "DocumentResult",
+    "FieldLabel",
     "ObservedPage",
+    "PageLabel",
     "PageOutcome",
     "PipelineContext",
     "PreparedPage",
@@ -47,6 +53,8 @@ __all__ = [
     "aggregate_manifests",
     "aggregate_stage_reports",
     "load_page_labels",
+    "score_fields",
+    "score_labels",
     "score_page_types",
     "build_context",
     "build_layout_scorer",
