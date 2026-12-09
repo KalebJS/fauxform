@@ -314,6 +314,7 @@ def verify_document(
                     dpi=dpi,
                     transform=transform,
                 )
+            pixel_unverified = bool(fields) and page_pair is None
 
             for row in fields:
                 if row.get("verify", True) is False:
@@ -398,6 +399,13 @@ def verify_document(
                     dpi=dpi,
                 )
                 changed_values.append(changed_outside)
+
+            if pixel_unverified:
+                old_removed = False
+                page_failures.append(
+                    "pixel verification could not run for this page; "
+                    "visible ink is unverified"
+                )
 
             if page_failures:
                 report.ok = False

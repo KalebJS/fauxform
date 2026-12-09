@@ -258,3 +258,43 @@ def test_run_exits_nonzero_for_field_outside_page(tmp_path: Path, samples: Path)
         )
         == 1
     )
+
+
+def test_verify_fails_when_pixel_measurement_is_unavailable(tmp_path: Path) -> None:
+    source = tmp_path / "source.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page(width=400, height=500)
+    page.insert_text((50, 80), "old value", fontsize=12)
+    doc.save(str(source))
+    doc.close()
+
+    output = tmp_path / "output.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page(width=430, height=520)
+    page.insert_text((50, 80), "replacement", fontsize=12)
+    doc.save(str(output))
+    doc.close()
+
+    masked = MaskedDocument()
+    masked.page_results[0] = PageMaskResult(
+        page=1,
+        fields=[
+            {
+                "name": "field",
+                "kind": "text",
+                "box_target": [40, 60, 200, 100],
+                "old_text": "old value",
+                "new_text": "replacement",
+                "status": "replaced",
+                "verify": True,
+            }
+        ],
+    )
+
+    report = verify_document(source, output, masked, 1)
+    assert report.ok is False
+    assert report.pages[1]["ok"] is False
+    assert report.pages[1]["status"] == "verification-failed"
+    assert any(
+        "pixel verification could not run" in warning for warning in report.warnings
+    )
