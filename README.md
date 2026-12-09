@@ -207,6 +207,11 @@ as `Straighten` or `OFF`. `defaults.crop` / `defaults.deskew` act as config-wide
 fallbacks when the `preprocess` keys are absent or null; the `preprocess` block
 wins. v1 configs default crop to `off`; v2 configs default to `content`.
 
+`erase_graphics: none` keeps drawing objects in the PDF content stream while
+the local patch still masks the field visually. It preserves PDF structure, not
+visible graphics, and is not a way to remove vector data; use `bands` or
+`touched` when the old art must be deleted.
+
 ### Multi-page config (v2)
 
 ```yaml

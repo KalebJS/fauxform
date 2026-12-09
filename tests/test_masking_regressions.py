@@ -85,7 +85,10 @@ def test_duplicate_value_outside_field_keeps_text_path(tmp_path: Path) -> None:
         out_doc.close()
 
 
-def test_region_erase_graphics_none_still_removes_text(tmp_path: Path) -> None:
+def test_region_erase_graphics_none_keeps_objects_but_masks_visually(
+    tmp_path: Path,
+) -> None:
+    """``none`` preserves vector objects; it does not keep them visible."""
     pdf = tmp_path / "region_none.pdf"
     doc = pymupdf.open()
     page = doc.new_page(width=612, height=792)
@@ -129,7 +132,25 @@ def test_region_erase_graphics_none_still_removes_text(tmp_path: Path) -> None:
         text = out_page.get_text()
         assert "SECRET VALUE" not in text
         assert "KEEP ME" in text
-        assert out_page.get_drawings()
+
+        box = pymupdf.Rect(90, 85, 250, 120)
+        # The vector mark survives in the content stream because graphics
+        # redaction is disabled.
+        assert any(
+            drawing.get("rect") is not None and box.contains(drawing["rect"])
+            for drawing in out_page.get_drawings()
+        )
+
+        # The local inpainted patch still replaces the field visually, so the
+        # old mark and text are not visible even though the object remains.
+        pix = out_page.get_pixmap(dpi=200, clip=box)
+        image = np.frombuffer(pix.samples, dtype=np.uint8).reshape(
+            pix.height, pix.width, pix.n
+        )[:, :, :3]
+        gray = image.mean(axis=2)
+        paper = float(np.median(gray))
+        ink = (paper - gray) > 45
+        assert float(ink.mean()) < 0.01
     finally:
         out_doc.close()
 

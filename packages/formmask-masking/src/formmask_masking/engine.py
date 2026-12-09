@@ -696,7 +696,10 @@ def _redact_region_bands(
     rect = pymupdf.Rect(box)
 
     if erase_graphics == "none":
-        # Still remove the extractable text; only vector art is preserved.
+        # Remove extractable text but keep drawing objects in the content
+        # stream.  This preserves PDF structure, not the visible result: the
+        # local patch below still replaces the field visually.  Use "bands" or
+        # "touched" when the old vector data itself must be removed.
         _redact_spans_in_box(
             page,
             box,
