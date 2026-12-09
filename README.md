@@ -134,19 +134,26 @@ Pages are normalized by default (orientation, content crop, raster deskew);
      signature unless the generator is `blank`. Redaction uses pixel-level image
      blanking, never whole-image removal.
    - **AcroForm widgets** intersecting a field box are deleted and their old
-     values recorded in the manifest.
+     values recorded in the manifest; widgets elsewhere are removed when the
+     output is sanitized.
 6. **Verification** — every page is checked: old values are asserted absent from
    the output text layer, widget values are gone, and image-backed/raster field
    boxes must show a visible ink change. Pixels changed outside field boxes are
    counted (`changed_outside_fields`), normalizing the input through its
-   `PageTransform` before the pixel diff. Missing pages, page-count drift and
-   out-of-range requested pages fail verification.
+   `PageTransform` before the pixel diff. Missing pages, page-count drift,
+   out-of-range requested pages, leftover metadata/attachments/annotations and
+   surviving widgets fail verification.
 7. **Manifest v2** — one JSONL record per document with a `pages` array,
    per-page preprocess/recognition/registration/verification, flattened fields
    for review/workbench compatibility, boxes in PDF points, old/new values,
    anchor scores, deskew angle and warnings (`formmask-pipeline`). Field rows
    carry `box_ref` (reference), `box_target` (normalized output) and
    `box_source` (raw input page) so previews can crop both PDFs correctly.
+8. **Output hygiene** — the masked PDF clears document metadata/XMP and
+   embedded files, removes every widget and non-link annotation, and nulls
+   `/AcroForm`. Link annotations survive (re-mapped through the page transform
+   when a raster page is replaced), and page labels are preserved. The
+   `sanitize` manifest block records what was removed.
 
 ## Config
 
@@ -411,15 +418,19 @@ configured for the Vite dev server on `http://localhost:5173`.
  "registration":{"inliers":0.98,"scale":0.9999,"angle_deg":-0.01,
                  "method":"similarity"},
  "deskew":[],
+ "sanitize":{"metadata_removed":true,"xmp_removed":true,
+             "attachments_removed":[],"annotations_removed":0,
+             "widgets_removed":0,"links_preserved":2,
+             "raster_links_restored":1},
  "verify":{"ok":true,"old_removed":true,"changed_outside_fields":0.0,
            "fields_checked":1,"fields_failed":0,"errors":[]},
  "warnings":[]}
 ```
 
 `pages` is the authoritative per-page record. The top-level `fields`,
-`registration`, `deskew`, `verify` and `warnings` keys are compatibility views
-used by `review.html` and the workbench; `fields` is the flattened per-page
-list. Boxes are PDF points; for a model working in pixels,
+`registration`, `deskew`, `sanitize`, `verify` and `warnings` keys are
+compatibility views used by `review.html` and the workbench; `fields` is the
+flattened per-page list. Boxes are PDF points; for a model working in pixels,
 `px = pt * dpi / 72`.
 
 Useful queries:

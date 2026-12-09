@@ -11,3 +11,9 @@ composited over the cleared box. `mask_page` applies one page's resolved
 fields, `mask_document` defers and applies raster page replacements in reverse
 order, and `verify_document` checks old text removal plus pixel changes outside
 field boxes on every page.
+
+`mask_document` also sanitizes the output: metadata/XMP and embedded files are
+cleared, all widgets and non-link annotations are removed, and `/AcroForm` is
+nulled. Link annotations survive (including on raster replacements, where they
+are mapped through `PageTransform`), and page labels are preserved. The report
+is returned under `MaskedDocument.sanitize` and written to the manifest.

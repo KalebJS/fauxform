@@ -68,6 +68,7 @@ class PageMaskResult:
     raster: bool = False
     transform: PageTransform | None = None
     page_size: tuple[float, float] | None = None
+    links: list[dict[str, Any]] = dc_field(default_factory=list)
     warnings: list[str] = dc_field(default_factory=list)
 
 
@@ -79,6 +80,7 @@ class MaskedDocument:
     page_results: dict[int, PageMaskResult] = dc_field(default_factory=dict)
     deskew: list[dict[str, Any]] = dc_field(default_factory=list)
     warnings: list[str] = dc_field(default_factory=list)
+    sanitize: dict[str, Any] = dc_field(default_factory=dict)
 
 
 @dataclass
@@ -478,13 +480,34 @@ def _paste_overlay_image(
     return np.array(pil.convert("RGB"))
 
 
+def _mapped_links(
+    page: pymupdf.Page,
+    transform: PageTransform | None,
+) -> list[dict[str, Any]]:
+    """Return link annotations mapped into the normalized page frame."""
+    links: list[dict[str, Any]] = []
+    for link in page.get_links():
+        item = dict(link)
+        source_box = item.get("from")
+        if transform is not None and not transform.is_identity and source_box is not None:
+            item["from"] = pymupdf.Rect(
+                transform.map_box(list(pymupdf.Rect(source_box)))
+            )
+        links.append(item)
+    return links
+
+
 def _replace_page_with_image(
     doc: pymupdf.Document,
     page_index: int,
     image: Image.Image,
     page_size: tuple[float, float] | None = None,
-) -> None:
-    """Replace a page in doc with a new page containing only the given image."""
+    links: list[dict[str, Any]] | None = None,
+) -> int:
+    """Replace a page with an image page, preserving its links.
+
+    Returns the number of link annotations restored on the new page.
+    """
     page = doc[page_index]
     width, height = page_size or (page.rect.width, page.rect.height)
     rect = pymupdf.Rect(0.0, 0.0, width, height)
@@ -496,7 +519,15 @@ def _replace_page_with_image(
     new_index = page_index + 1
     new_page = doc.new_page(width=width, height=height, pno=new_index)
     new_page.insert_image(rect, stream=img_bytes)
+    restored = 0
+    for link in links or []:
+        try:
+            new_page.insert_link(dict(link))
+        except Exception:  # noqa: BLE001 - a malformed link must not abort masking
+            continue
+        restored += 1
     doc.delete_page(page_index)
+    return restored
 
 
 def _resolve_box(
@@ -1213,12 +1244,6 @@ def mask_page(
                     f"{row['status']}; nothing was masked"
                 )
             result.fields.append(row)
-        remaining_widgets = list(page.widgets()) if resolved_fields else []
-        if remaining_widgets:
-            result.warnings.append(
-                f"page {page_index + 1}: {len(remaining_widgets)} form widget(s) "
-                "outside configured fields remain"
-            )
         if has_transform:
             apply_page_geometry(page, transform)
         result.page_size = (page.rect.width, page.rect.height)
@@ -1320,7 +1345,61 @@ def mask_page(
         result.image = Image.fromarray(page_img)
         result.raster = True
         result.page_size = (page_width, page_height)
+        result.links = _mapped_links(page, transform if has_transform else None)
     return result
+
+
+def _sanitize_document(doc: pymupdf.Document) -> dict[str, Any]:
+    """Strip share-time leakage surfaces from the masked output.
+
+    Links are navigation, not content, so they survive; every other annotation
+    and all widgets are removed.  Metadata, XMP and embedded files are cleared.
+    """
+    meta = doc.metadata or {}
+    report: dict[str, Any] = {
+        "metadata_removed": any(
+            str(meta.get(key) or "").strip()
+            for key in ("title", "author", "subject", "keywords", "creator", "producer")
+        ),
+        "xmp_removed": False,
+        "attachments_removed": [],
+        "annotations_removed": 0,
+        "widgets_removed": 0,
+        "links_preserved": 0,
+    }
+
+    try:
+        xmp = doc.get_xml_metadata() or ""
+    except Exception:  # noqa: BLE001 - malformed XMP must not abort masking
+        xmp = ""
+    if xmp.strip():
+        doc.del_xml_metadata()
+        report["xmp_removed"] = True
+    doc.set_metadata({})
+
+    for name in list(doc.embfile_names()):
+        doc.embfile_del(name)
+        report["attachments_removed"].append(name)
+
+    for page in doc:
+        report["links_preserved"] += len(page.get_links())
+        for widget in list(page.widgets()):
+            page.delete_widget(widget)
+            report["widgets_removed"] += 1
+        for annot in list(page.annots() or []):
+            kind = annot.type[0]
+            if kind == pymupdf.PDF_ANNOT_WIDGET:
+                page.delete_annot(annot)
+                report["widgets_removed"] += 1
+            else:
+                page.delete_annot(annot)
+                report["annotations_removed"] += 1
+
+    # Deleting the last widget usually drops /AcroForm; clear any orphaned
+    # field tree so values cannot be extracted from the catalog.
+    if doc.xref_get_key(doc.pdf_catalog(), "AcroForm")[1] != "null":
+        doc.xref_set_key(doc.pdf_catalog(), "AcroForm", "null")
+    return report
 
 
 def mask_document(
@@ -1334,7 +1413,9 @@ def mask_document(
     """Apply prepared page jobs and save the masked document."""
     doc = pymupdf.open(str(input_path))
     result = MaskedDocument()
-    pending_images: list[tuple[int, Image.Image, tuple[float, float] | None]] = []
+    pending_images: list[
+        tuple[int, Image.Image, tuple[float, float] | None, list[dict[str, Any]]]
+    ] = []
     try:
         for job in sorted(jobs, key=lambda item: item.page_index):
             page_result = mask_page(
@@ -1356,15 +1437,27 @@ def mask_document(
             if page_result.deskew is not None:
                 result.deskew.append(page_result.deskew)
             if page_result.image is not None:
-                pending_images.append((job.page_index, page_result.image, page_result.page_size))
+                pending_images.append(
+                    (
+                        job.page_index,
+                        page_result.image,
+                        page_result.page_size,
+                        page_result.links,
+                    )
+                )
 
         # Raster replacement inserts and deletes a page.  Apply replacements
         # in reverse order so earlier page indices remain valid.
-        for page_index, image, page_size in sorted(
+        restored_links = 0
+        for page_index, image, page_size, links in sorted(
             pending_images, key=lambda item: item[0], reverse=True
         ):
-            _replace_page_with_image(doc, page_index, image, page_size)
+            restored_links += _replace_page_with_image(
+                doc, page_index, image, page_size, links
+            )
 
+        result.sanitize = _sanitize_document(doc)
+        result.sanitize["raster_links_restored"] = restored_links
         doc.save(str(output_path), garbage=4, deflate=True)
     finally:
         doc.close()
@@ -1564,6 +1657,39 @@ def _text_contains(haystack: str, needle: str) -> bool:
     return _normalized_text(needle) in _normalized_text(haystack)
 
 
+def _document_leaks(doc: pymupdf.Document) -> list[str]:
+    """Return share-time leakage still present in a masked output."""
+    problems: list[str] = []
+    meta = doc.metadata or {}
+    for key in ("title", "author", "subject", "keywords", "creator", "producer"):
+        if str(meta.get(key) or "").strip():
+            problems.append(f"output metadata still contains {key}")
+    try:
+        xmp = doc.get_xml_metadata() or ""
+    except Exception:  # noqa: BLE001 - malformed XMP is itself a problem
+        xmp = "unreadable"
+    if xmp.strip():
+        problems.append("output XMP metadata remains")
+    attachments = doc.embfile_names()
+    if attachments:
+        problems.append(f"output still embeds {len(attachments)} attachment(s)")
+    annotations = 0
+    widgets = 0
+    for page in doc:
+        widgets += len(list(page.widgets()))
+        for annot in page.annots() or []:
+            if annot.type[0] not in (
+                pymupdf.PDF_ANNOT_LINK,
+                pymupdf.PDF_ANNOT_WIDGET,
+            ):
+                annotations += 1
+    if widgets:
+        problems.append(f"output still has {widgets} form widget(s)")
+    if annotations:
+        problems.append(f"output still has {annotations} non-link annotation(s)")
+    return problems
+
+
 def verify_document(
     input_path: Path,
     output_path: Path,
@@ -1584,6 +1710,12 @@ def verify_document(
             report.ok = False
             report.errors.append(message)
             report.warnings.append(message)
+
+        leaks = _document_leaks(out_doc)
+        if leaks:
+            report.ok = False
+            report.errors.extend(leaks)
+            report.warnings.extend(leaks)
 
         requested = sorted(set(page_numbers)) if page_numbers else list(range(1, page_count + 1))
         changed_values: list[float] = []

@@ -260,6 +260,15 @@ re-registered without the crop so a blank field is never trimmed away.
   "fields": [],
   "registration": {"inliers": 0.94, "scale": 0.999, "angle_deg": 0.1},
   "deskew": [],
+  "sanitize": {
+    "metadata_removed": true,
+    "xmp_removed": true,
+    "attachments_removed": [],
+    "annotations_removed": 0,
+    "widgets_removed": 0,
+    "links_preserved": 2,
+    "raster_links_restored": 1
+  },
   "verify": {"ok": true, "old_removed": true, "changed_outside_fields": 0.0,
              "fields_checked": 0, "fields_failed": 0, "errors": []},
   "warnings": []
@@ -267,13 +276,17 @@ re-registered without the crop so a blank field is never trimmed away.
 ```
 
 `pages` is the authoritative per-page record. The top-level `fields`,
-`registration`, `deskew`, `verify` and `warnings` keys remain for review,
-workbench and legacy consumers; `fields` is the flattened page field list.
-Every page, including unmatched and no-field pages, gets a record and is
+`registration`, `deskew`, `sanitize`, `verify` and `warnings` keys remain for
+review, workbench and legacy consumers; `fields` is the flattened page field
+list. Every page, including unmatched and no-field pages, gets a record and is
 normalized in the output. Field rows also carry `box_source` (the raw input
 page region used for before-crops), while `box_target` is the normalized output
 region. Raster page replacements are deferred until all pages are prepared and
 then applied in reverse page order so page indices stay stable.
+
+`sanitize` reports output cleanup: metadata/XMP, embedded files, non-link
+annotations and leftover widgets are removed, while links and page labels are
+preserved. Verification fails if any of those leakage surfaces remain.
 
 ## PII candidates
 
