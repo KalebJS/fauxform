@@ -12,6 +12,11 @@ fields, `mask_document` defers and applies raster page replacements in reverse
 order, and `verify_document` checks old text removal plus pixel changes outside
 field boxes on every page.
 
+Module map: `engine.py` owns the masking paths and public facade, `verify.py`
+owns page/output verification, `sanitize.py` owns metadata/annotation cleanup
+and leak checks, `models.py` holds the page/job dataclasses, and `geometry.py`
+holds the small box/text-frame helpers shared by masking and verification.
+
 `mask_document` also sanitizes the output: metadata/XMP and embedded files are
 cleared, all widgets and non-link annotations are removed, and `/AcroForm` is
 nulled. Link annotations survive (including on raster replacements, where they

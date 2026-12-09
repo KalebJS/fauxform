@@ -47,7 +47,7 @@ uv sync        # creates .venv, installs every workspace package plus dev tools
 - `packages/formmask-ocr/` — native PyMuPDF extraction plus optional Tesseract and RapidOCR adapters; `extract_text` owns the `auto|never|always` policy.
 - `packages/formmask-pages/` — page templates, rules, PDF bookmark/page-label matching, document sequence alignment, ORB layout fallback and page-map overrides.
 - `packages/formmask-pii/` — regex + optional Presidio detection, OCR word-box mapping, PII→generator mapping and accepted-candidate field writing.
-- `packages/formmask-masking/src/formmask_masking/engine.py` — the two masking paths, per-field processing, page-level `mask_document`/`verify_document`, raster transform application and output sanitization. Most masking work lands here.
+- `packages/formmask-masking/src/formmask_masking/` — `engine.py` owns the two masking paths, per-field processing and page/document masking; `verify.py` owns output verification; `sanitize.py` owns metadata/annotation cleanup and leak checks; `models.py` holds page/job dataclasses; `geometry.py` holds shared box/text-frame helpers.
 - `packages/formmask-pipeline/src/formmask_pipeline/` — `runner.py` batch loop; `registry.py` stage harness; `document.py` multi-page orchestrator and `mask`/`verify` stage implementations; `routing.py` page-type/field selection; `review.py`; `eval.py`.
 - `packages/formmask-cli/src/formmask_cli/main.py` — argparse commands and CLI-only helpers (init, anchor cropping, doctor, stage).
 - `apps/api/src/formmask_api/app.py` — the entire FastAPI app and routes; `jobs.py` — background job state; `ui.py` — one inline HTML/CSS/JS string. No template or static dirs.
