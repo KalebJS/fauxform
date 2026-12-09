@@ -110,6 +110,86 @@ def test_stage_verify_out_of_range_page_fails(tmp_path: Path) -> None:
     )
 
 
+def test_run_fails_when_anchor_cannot_be_located(
+    tmp_path: Path, samples: Path
+) -> None:
+    pdf = samples / "form4471c_scan.pdf"
+    config = tmp_path / "missing_anchor.yaml"
+    config.write_text(
+        yaml.safe_dump(
+            {
+                "version": 1,
+                "name": "missing-anchor",
+                "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
+                "recognition": {"ocr": "never"},
+                "preprocess": {"auto_rotate": False, "crop": "off", "deskew": "off"},
+                "fields": [
+                    {
+                        "name": "holder_name",
+                        "page": 1,
+                        "kind": "text",
+                        "anchor": {
+                            "patch": "anchors/does-not-exist.png",
+                            "search": [70, 105, 70, 20],
+                        },
+                        "box": [222, 109, 276, 123],
+                        "generator": {"type": "person_name"},
+                        "verify": True,
+                    }
+                ],
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+
+    out = tmp_path / "out"
+    assert (
+        cli_main(
+            [
+                "run",
+                "--config",
+                str(config),
+                "--input",
+                str(pdf),
+                "--out",
+                str(out),
+                "--seed",
+                "1",
+            ]
+        )
+        == 1
+    )
+
+    record = json.loads(
+        (out / "manifest.jsonl").read_text(encoding="utf-8").splitlines()[0]
+    )
+    assert record["fields"][0]["status"].startswith("anchor-missing")
+    assert record["fields"][0]["box_target"] is None
+    assert record["verify"]["ok"] is False
+    assert record["verify"]["fields_failed"] == 1
+    assert any("could not be located" in error for error in record["verify"]["errors"])
+
+    assert (
+        cli_main(
+            [
+                "stage",
+                "mask",
+                "--config",
+                str(config),
+                "--input",
+                str(pdf),
+                "--page",
+                "1",
+                "--out",
+                str(tmp_path / "stage"),
+            ]
+        )
+        == 1
+    )
+
+
 def test_run_exits_nonzero_for_field_outside_page(tmp_path: Path, samples: Path) -> None:
     pdf = samples / "form4471c_scan.pdf"
     config = tmp_path / "outside.yaml"

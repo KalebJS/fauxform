@@ -127,6 +127,8 @@ def _fields_outside_page(
         return []
     names = []
     for resolved in fields:
+        if resolved.status or len(resolved.box) != 4:
+            continue
         x0, y0, x1, y1 = resolved.box
         if x0 < -1.0 or y0 < -1.0 or x1 > width + 1.0 or y1 > height + 1.0:
             names.append(resolved.field.name)
@@ -167,7 +169,18 @@ def _register_and_resolve(
         if warning:
             warnings.append(warning)
         if box is None:
+            status = "anchor-missing" if field_config.anchor is not None else "not-located"
             warnings.append(f"could not locate field {field_config.name}")
+            resolved.append(
+                ResolvedField(
+                    field=field_config,
+                    box=[],
+                    anchor_score=score,
+                    page_type=page_type,
+                    reference_page=reference_number,
+                    status=status,
+                )
+            )
             continue
         resolved.append(
             ResolvedField(
@@ -338,7 +351,7 @@ def prepare_page(
         )
 
     prepared.fields = resolved
-    if not resolved:
+    if not any(item.status is None for item in resolved):
         prepared.status = "no-located-fields"
     else:
         prepared.status = "ready"
@@ -461,6 +474,7 @@ class DocumentPipeline:
                 reference_page=page.reference_page,
                 transform=page.transform,
                 deskew=page.deskew,
+                expected_fields=[item.field.name for item in page.fields],
             )
             for page in prepared_pages
         ]
@@ -681,7 +695,7 @@ def mask_page_stage(context: PipelineContext, page_type: str | None = None) -> S
             warnings=_dedupe(prepared.warnings),
             error="page type could not be determined",
         )
-    if prepared.status in ("no-fields", "no-located-fields") or not prepared.fields:
+    if prepared.status == "no-fields" or not prepared.fields:
         return StageResult(
             stage="mask",
             ok=True,
@@ -713,6 +727,7 @@ def mask_page_stage(context: PipelineContext, page_type: str | None = None) -> S
                 reference_page=prepared.reference_page,
                 transform=prepared.transform,
                 deskew=prepared.deskew,
+                expected_fields=[item.field.name for item in prepared.fields],
             )
         ],
         cache,

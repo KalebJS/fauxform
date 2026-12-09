@@ -15,7 +15,13 @@ from formmask_registration import Registration
 
 @dataclass
 class ResolvedField:
-    """A field plus the target-page box estimated for it."""
+    """A field plus the target-page box estimated for it.
+
+    ``status`` is set when the field could not be located (``not-located`` for
+    an absolute box, ``anchor-missing`` when its anchor search failed); ``box``
+    is then empty and no masking happens.  The field must still reach the
+    manifest and verification so a missing field cannot silently pass.
+    """
 
     field: FieldConfig
     box: list[float]
@@ -23,6 +29,7 @@ class ResolvedField:
     page_type: str | None = None
     reference_page: int | None = None
     box_source: list[float] | None = None
+    status: str | None = None
 
 
 @dataclass
@@ -36,6 +43,7 @@ class PageJob:
     reference_page: int | None = None
     transform: PageTransform | None = None
     deskew: dict[str, Any] | None = None
+    expected_fields: list[str] | None = None
 
 
 @dataclass

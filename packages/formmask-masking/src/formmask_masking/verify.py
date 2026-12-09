@@ -316,7 +316,11 @@ def verify_document(
                 fields_checked += 1
                 failures: list[str] = []
                 box = row.get("box_target")
-                if not box_has_page_area(box, output_page):
+                if row.get("status") in ("not-located", "anchor-missing"):
+                    failures.append(
+                        "configured field could not be located on the target page"
+                    )
+                elif not box_has_page_area(box, output_page):
                     failures.append("field box is outside the output page")
                 box_text = _field_box_text(output_page, box)
 

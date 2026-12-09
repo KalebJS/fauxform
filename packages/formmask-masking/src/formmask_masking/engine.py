@@ -1110,6 +1110,83 @@ def process_field_text_layer(
     return row
 
 
+def _unlocated_row(
+    resolved: ResolvedField,
+    page_index: int,
+    page_type: str | None,
+    reference_page: int | None,
+) -> dict[str, Any]:
+    """Manifest row for a configured field that could not be located."""
+    field = resolved.field
+    status = resolved.status or "not-located"
+    return {
+        "name": field.name,
+        "page": page_index + 1,
+        "kind": field.kind,
+        "box_ref": field.box,
+        "box_target": None,
+        "box_source": None,
+        "old_text": "",
+        "new_text": "",
+        "generator": field.generator.get("type", "blank"),
+        "status": status,
+        "verify": field.verify,
+        "image_backed": False,
+        "visible_patch": False,
+        "old_widget_values": [],
+        "raster_fallback": False,
+        "page_type": page_type,
+        "reference_page": reference_page,
+        "anchor_score": resolved.anchor_score,
+        "verify_errors": [
+            "configured field could not be located on the target page"
+        ],
+    }
+
+
+def _append_missing_expected_rows(
+    result: PageMaskResult,
+    expected_fields: list[str],
+    page_index: int,
+    page_type: str | None,
+    reference_page: int | None,
+) -> None:
+    """Add a failing row for every expected field the engine did not process."""
+    seen = {str(row.get("name")) for row in result.fields}
+    for name in expected_fields:
+        if name in seen:
+            continue
+        seen.add(name)
+        result.fields.append(
+            {
+                "name": name,
+                "page": page_index + 1,
+                "kind": "unknown",
+                "box_ref": None,
+                "box_target": None,
+                "box_source": None,
+                "old_text": "",
+                "new_text": "",
+                "generator": "blank",
+                "status": "not-located",
+                "verify": True,
+                "image_backed": False,
+                "visible_patch": False,
+                "old_widget_values": [],
+                "raster_fallback": False,
+                "page_type": page_type,
+                "reference_page": reference_page,
+                "anchor_score": None,
+                "verify_errors": [
+                    "configured field was not processed for this page"
+                ],
+            }
+        )
+        result.warnings.append(
+            f"page {page_index + 1}: configured field {name} was not processed"
+        )
+
+
 def mask_page(
     doc: pymupdf.Document,
     page_index: int,
@@ -1122,6 +1199,7 @@ def mask_page(
     dpi: int = 300,
     transform: PageTransform | None = None,
     deskew: dict[str, Any] | None = None,
+    expected_fields: list[str] | None = None,
 ) -> PageMaskResult:
     """Apply one page's fields and normalization, returning its result.
 
@@ -1138,6 +1216,16 @@ def mask_page(
         transform=transform,
     )
     has_transform = transform is not None and not transform.is_identity
+    located_fields = [resolved for resolved in resolved_fields if not resolved.status]
+    for resolved in resolved_fields:
+        if resolved.status:
+            result.fields.append(
+                _unlocated_row(resolved, page_index, page_type, reference_page)
+            )
+            result.warnings.append(
+                f"page {page_index + 1}: field {resolved.field.name} is "
+                f"{resolved.status}; nothing was masked"
+            )
 
     if page_has_text_layer(page):
         image_backed = page_is_image_backed(page)
@@ -1149,7 +1237,7 @@ def mask_page(
             result.warnings.append(
                 f"page {page_index + 1}: perspective is not applied to text-layer pages"
             )
-        for resolved in resolved_fields:
+        for resolved in located_fields:
             source_box = resolved.box_source if resolved.box_source is not None else resolved.box
             row = process_field_text_layer(
                 resolved.field,
@@ -1174,6 +1262,13 @@ def mask_page(
             result.fields.append(row)
         if has_transform:
             apply_page_geometry(page, transform)
+        _append_missing_expected_rows(
+            result,
+            expected_fields or [],
+            page_index,
+            page_type,
+            reference_page,
+        )
         result.page_size = (page.rect.width, page.rect.height)
         return result
 
@@ -1219,7 +1314,7 @@ def mask_page(
     cx, cy = page_width / 2.0, page_height / 2.0
     field_boxes = [
         (item.field, item.box, item.anchor_score, item.box_source)
-        for item in resolved_fields
+        for item in located_fields
     ]
 
     if legacy and mode in ("straighten", "rotate-back") and registration is not None:
@@ -1264,7 +1359,14 @@ def mask_page(
             if row.get("box_target"):
                 row["box_target"] = _rotate_box(row["box_target"], -applied, cx, cy)
 
-    if resolved_fields or has_transform or mode != "off":
+    _append_missing_expected_rows(
+        result,
+        expected_fields or [],
+        page_index,
+        page_type,
+        reference_page,
+    )
+    if located_fields or has_transform or mode != "off":
         result.deskew = {
             "page": page_index + 1,
             "mode": mode,
@@ -1305,6 +1407,7 @@ def mask_document(
                 dpi=dpi,
                 transform=job.transform,
                 deskew=job.deskew,
+                expected_fields=job.expected_fields,
             )
             result.page_results[job.page_index] = page_result
             result.fields.extend(page_result.fields)
