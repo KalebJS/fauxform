@@ -111,7 +111,8 @@ still apply.
    case- and punctuation-insensitively (`Summary - account` → `summary`); page
    labels must match exactly. OCR runs when the native text layer is
    missing/short (`recognition.ocr: auto`), always, or never. Pages that cannot
-   be matched are recorded in the manifest and left untouched.
+   be matched are recorded in the manifest and still normalized like every
+   other page, but no fields are masked on them.
 3. **Preprocessing** — each page gets a `PageTransform`:
    clockwise quarter-turn orientation (native text direction, or optional
    Tesseract OSD for image-only pages), opt-in perspective correction
@@ -264,8 +265,9 @@ fields:
 
 Fields apply to every target page recognized as their `page_type`; an explicit
 `page:` on a v2 field pins it to that target page. Pages with no matching type
-or no applicable fields are recorded but left unchanged. Fields shared by
-repeated page types reuse the same deterministic value for the document.
+or no applicable fields are recorded and normalized, but no fields are masked.
+Fields shared by repeated page types reuse the same deterministic value for the
+document.
 
 Generators: `person_name`, `first_name`, `last_name`, `email`, `phone`,
 `digits`, `date`, `address`, `company`, `pick`, `constant`, `blank`,
