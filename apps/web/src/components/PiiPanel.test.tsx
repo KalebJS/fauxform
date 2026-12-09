@@ -1,0 +1,122 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("sonner", () => ({
+  toast: {
+    error: vi.fn(),
+    info: vi.fn(),
+    success: vi.fn(),
+    warning: vi.fn(),
+  },
+}));
+
+vi.mock("@/api/client", () => ({
+  api: {
+    pii: vi.fn(),
+    acceptPii: vi.fn(),
+  },
+}));
+
+import { api } from "@/api/client";
+import type { PiiAcceptResponse, PiiCandidate } from "@/api/types";
+import { toast } from "sonner";
+
+import { PiiPanel } from "./PiiPanel";
+
+const mockedPii = vi.mocked(api.pii);
+const mockedAccept = vi.mocked(api.acceptPii);
+const mockedToastError = vi.mocked(toast.error);
+
+const candidate: PiiCandidate = {
+  page: 1,
+  text: "alice@example.com",
+  pii_type: "email",
+  confidence: 0.97,
+  box: [10, 20, 30, 40],
+  box_source: [11, 21, 31, 41],
+  box_target: [12, 22, 32, 42],
+  box_ref: [13, 23, 33, 43],
+};
+
+function scanResult() {
+  return {
+    stage: "pii",
+    ok: true,
+    data: { page: 1, candidates: [candidate] },
+    metrics: {},
+    warnings: [],
+    artifacts: [],
+    elapsed_s: 0.01,
+    error: null,
+  };
+}
+
+async function scanAndSelect() {
+  fireEvent.click(screen.getByRole("button", { name: /Scan/ }));
+  await screen.findByText("alice@example.com");
+  fireEvent.click(screen.getByLabelText("Select email candidate"));
+}
+
+beforeEach(() => {
+  mockedPii.mockReset();
+  mockedAccept.mockReset();
+  mockedToastError.mockReset();
+  mockedPii.mockResolvedValue(scanResult());
+});
+
+describe("PiiPanel", () => {
+  it("accepts only the selected candidate and clears the list", async () => {
+    mockedAccept.mockResolvedValueOnce({
+      ok: true,
+      path: "/tmp/config.yaml",
+      fields: [{ name: "email", kind: "text", box: [0, 0, 1, 1] }],
+      skipped: [],
+    } satisfies PiiAcceptResponse);
+    const onAccepted = vi.fn();
+
+    render(
+      <PiiPanel
+        configPath="/tmp/config.yaml"
+        pdf="/tmp/form.pdf"
+        page={1}
+        onAccepted={onAccepted}
+      />,
+    );
+    await scanAndSelect();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Accept selected as fields" }),
+    );
+
+    await waitFor(() =>
+      expect(mockedAccept).toHaveBeenCalledWith({
+        config: "/tmp/config.yaml",
+        candidates: [candidate],
+      }),
+    );
+    expect(onAccepted).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(screen.queryByText("alice@example.com")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("refuses acceptance while field edits are dirty", async () => {
+    render(
+      <PiiPanel
+        configPath="/tmp/config.yaml"
+        pdf="/tmp/form.pdf"
+        page={1}
+        dirty
+        onAccepted={vi.fn()}
+      />,
+    );
+    await scanAndSelect();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Accept selected as fields" }),
+    );
+
+    expect(mockedAccept).not.toHaveBeenCalled();
+    expect(mockedToastError).toHaveBeenCalledWith(
+      "Save or discard field changes before accepting PII",
+    );
+  });
+});
