@@ -196,7 +196,7 @@ and `defaults.deskew` are fallbacks for absent or null `preprocess` keys; the
 ```
 Input PDF
   → inspect metadata/native text
-  → preprocess each page: orientation → content crop → raster deskew
+  → preprocess each page: orientation → perspective → content crop → raster deskew
   → OCR when native text is missing/short, always, or never (config)
   → recognize the whole document:
        page_map → rules → bookmark/label → sequence → single-template → ORB layout

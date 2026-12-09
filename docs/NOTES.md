@@ -73,10 +73,11 @@ font size into the raster text measurement. That path kept the rotated centre bu
 
 ## Preprocessing (measured)
 
-- **Composition order** is rotate → crop → deskew. `rotation_deg` is an extra
-  clockwise quarter-turn on top of any PDF `/Rotate`; `crop_box` is in the
-  oriented frame; `deskew_deg` is the corrective OpenCV angle about the cropped
-  centre, matching `registration.angle_deg`.
+- **Composition order** is rotate → perspective → crop → deskew.
+  `rotation_deg` is an extra clockwise quarter-turn on top of any PDF `/Rotate`;
+  `perspective_quad` corners are in the oriented frame; `crop_box` is in the
+  perspective-corrected frame; `deskew_deg` is the corrective OpenCV angle about
+  the cropped centre, matching `registration.angle_deg`.
 - **Reference pages stay raw.** Config boxes and anchor patches are authored in
   reference-page points. The registration matrix maps reference pixels to
   normalized target pixels, so cropping/rotating the target does not require
