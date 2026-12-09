@@ -6,6 +6,7 @@ import hashlib
 import random
 import string
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 from typing import Any, Callable
 
 from PIL import Image, ImageDraw
@@ -142,6 +143,10 @@ _DATE_FORMATS = (
     "%Y%m%d",
 )
 
+# Fixed reference date for generated birth dates.  Values must not depend on
+# the wall clock, or the same seed would produce different output each day.
+DATE_REFERENCE = date(2020, 1, 1)
+
 
 def _detect_date_format(text: str) -> str | None:
     from datetime import datetime
@@ -157,12 +162,26 @@ def _detect_date_format(text: str) -> str | None:
     return None
 
 
-def _make_date(r: random.Random, fmt: str, min_age: int, max_age: int) -> str:
-    from datetime import date, timedelta
+def _birth_date(reference: date, years: int) -> date:
+    """Return ``reference`` shifted back by ``years``, clamping Feb 29."""
+    try:
+        return reference.replace(year=reference.year - years)
+    except ValueError:
+        return reference.replace(year=reference.year - years, day=28)
 
-    today = date.today()
-    max_birth = today.replace(year=today.year - min_age)
-    min_birth = today.replace(year=today.year - max_age)
+
+def _make_date(
+    r: random.Random,
+    fmt: str,
+    min_age: int,
+    max_age: int,
+    reference: date | None = None,
+) -> str:
+    anchor = reference or DATE_REFERENCE
+    max_birth = _birth_date(anchor, min_age)
+    min_birth = _birth_date(anchor, max_age)
+    if min_birth > max_birth:
+        min_birth, max_birth = max_birth, min_birth
     days = (max_birth - min_birth).days
     birth = min_birth + timedelta(days=r.randint(0, max(days, 0)))
     return birth.strftime(fmt)

@@ -1,8 +1,10 @@
 """Test 5: deterministic value generators."""
 
 import re
+from datetime import date
 
 from formmask_generators import ValueCache, generate_value, seed_for
+from formmask_generators import values as values_module
 
 
 def test_generators_deterministic() -> None:
@@ -58,3 +60,22 @@ def test_date_auto_format_preserves_pattern() -> None:
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", v)
     v = generate_value("dob2", g, cache, old_text="05/28/1975")
     assert re.fullmatch(r"\d{2}/\d{2}/\d{4}", v)
+
+
+def test_date_uses_fixed_reference_date() -> None:
+    seed = seed_for("cfg", "a.pdf", 1)
+    g = {"type": "date", "format": "%Y-%m-%d", "min_age": 21, "max_age": 80}
+
+    first = generate_value("dob", g, ValueCache(seed))
+    second = generate_value("dob", g, ValueCache(seed))
+    assert first == second
+
+    generated = date.fromisoformat(first)
+    latest = values_module._birth_date(values_module.DATE_REFERENCE, 21)
+    earliest = values_module._birth_date(values_module.DATE_REFERENCE, 80)
+    assert earliest <= generated <= latest
+
+
+def test_birth_date_clamps_leap_day() -> None:
+    assert values_module._birth_date(date(2024, 2, 29), 1) == date(2023, 2, 28)
+    assert values_module._birth_date(date(2024, 2, 29), 4) == date(2020, 2, 29)

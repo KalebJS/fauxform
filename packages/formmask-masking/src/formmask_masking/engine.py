@@ -203,12 +203,16 @@ def _image_bytes_for_text_frame(page: pymupdf.Page, image: Image.Image) -> bytes
 
 def _image_file_for_text_frame(page: pymupdf.Page, path: Path) -> bytes:
     """Load ``path`` and return bytes oriented for the page's text frame."""
+    if int(page.rotation) % 360 == 0:
+        return path.read_bytes()
     with Image.open(path) as image:
         return _image_bytes_for_text_frame(page, image)
 
 
 def _png_bytes_for_text_frame(page: pymupdf.Page, png: bytes) -> bytes:
     """Re-encode PNG bytes for insertion into the page's text frame."""
+    if int(page.rotation) % 360 == 0:
+        return png
     with Image.open(io.BytesIO(png)) as image:
         return _image_bytes_for_text_frame(page, image)
 
@@ -725,6 +729,13 @@ def _redact_region_bands(
     rect = pymupdf.Rect(box)
 
     if erase_graphics == "none":
+        # Still remove the extractable text; only vector art is preserved.
+        _redact_spans_in_box(
+            page,
+            box,
+            graphics=pymupdf.PDF_REDACT_LINE_ART_NONE,
+            images=pymupdf.PDF_REDACT_IMAGE_NONE,
+        )
         bands: list[list[float]] = []
     elif erase_graphics == "touched":
         bands = [list(rect)]
@@ -869,6 +880,7 @@ def _composite_png(page_img: np.ndarray, box: list[float], png: bytes, dpi: int 
     out = Image.alpha_composite(base, layer).convert("RGB")
     return cv2.cvtColor(np.array(out), cv2.COLOR_RGB2BGR)
 
+
 def _raster_box_patch(
     page: pymupdf.Page,
     box: list[float],
@@ -884,14 +896,21 @@ def _raster_box_patch(
     matrix = pymupdf.Matrix(dpi / 72.0, dpi / 72.0)
     pix = page.get_pixmap(matrix=matrix, clip=rect)
     patch = pixmap_to_numpy(pix)
-    h, w = patch.shape[:2]
-    # Work in 1px == 1pt so the box maps directly to the patch pixels.
+    # The patch is clipped to the page, so express the field box in patch
+    # points.  Keep the real dpi: font_size_pt is a PDF point size and must be
+    # scaled to patch pixels, not treated as pixels at the render resolution.
+    local_box = [
+        float(box[0] - rect.x0),
+        float(box[1] - rect.y0),
+        float(box[2] - rect.x0),
+        float(box[3] - rect.y0),
+    ]
     patch = _raster_inpaint_and_draw(
         patch,
-        [0.0, 0.0, float(w), float(h)],
+        local_box,
         text,
-        float(h),
-        dpi=72,
+        local_box[3],
+        dpi=dpi,
         font_size_pt=font_size_pt,
     )
     return Image.fromarray(patch)
@@ -1138,9 +1157,12 @@ def process_field_text_layer(
             font_size_pt=field.font_size_pt,
             render_box=display_box,
         )
-        png = _signature_png(field, cache, text_box, dpi=dpi)
+        png = _signature_png(field, cache, display_box, dpi=dpi)
         if png:
-            page.insert_image(pymupdf.Rect(text_box), stream=png)
+            page.insert_image(
+                pymupdf.Rect(text_box),
+                stream=_png_bytes_for_text_frame(page, png),
+            )
             status = "replaced-signature"
         else:
             status = "erased"
@@ -1161,7 +1183,10 @@ def process_field_text_layer(
                     font_size_pt=field.font_size_pt,
                 )
                 visible_patch = True
-            page.insert_image(pymupdf.Rect(text_box), filename=str(image_path))
+            page.insert_image(
+                pymupdf.Rect(text_box),
+                stream=_image_file_for_text_frame(page, image_path),
+            )
             status = "overlay"
             new_text = value
         else:
@@ -1573,6 +1598,28 @@ def _changed_outside_fields(
     return _changed_outside_from_images(images[0], images[1], fields, dpi=dpi)
 
 
+def _normalized_text(text: str) -> str:
+    """Collapse whitespace so extracted line breaks do not defeat matching."""
+    return " ".join(str(text).split())
+
+
+def _field_box_text(page: pymupdf.Page, box: list[float] | None) -> str:
+    """Return the text inside a field box in the output page's text frame."""
+    if _box_is_degenerate(box):
+        return ""
+    text_box = _display_box_to_text_frame(page, box)
+    return page.get_textbox(pymupdf.Rect(text_box)).strip()
+
+
+def _text_contains(haystack: str, needle: str) -> bool:
+    """Whitespace-tolerant substring check for extracted text."""
+    if not needle:
+        return False
+    if needle in haystack:
+        return True
+    return _normalized_text(needle) in _normalized_text(haystack)
+
+
 def verify_document(
     input_path: Path,
     output_path: Path,
@@ -1650,10 +1697,6 @@ def verify_document(
             output_page = out_doc[index]
             input_page = in_doc[index] if index < len(in_doc) else None
             image_backed = bool(input_page is not None and page_is_image_backed(input_page))
-            output_text = output_page.get_text()
-            output_widget_values = [
-                str(widget.field_value or "") for widget in output_page.widgets()
-            ]
             page_pair: tuple[np.ndarray, np.ndarray] | None = None
             if fields and input_page is not None:
                 page_pair = _normalized_page_images(
@@ -1673,10 +1716,11 @@ def verify_document(
                 box = row.get("box_target")
                 if not _box_has_page_area(box, output_page):
                     failures.append("field box is outside the output page")
+                box_text = _field_box_text(output_page, box)
 
                 old = row.get("old_text", "")
-                if old and old in output_text:
-                    failures.append("old text remains in the output")
+                if _text_contains(box_text, old):
+                    failures.append("old text remains in the output field box")
 
                 if box and _widgets_in_box(
                     output_page,
@@ -1689,8 +1733,10 @@ def verify_document(
                         value = str(entry.get("value") or "")
                     elif entry:
                         value = str(entry)
-                    if value and (value in output_text or value in output_widget_values):
-                        failures.append("old form widget value remains in the output")
+                    if _text_contains(box_text, value):
+                        failures.append(
+                            "old form widget value remains in the output field box"
+                        )
 
                 if _needs_visible_ink_check(row, image_backed):
                     if page_pair is not None and box:
@@ -1878,7 +1924,8 @@ def verify_output(
             continue
         page = out_doc[page_number - 1]
         old = row.get("old_text", "")
-        if old and old in page.get_text():
+        box_text = _field_box_text(page, row.get("box_target"))
+        if _text_contains(box_text, old):
             old_removed = False
             row["status"] = row.get("status", "") + "-verify-failed"
 

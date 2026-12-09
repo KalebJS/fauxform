@@ -13,6 +13,7 @@ from PIL import Image
 
 from formmask_cli import main as cli_main
 from formmask_core import pt_to_px
+from formmask_masking.engine import _raster_box_patch
 
 
 def _font_size_config(samples: Path, tmp_path: Path) -> Path:
@@ -115,3 +116,27 @@ def test_raster_replacement_font_size(samples: Path, tmp_path: Path) -> None:
 
     in_doc.close()
     out_doc.close()
+
+
+def test_text_page_patch_uses_point_font_size() -> None:
+    """A local text-page patch must scale ``font_size_pt`` by the render dpi."""
+    doc = pymupdf.open()
+    try:
+        page = doc.new_page(width=400, height=300)
+        page.insert_text((50, 100), "OLD", fontsize=12)
+        box = [45, 80, 150, 110]
+        patch = _raster_box_patch(page, box, "NEW", box[3], dpi=300, font_size_pt=12)
+    finally:
+        doc.close()
+
+    img = np.array(patch)
+    gray = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
+    paper = int(np.median(gray))
+    ink = (paper - gray) > 45
+    rows = np.any(ink, axis=1)
+    assert np.any(rows)
+    ys = np.where(rows)[0]
+    height = float(ys[-1] - ys[0] + 1)
+
+    expected = 12 * 300 / 72 * 0.72
+    assert 0.8 * expected <= height <= 1.2 * expected
