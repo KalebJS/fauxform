@@ -9,8 +9,8 @@ from typing import Iterator
 import pymupdf
 
 from formmask_core import Config, PipelineContext, StageError
-from formmask_pipeline.observe import recognize_path
-from formmask_pipeline.routing import reference_page_for
+from formmask_pipeline.observe import recognize_pages
+from formmask_pipeline.routing import page_templates, reference_page_for
 
 
 @contextmanager
@@ -60,6 +60,19 @@ def _stage_page_type(
     mapped = config.recognition.page_map.get(page_number)
     if mapped is not None:
         return mapped
-    outcome = recognize_path(config, context.input_path)
+    templates = page_templates(config)
+    if len(templates) == 1:
+        # One template means one possible answer; running the recognition
+        # cascade (and possible OCR) would only reproduce it.
+        return templates[0].page_type
+    with _open_page(context.input_path, page_number) as (input_doc, _page):
+        # A declared sequence needs every page to decide repeats and
+        # boundaries; otherwise observing the requested page is enough.
+        numbers = (
+            list(range(1, input_doc.page_count + 1))
+            if config.recognition.sequence
+            else [page_number]
+        )
+        outcome, _observed, _warnings = recognize_pages(config, input_doc, numbers)
     match = outcome.matches.get(page_number)
     return match.page_type if match is not None else None

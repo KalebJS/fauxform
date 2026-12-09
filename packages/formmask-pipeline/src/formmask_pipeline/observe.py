@@ -189,40 +189,64 @@ def build_layout_scorer(
     return score
 
 
+def recognize_pages(
+    config: Config,
+    input_doc: pymupdf.Document,
+    page_numbers: list[int],
+) -> tuple[RecognitionOutcome, list[ObservedPage], list[str]]:
+    """Observe ``page_numbers`` and run the whole-document cascade.
+
+    Callers pass every page when a declared sequence needs repeats and
+    boundaries; otherwise a single page keeps OCR proportional to the work.
+    Returns the outcome, the observations and layout-fallback warnings.
+    """
+    bookmarks = document_bookmarks(input_doc)
+    observed_pages = [
+        observe_page(
+            config,
+            input_doc[number - 1],
+            number,
+            bookmark=bookmarks.get(number),
+        )
+        for number in page_numbers
+    ]
+    warnings: list[str] = []
+    reference_doc = None
+    try:
+        try:
+            reference_doc = pymupdf.open(str(config.reference_pdf.resolve()))
+            layout_scorer = build_layout_scorer(
+                config,
+                reference_doc,
+                input_doc,
+                observed_pages,
+            )
+        except Exception as exc:  # noqa: BLE001 - recognition works without layout
+            layout_scorer = None
+            warnings.append(
+                f"layout fallback unavailable: {type(exc).__name__}: {exc}"
+            )
+        outcome = recognize_document(
+            [observed.recognition_observation() for observed in observed_pages],
+            page_templates(config),
+            config.recognition,
+            layout_scorer=layout_scorer,
+        )
+        return outcome, observed_pages, warnings
+    finally:
+        if reference_doc is not None:
+            reference_doc.close()
+
+
 def recognize_path(config: Config, input_path: Path) -> RecognitionOutcome:
     """Observe and recognize every page in a PDF without masking it."""
     input_doc = pymupdf.open(str(input_path))
     try:
-        bookmarks = document_bookmarks(input_doc)
-        observed_pages = [
-            observe_page(
-                config,
-                input_doc[index],
-                index + 1,
-                bookmark=bookmarks.get(index + 1),
-            )
-            for index in range(input_doc.page_count)
-        ]
-        reference_doc = None
-        try:
-            try:
-                reference_doc = pymupdf.open(str(config.reference_pdf.resolve()))
-                layout_scorer = build_layout_scorer(
-                    config,
-                    reference_doc,
-                    input_doc,
-                    observed_pages,
-                )
-            except Exception:  # noqa: BLE001 - recognition still works without layout
-                layout_scorer = None
-            return recognize_document(
-                [observed.recognition_observation() for observed in observed_pages],
-                page_templates(config),
-                config.recognition,
-                layout_scorer=layout_scorer,
-            )
-        finally:
-            if reference_doc is not None:
-                reference_doc.close()
+        outcome, _observed, _warnings = recognize_pages(
+            config,
+            input_doc,
+            list(range(1, input_doc.page_count + 1)),
+        )
+        return outcome
     finally:
         input_doc.close()

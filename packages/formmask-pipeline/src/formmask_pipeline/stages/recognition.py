@@ -4,17 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-import pymupdf
-
 from formmask_core import PageMatch, PipelineContext, StageError, StageResult
 from formmask_core.config import RecognitionConfig
 from formmask_ocr import NativeTextEngine
-from formmask_pages import recognize_document, recognize_page
-from formmask_pipeline.observe import (
-    build_layout_scorer,
-    document_bookmarks,
-    observe_page,
-)
+from formmask_pages import recognize_page
+from formmask_pipeline.observe import recognize_pages
 from formmask_pipeline.routing import page_templates
 from formmask_pipeline.stages._common import _dedupe, _open_page
 
@@ -51,44 +45,14 @@ def stage_recognize(context: PipelineContext, **options: Any) -> StageResult:
             if all_pages
             else [page_number]
         )
-        bookmarks = document_bookmarks(input_doc)
-        observed_pages = [
-            observe_page(
-                config,
-                input_doc[number - 1],
-                number,
-                bookmark=bookmarks.get(number),
-            )
-            for number in numbers
-        ]
+        outcome, observed_pages, layout_warnings = recognize_pages(
+            config,
+            input_doc,
+            numbers,
+        )
+        warnings.extend(layout_warnings)
         for observed in observed_pages:
             warnings.extend(observed.warnings)
-
-        reference_doc = None
-        try:
-            try:
-                reference_doc = pymupdf.open(str(config.reference_pdf.resolve()))
-                layout_scorer = build_layout_scorer(
-                    config,
-                    reference_doc,
-                    input_doc,
-                    observed_pages,
-                )
-            except Exception as exc:  # noqa: BLE001 - diagnostic stage must report
-                layout_scorer = None
-                warnings.append(
-                    f"layout fallback unavailable: {type(exc).__name__}: {exc}"
-                )
-
-            outcome = recognize_document(
-                [observed.recognition_observation() for observed in observed_pages],
-                templates,
-                config.recognition,
-                layout_scorer=layout_scorer,
-            )
-        finally:
-            if reference_doc is not None:
-                reference_doc.close()
 
         warnings.extend(outcome.warnings)
         match = outcome.matches.get(page_number)
