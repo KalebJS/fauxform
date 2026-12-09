@@ -369,6 +369,61 @@ def test_aggregate_manifests_counts_unique_document_warnings(
     assert aggregate_manifests([path])["warnings"] == 1
 
 
+def test_aggregate_manifests_normalizes_empty_and_malformed_labels(
+    tmp_path: Path,
+) -> None:
+    path = _manifest(
+        tmp_path,
+        [
+            {
+                "input": "a.pdf",
+                "pages": [
+                    {
+                        "page": 1,
+                        "page_type": " summary ",
+                        "recognition": {"method": "sequence"},
+                    },
+                    {"page": 2, "page_type": ""},
+                    {"page": 3, "page_type": 123},
+                    {
+                        "page": 4,
+                        "page_type": None,
+                        "recognition": {"method": ""},
+                        "registration": "not-a-dict",
+                    },
+                ],
+                "fields": [{"status": None}, {"status": "replaced"}],
+                "warnings": [],
+            }
+        ],
+    )
+
+    summary = aggregate_manifests([path])
+
+    assert summary["page_types"] == {"summary": 1, "unmatched": 3}
+    assert summary["unmatched_pages"] == 3
+    assert summary["recognition_methods"] == {"sequence": 1, "unknown": 3}
+    assert summary["field_status"] == {"replaced": 1, "unknown": 1}
+
+
+def test_aggregate_stage_reports_rejects_malformed_fields(tmp_path: Path) -> None:
+    base = {"stage": "inspect", "ok": True, "elapsed_s": 0.1, "metrics": {}}
+    cases = [
+        ({**base, "metrics": []}, "metrics must be a JSON object"),
+        ({**base, "warnings": "warn"}, "warnings must be a JSON array"),
+        ({**base, "elapsed_s": "soon"}, "invalid elapsed_s"),
+    ]
+    for index, (report, message) in enumerate(cases):
+        path = tmp_path / f"report{index}.json"
+        path.write_text(json.dumps(report), encoding="utf-8")
+        try:
+            aggregate_stage_reports([path])
+        except ValueError as exc:
+            assert message in str(exc)
+        else:  # pragma: no cover - the assertion above must fire
+            raise AssertionError(f"expected a ValueError for {message}")
+
+
 def test_eval_require_ok_fails_on_cancelled_document(tmp_path: Path) -> None:
     run = tmp_path / "run"
     run.mkdir()

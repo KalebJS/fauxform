@@ -65,10 +65,14 @@ def aggregate_stage_reports(paths: Iterable[Path]) -> dict[str, Any]:
             raise ValueError(
                 f"{path}: invalid elapsed_s {raw_elapsed!r}"
             ) from None
-        metrics = report.get("metrics") or {}
+        metrics = report.get("metrics")
+        if metrics is None:
+            metrics = {}
         if not isinstance(metrics, dict):
             raise ValueError(f"{path}: metrics must be a JSON object")
-        warnings = report.get("warnings") or []
+        warnings = report.get("warnings")
+        if warnings is None:
+            warnings = []
         if not isinstance(warnings, list):
             raise ValueError(f"{path}: warnings must be a JSON array")
         entry = summary[stage]
@@ -100,6 +104,15 @@ def _number_stats(values: list[float]) -> dict[str, float | int]:
         "max": round(max(values), 6),
         "mean": round(sum(values) / len(values), 6),
     }
+
+
+def _label(value: Any, fallback: str) -> str:
+    """Return a stripped non-empty string label, or ``fallback``."""
+    if isinstance(value, str):
+        value = value.strip()
+        if value:
+            return value
+    return fallback
 
 
 def aggregate_manifests(paths: Iterable[Path]) -> dict[str, Any]:
@@ -205,19 +218,25 @@ def aggregate_manifests(paths: Iterable[Path]) -> dict[str, Any]:
                 fields = [row for row in fields if isinstance(row, dict)]
             fields_total += len(fields)
             for field in fields:
-                field_status[str(field.get("status") or "unknown")] += 1
+                field_status[_label(field.get("status"), "unknown")] += 1
 
             for page in page_rows:
                 recognition = page.get("recognition") or {}
-                recognition_methods[str(recognition.get("method") or "unknown")] += 1
-                page_type = page.get("page_type")
-                page_types[str(page_type or "unmatched")] += 1
+                if isinstance(recognition, dict):
+                    recognition_methods[
+                        _label(recognition.get("method"), "unknown")
+                    ] += 1
+                else:
+                    recognition_methods["unknown"] += 1
+                page_type = _label(page.get("page_type"), "")
+                page_types[page_type or "unmatched"] += 1
                 if not page_type:
                     unmatched_pages += 1
-                registration = page.get("registration") or {}
-                ratio = registration.get("inlier_ratio")
-                if isinstance(ratio, (int, float)) and not isinstance(ratio, bool):
-                    inlier_ratios.append(float(ratio))
+                registration = page.get("registration")
+                if isinstance(registration, dict):
+                    ratio = registration.get("inlier_ratio")
+                    if isinstance(ratio, (int, float)) and not isinstance(ratio, bool):
+                        inlier_ratios.append(float(ratio))
 
     return {
         "documents": documents,
