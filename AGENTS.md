@@ -11,7 +11,7 @@ uv sync        # creates .venv, installs every workspace package plus dev tools
 ```
 
 - Use the venv for everything; the system `python3` is not the project environment.
-- Full suite: `.venv/bin/python -m pytest -q` (~30 s). Focus with
+- Full suite: `.venv/bin/python -m pytest -q` (~40-45 s). Focus with
   `.venv/bin/python -m pytest tests/test_deskew.py -q` or `-k <pattern>`.
 - Lint and import order: `.venv/bin/ruff check .` (fix with `--fix`).
 - CLI, from the repo root: `.venv/bin/formmask {init,anchors,doctor,run,stage,pii,eval,review,serve}`
