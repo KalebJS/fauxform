@@ -14,7 +14,7 @@ from typing import Any
 
 import pymupdf
 import yaml
-from fastapi import FastAPI, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from PIL import Image
@@ -81,6 +81,16 @@ def _parse_box(box: str) -> list[float]:
     if len(parts) != 4:
         raise ValueError("box must be x0,y0,x1,y1")
     return [float(x) for x in parts]
+
+
+def _page_in_range(doc: pymupdf.Document, page: int) -> pymupdf.Page:
+    """Return a 1-based page or a 400 response for an invalid index."""
+    if page < 1 or page > doc.page_count:
+        raise HTTPException(
+            status_code=400,
+            detail=f"page {page} out of range 1..{doc.page_count}",
+        )
+    return doc[page - 1]
 
 
 def _load_config_for_app(config_path: Path | None) -> dict[str, Any]:
@@ -151,7 +161,7 @@ def create_app(config_path: Path | None = None) -> FastAPI:
     ) -> Response:
         doc = pymupdf.open(pdf)
         try:
-            p = doc[page - 1]
+            p = _page_in_range(doc, page)
             pix = p.get_pixmap(dpi=dpi)
             bio = io.BytesIO()
             Image.frombytes("RGB", [pix.width, pix.height], pix.samples).save(bio, format="PNG")
@@ -169,7 +179,7 @@ def create_app(config_path: Path | None = None) -> FastAPI:
     ) -> Response:
         doc = pymupdf.open(pdf)
         try:
-            p = doc[page - 1]
+            p = _page_in_range(doc, page)
             x0, y0, x1, y1 = _parse_box(box)
             rect = pymupdf.Rect(x0 - pad, y0 - pad, x1 + pad, y1 + pad) & p.rect
             if rect.is_empty:

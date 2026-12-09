@@ -100,6 +100,25 @@ def test_stage_registry_exposes_the_pipeline(tmp_path: Path, samples: Path) -> N
     )
 
 
+def test_stage_page_bounds_are_validated(tmp_path: Path, samples: Path) -> None:
+    pdf = samples / "form4471c.pdf"
+    config_path = _config(tmp_path, pdf)
+
+    for page in (0, -1, 99):
+        context = build_context(
+            input_path=pdf,
+            out_dir=tmp_path / "out",
+            config_path=config_path,
+            page=page,
+        )
+        inspect = run_stage("inspect", context)
+        assert inspect.ok is False
+        assert "out of range" in (inspect.error or "")
+        preprocess = run_stage("preprocess", context)
+        assert preprocess.ok is False
+        assert "out of range" in (preprocess.error or "")
+
+
 def test_stage_preprocess_uses_reference_dpi(
     tmp_path: Path,
     samples: Path,

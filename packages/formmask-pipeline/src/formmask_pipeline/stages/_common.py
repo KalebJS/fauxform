@@ -20,6 +20,10 @@ def _open_page(
 ) -> Iterator[tuple[pymupdf.Document, pymupdf.Page]]:
     doc = pymupdf.open(str(path))
     try:
+        if page_number < 1 or page_number > doc.page_count:
+            raise StageError(
+                f"page {page_number} out of range 1..{doc.page_count} for {path.name}"
+            )
         yield doc, doc[page_number - 1]
     finally:
         doc.close()

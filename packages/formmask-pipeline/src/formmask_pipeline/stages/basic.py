@@ -17,7 +17,11 @@ from formmask_preprocess import preprocess_page
 def stage_inspect(context: PipelineContext, **options: Any) -> StageResult:
     doc = pymupdf.open(str(context.input_path))
     try:
-        page_numbers = [context.page] if context.page is not None else list(range(1, doc.page_count + 1))
+        page_numbers = (
+            [context.resolve_page()]
+            if context.page is not None
+            else list(range(1, doc.page_count + 1))
+        )
         pages = []
         for number in page_numbers:
             page = doc[number - 1]

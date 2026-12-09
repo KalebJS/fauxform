@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import pymupdf
+
 from formmask_core.config import Config
 
 
@@ -68,4 +70,17 @@ class PipelineContext:
     page: int | None = None
 
     def resolve_page(self, default: int = 1) -> int:
-        return self.page if self.page is not None else default
+        page = self.page if self.page is not None else default
+        try:
+            doc = pymupdf.open(str(self.input_path))
+        except Exception as exc:  # noqa: BLE001 - report a stage-level input error
+            raise StageError(f"cannot open input {self.input_path}: {exc}") from exc
+        try:
+            page_count = doc.page_count
+        finally:
+            doc.close()
+        if page < 1 or page > page_count:
+            raise StageError(
+                f"page {page} out of range 1..{page_count} for {self.input_path.name}"
+            )
+        return page

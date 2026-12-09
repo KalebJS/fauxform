@@ -184,6 +184,24 @@ def test_api_page_returns_png_scaled_by_dpi(tmp_path: Path) -> None:
     assert w300 == w150 * 2
 
 
+def test_api_page_and_crop_reject_out_of_range_pages(tmp_path: Path) -> None:
+    pdf = tmp_path / "page.pdf"
+    _make_text_pdf(pdf)
+    client = TestClient(create_app(None))
+
+    for page in (0, -1, 99):
+        r = client.get("/api/page", params={"pdf": str(pdf), "page": page})
+        assert r.status_code == 400, r.text
+        assert "out of range" in r.json()["detail"]
+
+        r = client.get(
+            "/api/crop",
+            params={"pdf": str(pdf), "page": page, "box": "1,1,40,40"},
+        )
+        assert r.status_code == 400, r.text
+        assert "out of range" in r.json()["detail"]
+
+
 def test_api_crop_clamps_to_page_edge(tmp_path: Path) -> None:
     pdf = tmp_path / "page.pdf"
     _make_text_pdf(pdf)
