@@ -207,6 +207,48 @@ def test_stage_verify_refuses_ambiguous_basename_only_records(
     assert "ambiguous manifest records" in capsys.readouterr().out
 
 
+def test_stage_verify_selects_an_exact_path_among_duplicate_basenames(
+    tmp_path: Path, capsys
+) -> None:
+    first = tmp_path / "a" / "source.pdf"
+    second = tmp_path / "b" / "source.pdf"
+    for path in (first, second):
+        path.parent.mkdir()
+        _two_page_pdf(path)
+
+    out = tmp_path / "run"
+    out.mkdir()
+    for source, name in ((first, "a.masked.pdf"), (second, "b.masked.pdf")):
+        (out / name).write_bytes(source.read_bytes())
+
+    base = {
+        "manifest_version": 2,
+        "input": "source.pdf",
+        "page_count": 2,
+        "pages": [{"page": 1, "fields": []}, {"page": 2, "fields": []}],
+        "fields": [],
+        "deskew": [],
+        "warnings": [],
+    }
+    (out / "manifest.jsonl").write_text(
+        json.dumps({**base, "input_path": str(first.resolve()), "output": "a.masked.pdf"})
+        + "\n"
+        + json.dumps({**base, "input_path": str(second.resolve()), "output": "b.masked.pdf"})
+        + "\n",
+        encoding="utf-8",
+    )
+
+    assert (
+        cli_main(
+            ["stage", "verify", "--input", str(first), "--out", str(out)]
+        )
+        == 0
+    )
+    printed = capsys.readouterr().out
+    assert "a.masked.pdf" in printed
+    assert "b.masked.pdf" not in printed
+
+
 def test_run_fails_when_anchor_cannot_be_located(
     tmp_path: Path, samples: Path
 ) -> None:
