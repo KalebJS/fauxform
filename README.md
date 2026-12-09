@@ -566,7 +566,8 @@ See `docs/NOTES.md`. The ones that matter in practice:
 - Blank fields are not detected as blank; a field with no old value is filled
   like any other.
 - AcroForm support is field-box scoped: widgets intersecting a configured field
-  are removed, but widgets elsewhere on the page are only warned about.
+  are deleted explicitly, and output sanitization removes every remaining
+  widget. The masked PDF is not an interactive form.
 - Field boxes that fall completely outside the target page fail verification
   instead of reporting a successful no-op.
 - The inline workbench field editor is single-page and v1-only. It preserves the
