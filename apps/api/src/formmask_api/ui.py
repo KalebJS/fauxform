@@ -346,7 +346,7 @@ $('canvas').addEventListener('pointerdown', e => {
     const f = state.fields[state.selected];
     const h = ptToCanvas(f.box[2], f.box[3]);
     if (Math.abs(px - (crect.left + h[0])) <= 8 && Math.abs(py - (crect.top + h[1])) <= 8) {
-      mode = 'resize'; startPt = pt; return;
+      mode = 'resize'; startPt = pt; startBox = [...f.box]; return;
     }
     const p0 = ptToCanvas(f.box[0], f.box[1]);
     const x0 = Math.min(p0[0], h[0]), x1 = Math.max(p0[0], h[0]);
@@ -396,6 +396,13 @@ $('canvas').addEventListener('pointerup', e => {
     }
   }
   mode = null; startPt = null; startBox = null; currentBox = null; draw();
+});
+$('canvas').addEventListener('pointercancel', () => {
+  if ((mode === 'move' || mode === 'resize') && startBox && state.selected >= 0) {
+    state.fields[state.selected].box = [...startBox];
+  }
+  mode = null; startPt = null; startBox = null; currentBox = null;
+  updateReadout(null); draw();
 });
 
 function selectField(i) {
@@ -476,8 +483,10 @@ function addCenterField() {
   markUnsaved(); renderFields(); draw();
 }
 function sortFields() {
+  const selected = state.selected >= 0 ? state.fields[state.selected] : null;
   state.fields.sort((a,b) => a.box[1] - b.box[1] || a.box[0] - b.box[0]);
-  markUnsaved(); renderFields();
+  state.selected = selected ? state.fields.indexOf(selected) : -1;
+  markUnsaved(); renderFields(); draw();
 }
 
 async function saveConfig() {

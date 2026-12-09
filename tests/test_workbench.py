@@ -392,6 +392,14 @@ def test_served_javascript_parses(tmp_path: Path) -> None:
     assert proc.returncode == 0, proc.stderr[:2000]
 
 
+def test_workbench_script_handles_cancel_and_sort_selection() -> None:
+    html = TestClient(create_app(None)).get("/").text
+
+    assert "addEventListener('pointercancel'" in html
+    assert "state.fields[state.selected].box = [...startBox];" in html
+    assert "state.selected = selected ? state.fields.indexOf(selected) : -1;" in html
+
+
 def test_manifest_records_absolute_input_path_and_crop_loads(tmp_path: Path) -> None:
     """Review crops need the real input path, not out_dir/name."""
     pdf = tmp_path / "incoming.pdf"
