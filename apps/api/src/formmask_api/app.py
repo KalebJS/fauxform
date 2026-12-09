@@ -93,6 +93,19 @@ def _page_in_range(doc: pymupdf.Document, page: int) -> pymupdf.Page:
     return doc[page - 1]
 
 
+def _open_pdf(pdf: str) -> pymupdf.Document:
+    """Open a PDF path or return a 400 for a missing/corrupt file."""
+    path = Path(pdf)
+    if not path.exists() or not path.is_file():
+        raise HTTPException(status_code=400, detail=f"PDF not found: {pdf}")
+    try:
+        return pymupdf.open(str(path))
+    except Exception as exc:  # noqa: BLE001 - invalid PDFs are client errors
+        raise HTTPException(
+            status_code=400, detail=f"cannot open PDF {pdf}: {exc}"
+        ) from exc
+
+
 def _load_config_for_app(config_path: Path | None) -> dict[str, Any]:
     raw: dict[str, Any] = {
         "version": 1,
@@ -159,7 +172,7 @@ def create_app(config_path: Path | None = None) -> FastAPI:
         page: int = Query(1),
         dpi: int = Query(150),
     ) -> Response:
-        doc = pymupdf.open(pdf)
+        doc = _open_pdf(pdf)
         try:
             p = _page_in_range(doc, page)
             pix = p.get_pixmap(dpi=dpi)
@@ -177,7 +190,7 @@ def create_app(config_path: Path | None = None) -> FastAPI:
         dpi: int = Query(200),
         pad: int = Query(4),
     ) -> Response:
-        doc = pymupdf.open(pdf)
+        doc = _open_pdf(pdf)
         try:
             p = _page_in_range(doc, page)
             x0, y0, x1, y1 = _parse_box(box)
@@ -398,13 +411,23 @@ def create_app(config_path: Path | None = None) -> FastAPI:
                 status_code=400,
                 content={"ok": False, "error": "no PDF and no loaded reference"},
             )
+        try:
+            page_number = int(body.get("page") or 1)
+        except (TypeError, ValueError):
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "ok": False,
+                    "error": f"page must be an integer, got {body.get('page')!r}",
+                },
+            )
         context = PipelineContext(
             input_path=Path(str(pdf)),
             out_dir=Path(str(body.get("out") or "./out")),
             config=config,
             config_dir=config_dir,
             seed=body.get("seed", 1),
-            page=int(body.get("page") or 1),
+            page=page_number,
         )
         result = run_stage(
             "pii",
@@ -657,11 +680,23 @@ def create_app(config_path: Path | None = None) -> FastAPI:
         path = out_dir / "manifest.jsonl"
         records = []
         if path.exists():
-            with open(path, "r", encoding="utf-8") as f:
-                for line in f:
-                    line = line.strip()
-                    if line:
-                        records.append(json.loads(line))
+            try:
+                with open(path, "r", encoding="utf-8") as f:
+                    for line in f:
+                        line = line.strip()
+                        if line:
+                            record = json.loads(line)
+                            if not isinstance(record, dict):
+                                raise ValueError("manifest record must be a JSON object")
+                            records.append(record)
+            except (OSError, ValueError) as exc:
+                return JSONResponse(
+                    status_code=400,
+                    content={
+                        "ok": False,
+                        "error": f"invalid manifest {path}: {exc}",
+                    },
+                )
         return JSONResponse(content=records)
 
     return app
