@@ -10,7 +10,6 @@ from dataclasses import replace as dataclass_replace
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 import pymupdf
 
 from formmask_core import (
@@ -22,7 +21,6 @@ from formmask_core import (
     PipelineContext,
     StageError,
     StageResult,
-    page_to_numpy,
 )
 from formmask_generators import ValueCache, seed_for
 from formmask_masking import (
@@ -34,26 +32,23 @@ from formmask_masking import (
     resolve_field_box,
     verify_document,
 )
-from formmask_ocr import NativeTextEngine, OcrPage, extract_text
-from formmask_pages import (
-    LayoutRecognizer,
-    RecognitionOutcome,
-    recognize_document,
-    recognize_page,
+from formmask_pages import RecognitionOutcome, recognize_document, recognize_page
+from formmask_pipeline.observe import (
+    ObservedPage,
+    build_layout_scorer,
+    document_bookmarks,
+    normalized_target_image,
+    observe_page,
 )
-from formmask_pages import (
-    PageObservation as RecognitionObservation,
+from formmask_pipeline.observe import (
+    recognize_path as recognize_path,
 )
 from formmask_pipeline.pii import detect_candidates, word_boxes
 from formmask_pipeline.routing import (
     fields_for_target_page,
     page_templates,
 )
-from formmask_preprocess import (
-    PreprocessResult,
-    apply_transform_to_image,
-    preprocess_page,
-)
+from formmask_preprocess import PreprocessResult, preprocess_page
 from formmask_registration import Registration, register_reference_to_target
 
 
@@ -120,206 +115,6 @@ def _registration_dict(registration: Registration | None) -> dict[str, Any] | No
     if registration is None:
         return None
     return registration.to_dict()
-
-
-def _preprocess_result(
-    config: Config,
-    target_page: pymupdf.Page,
-) -> PreprocessResult:
-    return preprocess_page(
-        target_page,
-        config.preprocess,
-        dpi=config.reference_dpi,
-    )
-
-
-def normalized_target_image(
-    target_page: pymupdf.Page,
-    preprocess: PreprocessResult,
-    dpi: int,
-) -> np.ndarray:
-    """Render the target page in the frame registration and anchors use."""
-    image = page_to_numpy(target_page, dpi=dpi)
-    return apply_transform_to_image(image, preprocess.transform, dpi=dpi)
-
-
-@dataclass
-class ObservedPage:
-    """Preprocessing and text extraction for one page, reused by recognition."""
-
-    page: int
-    preprocess: PreprocessResult
-    ocr: OcrPage
-    warnings: list[str] = field(default_factory=list)
-    label: str | None = None
-    bookmark: str | None = None
-
-    @property
-    def text(self) -> str:
-        return self.ocr.text
-
-    @property
-    def text_source(self) -> str:
-        return self.ocr.engine
-
-    @property
-    def ocr_engine(self) -> str | None:
-        return self.ocr.engine if self.ocr.engine != "native" else None
-
-    def recognition_observation(self) -> RecognitionObservation:
-        return RecognitionObservation(
-            page=self.page,
-            text=self.text,
-            text_source=self.text_source,
-            ocr_engine=self.ocr_engine,
-            label=self.label,
-            bookmark=self.bookmark,
-        )
-
-
-def document_bookmarks(doc: pymupdf.Document) -> dict[int, str]:
-    """Map 1-based page numbers to the first outline title that targets them."""
-    bookmarks: dict[int, str] = {}
-    try:
-        toc = doc.get_toc(simple=True)
-    except Exception:  # noqa: BLE001 - malformed outlines must not block recognition
-        return bookmarks
-    for _level, title, page in toc:
-        if page and page >= 1 and page not in bookmarks:
-            bookmarks[int(page)] = str(title)
-    return bookmarks
-
-
-def page_label(page: pymupdf.Page) -> str | None:
-    try:
-        return page.get_label() or None
-    except Exception:  # noqa: BLE001 - labels are optional metadata
-        return None
-
-
-def observe_page(
-    config: Config,
-    target_page: pymupdf.Page,
-    page_number: int,
-    *,
-    bookmark: str | None = None,
-) -> ObservedPage:
-    """Preprocess a page and extract recognition text exactly once."""
-    preprocess = _preprocess_result(config, target_page)
-    recognition = config.recognition
-    native = NativeTextEngine().extract(target_page)
-    need_ocr = recognition.ocr == "always" or (
-        recognition.ocr == "auto"
-        and len(native.text.strip()) < recognition.ocr_min_chars
-    )
-    image = (
-        normalized_target_image(target_page, preprocess, config.reference_dpi)
-        if need_ocr
-        else None
-    )
-    extraction = extract_text(
-        target_page,
-        mode=recognition.ocr,
-        engine=recognition.ocr_engine,
-        min_native_chars=recognition.ocr_min_chars,
-        image=image,
-        dpi=config.reference_dpi,
-        native=native,
-        language=recognition.ocr_language,
-    )
-    return ObservedPage(
-        page=page_number,
-        preprocess=preprocess,
-        ocr=extraction.ocr,
-        warnings=list(preprocess.warnings) + list(extraction.warnings),
-        label=page_label(target_page),
-        bookmark=bookmark,
-    )
-
-
-def build_layout_scorer(
-    config: Config,
-    reference_doc: pymupdf.Document,
-    input_doc: pymupdf.Document,
-    observed_pages: list[ObservedPage],
-):
-    """Build a lazy ORB layout scorer for unresolved document pages."""
-    if not config.recognition.layout_fallback:
-        return None
-    templates = page_templates(config)
-    if len(templates) <= 1:
-        return None
-
-    observed_by_page = {observed.page: observed for observed in observed_pages}
-    recognizer: LayoutRecognizer | None = None
-
-    def get_recognizer() -> LayoutRecognizer:
-        nonlocal recognizer
-        if recognizer is None:
-            images = {}
-            for template in templates:
-                if 1 <= template.reference_page <= reference_doc.page_count:
-                    images[template.page_type] = page_to_numpy(
-                        reference_doc[template.reference_page - 1],
-                        dpi=config.reference_dpi,
-                    )
-            recognizer = LayoutRecognizer.from_images(templates, images)
-        return recognizer
-
-    def score(page_number: int) -> list[dict[str, Any]]:
-        observed = observed_by_page.get(page_number)
-        if observed is None or page_number < 1 or page_number > input_doc.page_count:
-            return []
-        scorer = get_recognizer()
-        if not scorer.templates:
-            return []
-        image = normalized_target_image(
-            input_doc[page_number - 1],
-            observed.preprocess,
-            config.reference_dpi,
-        )
-        return scorer.score(image)
-
-    return score
-
-
-def recognize_path(config: Config, input_path: Path) -> RecognitionOutcome:
-    """Observe and recognize every page in a PDF without masking it."""
-    input_doc = pymupdf.open(str(input_path))
-    try:
-        bookmarks = document_bookmarks(input_doc)
-        observed_pages = [
-            observe_page(
-                config,
-                input_doc[index],
-                index + 1,
-                bookmark=bookmarks.get(index + 1),
-            )
-            for index in range(input_doc.page_count)
-        ]
-        reference_doc = None
-        try:
-            try:
-                reference_doc = pymupdf.open(str(config.reference_pdf.resolve()))
-                layout_scorer = build_layout_scorer(
-                    config,
-                    reference_doc,
-                    input_doc,
-                    observed_pages,
-                )
-            except Exception:  # noqa: BLE001 - recognition still works without layout
-                layout_scorer = None
-            return recognize_document(
-                [observed.recognition_observation() for observed in observed_pages],
-                page_templates(config),
-                config.recognition,
-                layout_scorer=layout_scorer,
-            )
-        finally:
-            if reference_doc is not None:
-                reference_doc.close()
-    finally:
-        input_doc.close()
 
 
 def _fields_outside_page(
