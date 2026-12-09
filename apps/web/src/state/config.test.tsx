@@ -69,6 +69,9 @@ function Probe() {
       <span data-testid="name">{config.raw?.name ?? "none"}</span>
       <span data-testid="path">{config.configPath ?? "none"}</span>
       <span data-testid="dirty">{String(config.dirty)}</span>
+      <span data-testid="fields">
+        {config.fields.map((field) => field.name).join(",")}
+      </span>
       <span data-testid="ocr">{config.raw?.recognition?.ocr ?? "none"}</span>
       <span data-testid="crop">{config.raw?.preprocess?.crop ?? "none"}</span>
       <button onClick={() => config.updateField(0, { name: "changed" })}>edit</button>
@@ -79,6 +82,7 @@ function Probe() {
         preprocess
       </button>
       <button onClick={() => config.updatePii({ scan_on_run: true })}>pii</button>
+      <button onClick={() => void config.reload()}>reload</button>
       <button onClick={() => void config.save()}>save</button>
     </div>
   );
@@ -173,5 +177,68 @@ describe("ConfigProvider", () => {
     expect(payload.recognition?.ocr).toBe("never");
     expect(payload.preprocess?.crop).toBe("off");
     expect(payload.pii?.scan_on_run).toBe(true);
+  });
+
+  it("keeps accepted fields when saving after a reload", async () => {
+    routerState.config = "a.yaml";
+    mockedConfig.mockResolvedValueOnce(response("A", "a.yaml"));
+    mockedSave.mockResolvedValueOnce({ ok: true, path: "a.yaml" });
+
+    render(
+      <ConfigProvider>
+        <Probe />
+      </ConfigProvider>,
+    );
+    await screen.findByText("A");
+    expect(screen.getByTestId("fields")).toHaveTextContent("holder_name");
+
+    // Accepting a PII candidate rewrites the config on disk; ReviewStep calls
+    // reload() so the next Save carries the new field instead of the stale list.
+    const accepted = response("A", "a.yaml");
+    accepted.fields = [
+      ...accepted.fields,
+      {
+        name: "pii_email",
+        page: 1,
+        kind: "text",
+        box: [40, 50, 60, 70],
+        generator: { type: "email" },
+        source: "auto_pii",
+      },
+    ];
+    mockedConfig.mockResolvedValueOnce(accepted);
+    fireEvent.click(screen.getByRole("button", { name: "reload" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("fields")).toHaveTextContent("holder_name,pii_email"),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "save" }));
+    await waitFor(() => expect(mockedSave).toHaveBeenCalledTimes(1));
+    const [, payload] = mockedSave.mock.calls[0];
+    expect(payload.fields.map((field) => field.name)).toEqual([
+      "holder_name",
+      "pii_email",
+    ]);
+  });
+
+  it("adopts the absolute path returned after saving a relative config", async () => {
+    routerState.config = "configs/form.yaml";
+    mockedConfig.mockResolvedValueOnce(response("A", "/work/configs/form.yaml"));
+    mockedSave.mockResolvedValueOnce({ ok: true, path: "/work/configs/form.yaml" });
+
+    render(
+      <ConfigProvider>
+        <Probe />
+      </ConfigProvider>,
+    );
+    await screen.findByText("A");
+    expect(screen.getByTestId("path")).toHaveTextContent("/work/configs/form.yaml");
+
+    fireEvent.click(screen.getByRole("button", { name: "save" }));
+    await waitFor(() => expect(mockedSave).toHaveBeenCalledTimes(1));
+    expect(mockedSave.mock.calls[0][0]).toBe("/work/configs/form.yaml");
+    await waitFor(() =>
+      expect(screen.getByTestId("path")).toHaveTextContent("/work/configs/form.yaml"),
+    );
   });
 });
