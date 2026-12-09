@@ -1,0 +1,77 @@
+"""Guard the canonical example config against silent UI/artifact rewrites."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import yaml
+
+from formmask_cli import main as cli_main
+from formmask_core import load_config
+
+ROOT = Path(__file__).parent.parent
+CONFIG = ROOT / "examples" / "form4471c.yaml"
+
+
+def test_canonical_example_fields_and_anchors() -> None:
+    config = load_config(CONFIG)
+    assert config.name == "form4471c"
+    assert [field.name for field in config.fields] == [
+        "holder_name",
+        "account_number",
+        "date_of_birth",
+        "signature",
+    ]
+
+    anchored = {field.name: field for field in config.fields if field.anchor is not None}
+    assert set(anchored) == {"holder_name", "account_number", "date_of_birth"}
+    for name, field in anchored.items():
+        anchor = field.anchor
+        assert anchor is not None
+        assert anchor.search is not None and len(anchor.search) == 4, name
+        assert (CONFIG.parent / anchor.patch).exists(), f"missing anchor patch for {name}"
+        # Canonical boxes stay in whole reference points, not browser-rounded
+        # floats or page-local preview coordinates.
+        assert all(float(value).is_integer() for value in field.box), name
+
+    signature = next(field for field in config.fields if field.name == "signature")
+    assert signature.anchor is None
+    assert signature.kind == "region"
+    assert signature.generator.get("type") == "signature_scribble"
+
+    raw = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
+    assert not any(field.get("source") == "auto_pii" for field in raw["fields"])
+
+
+def test_canonical_example_smoke_run(tmp_path: Path, samples: Path) -> None:
+    out = tmp_path / "out"
+    assert (
+        cli_main(
+            [
+                "run",
+                "--config",
+                str(CONFIG),
+                "--input",
+                str(samples / "form4471c.pdf"),
+                "--out",
+                str(out),
+                "--seed",
+                "7",
+            ]
+        )
+        == 0
+    )
+
+    record = json.loads(
+        (out / "manifest.jsonl").read_text(encoding="utf-8").splitlines()[0]
+    )
+    assert record["verify"]["ok"] is True
+    by_name = {row["name"]: row for row in record["fields"]}
+    assert set(by_name) == {
+        "holder_name",
+        "account_number",
+        "date_of_birth",
+        "signature",
+    }
+    assert all(row["status"].startswith(("replaced", "erased")) for row in by_name.values())
