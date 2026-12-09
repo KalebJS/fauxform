@@ -106,8 +106,8 @@ and raster deskew still apply.
    page types to reference pages and use `page_type` fields.
 2. **Page recognition** — a whole-document cascade:
    `recognition.page_map` overrides → text rules → PDF bookmark/page label →
-   sequence alignment (repeats anywhere, optional entries) → ORB layout
-   fallback → single-template v1 fallback. Bookmark titles match page types
+   sequence alignment (repeats anywhere, optional entries) → single-template
+   v1 fallback → ORB layout fallback. Bookmark titles match page types
    case- and punctuation-insensitively (`Summary - account` → `summary`); page
    labels must match exactly. OCR runs when the native text layer is
    missing/short (`recognition.ocr: auto`), always, or never. Pages that cannot
