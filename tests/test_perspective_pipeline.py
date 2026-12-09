@@ -108,6 +108,98 @@ def test_text_page_perspective_is_reported_not_applied(tmp_path: Path) -> None:
     assert any("text-layer" in warning for warning in result.warnings)
 
 
+def test_run_masks_a_raster_page_with_a_non_identity_perspective_quad(
+    tmp_path: Path,
+) -> None:
+    import json
+
+    from formmask_cli import main as cli_main
+
+    image = np.full((800, 600, 3), 50, np.uint8)
+    cv2.rectangle(image, (60, 60), (540, 740), (250, 250, 250), -1)
+    cv2.putText(
+        image,
+        "ACCOUNT 1234",
+        (150, 250),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.8,
+        (0, 0, 0),
+        2,
+    )
+    pdf = tmp_path / "skewed_scan.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page(width=600, height=800)
+    ok, encoded = cv2.imencode(".png", cv2.cvtColor(image, cv2.COLOR_RGB2BGR))
+    assert ok
+    page.insert_image(page.rect, stream=encoded.tobytes())
+    doc.save(str(pdf))
+    doc.close()
+
+    quad = [20, 15, 585, 35, 575, 785, 15, 765]
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text(
+        yaml.safe_dump(
+            {
+                "version": 1,
+                "name": "skewed-perspective",
+                "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                "preprocess": {
+                    "auto_rotate": False,
+                    "crop": "off",
+                    "deskew": "off",
+                    "perspective_quad": quad,
+                },
+                "fields": [
+                    {
+                        "name": "account",
+                        "page": 1,
+                        "kind": "text",
+                        "box": [110, 165, 330, 205],
+                        "generator": {"type": "constant", "value": "0000"},
+                        "verify": True,
+                    }
+                ],
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+    out = tmp_path / "out"
+
+    assert (
+        cli_main(
+            [
+                "run",
+                "--config",
+                str(config_path),
+                "--input",
+                str(pdf),
+                "--out",
+                str(out),
+                "--seed",
+                "1",
+            ]
+        )
+        == 0
+    )
+
+    record = json.loads(
+        (out / "manifest.jsonl").read_text(encoding="utf-8").splitlines()[0]
+    )
+    assert record["pages"][0]["preprocess"]["perspective_quad"] == [
+        float(value) for value in quad
+    ]
+    field = record["fields"][0]
+    assert field["status"].startswith("replaced")
+    assert field["box_source"] != field["box_target"]
+    masked = pymupdf.open(str(out / "skewed_scan.masked.pdf"))
+    try:
+        text = masked[0].get_text()
+        assert "ACCOUNT 1234" not in text
+    finally:
+        masked.close()
+
+
 def test_run_masks_a_raster_page_with_a_perspective_transform(tmp_path: Path) -> None:
     import json
 
