@@ -24,7 +24,6 @@ from formmask_preprocess.transform import (
     normalize_page,
     normalized_rect,
     preprocess_page,
-    rotate_back,
 )
 
 __all__ = [
@@ -48,7 +47,6 @@ __all__ = [
     "normalized_rect",
     "preprocess_page",
     "rotate_about_center",
-    "rotate_back",
     "rotate_quarter",
     "warp_perspective_image",
 ]

@@ -123,21 +123,6 @@ def _find_spans(
     return found
 
 
-def find_span(
-    page: pymupdf.Page,
-    text: str,
-    box: list[float] | None = None,
-) -> dict[str, Any] | None:
-    """Find the first span whose text contains the given string.
-
-    When ``box`` is supplied only spans intersecting that field box are
-    considered.  This avoids latching onto an earlier duplicate elsewhere on
-    the page.
-    """
-    candidates = _find_spans(page, text, box)
-    return candidates[0] if candidates else None
-
-
 def _patch_for_text_frame(page: pymupdf.Page, patch: Image.Image) -> Image.Image:
     """Rotate a displayed-frame patch back into the page's text frame."""
     rotation = int(page.rotation) % 360
@@ -185,18 +170,6 @@ def _pil_font(size: float) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
         except Exception:
             continue
     return ImageFont.load_default()
-
-
-def _sample_glyph_color(gray: np.ndarray, mask: np.ndarray) -> tuple[int, int, int]:
-    """Sample the darkest 5% of original glyph pixels from the colour image."""
-    if not np.any(mask):
-        return (0, 0, 0)
-    vals = gray[mask]
-    threshold = int(np.percentile(vals, 5))
-    dark = vals <= threshold
-    if not np.any(dark):
-        return (0, 0, 0)
-    return (0, 0, 0)
 
 
 def _measure_ink_height(gray: np.ndarray, box_px: list[int], paper: int | None = None) -> float:
@@ -296,7 +269,6 @@ def _insert_patch_image(
         page,
         display_box,
         text,
-        display_box[3],
         dpi=dpi,
         font_size_pt=font_size_pt,
     )
@@ -310,7 +282,6 @@ def _raster_inpaint_and_draw(
     page_img: np.ndarray,
     box_pt: list[float],
     text: str,
-    baseline_pt: float,
     dpi: int = 300,
     font_size_pt: float | None = None,
 ) -> np.ndarray:
@@ -376,14 +347,12 @@ def _raster_inpaint_and_draw(
             font_px = h_ink / 0.72
         font_size = max(8, int(round(font_px)))
         font = _pil_font(font_size)
-        # Color: darkest 5% of original glyph pixels.
-        color = _sample_glyph_color(roi, ink.astype(bool))
         x = pt_to_px(box_pt[0], dpi)
         # Place the text so its glyph bounding-box bottom sits at the
         # measured original ink bottom, accounting for descenders.
         bbox = draw.textbbox((0, 0), text, font=font, anchor="ls")
         y = ink_bottom_px - bbox[3]
-        draw.text((x, y), text, fill=color, font=font, anchor="ls")
+        draw.text((x, y), text, fill=(0, 0, 0), font=font, anchor="ls")
         img = np.array(pil)
 
     return img
@@ -723,7 +692,6 @@ def _redact_region_bands(
         page,
         render_box or box,
         "",
-        (render_box or box)[3],
         dpi=dpi,
         font_size_pt=font_size_pt,
     )
@@ -796,19 +764,17 @@ def _composite_png(page_img: np.ndarray, box: list[float], png: bytes, dpi: int 
     x1 = int(min(W, pt_to_px(box[2], dpi)))
     y1 = int(min(H, pt_to_px(box[3], dpi)))
     bw, bh = max(1, x1 - x0), max(1, y1 - y0)
-    base = Image.fromarray(cv2.cvtColor(img, cv2.COLOR_BGR2RGB)).convert("RGBA")
+    base = Image.fromarray(img).convert("RGBA")
     sig = Image.open(io.BytesIO(png)).convert("RGBA").resize((bw, bh), Image.Resampling.LANCZOS)
     layer = Image.new("RGBA", base.size, (0, 0, 0, 0))
     layer.paste(sig, (x0, y0), sig)
-    out = Image.alpha_composite(base, layer).convert("RGB")
-    return cv2.cvtColor(np.array(out), cv2.COLOR_RGB2BGR)
+    return np.array(Image.alpha_composite(base, layer).convert("RGB"))
 
 
 def _raster_box_patch(
     page: pymupdf.Page,
     box: list[float],
     text: str,
-    baseline_pt: float,
     dpi: int = 300,
     font_size_pt: float | None = None,
 ) -> Image.Image:
@@ -832,7 +798,6 @@ def _raster_box_patch(
         patch,
         local_box,
         text,
-        local_box[3],
         dpi=dpi,
         font_size_pt=font_size_pt,
     )
@@ -885,7 +850,7 @@ def process_field(
             ok = _mask_text_path(page, box, old_text, "")
             status = "erased" if ok else "erased-raster"
         if not ok or not page_has_text_layer(page):
-            page_img = _raster_inpaint_and_draw(page_img, box, "", box[3], dpi=dpi, font_size_pt=field.font_size_pt)
+            page_img = _raster_inpaint_and_draw(page_img, box, "", dpi=dpi, font_size_pt=field.font_size_pt)
             status = "erased-raster"
         new_text = ""
     elif field.kind == "text":
@@ -895,16 +860,16 @@ def process_field(
                 status = "replaced"
                 new_text = value
             else:
-                page_img = _raster_inpaint_and_draw(page_img, box, value, box[3], dpi=dpi, font_size_pt=field.font_size_pt)
+                page_img = _raster_inpaint_and_draw(page_img, box, value, dpi=dpi, font_size_pt=field.font_size_pt)
                 status = "replaced-raster"
                 new_text = value
         else:
-            page_img = _raster_inpaint_and_draw(page_img, box, value, box[3], dpi=dpi, font_size_pt=field.font_size_pt)
+            page_img = _raster_inpaint_and_draw(page_img, box, value, dpi=dpi, font_size_pt=field.font_size_pt)
             status = "replaced-raster"
             new_text = value
     elif field.kind == "region":
         page_img = _raster_inpaint_and_draw(
-            page_img, box, "", box[3], dpi=dpi, font_size_pt=field.font_size_pt
+            page_img, box, "", dpi=dpi, font_size_pt=field.font_size_pt
         )
         png = _signature_png(field, cache, box, dpi=dpi)
         if png:

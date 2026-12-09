@@ -125,7 +125,7 @@ def test_text_page_patch_uses_point_font_size() -> None:
         page = doc.new_page(width=400, height=300)
         page.insert_text((50, 100), "OLD", fontsize=12)
         box = [45, 80, 150, 110]
-        patch = _raster_box_patch(page, box, "NEW", box[3], dpi=300, font_size_pt=12)
+        patch = _raster_box_patch(page, box, "NEW", dpi=300, font_size_pt=12)
     finally:
         doc.close()
 

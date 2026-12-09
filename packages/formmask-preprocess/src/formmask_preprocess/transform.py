@@ -264,13 +264,6 @@ def apply_transform_to_page(page: pymupdf.Page, transform: PageTransform) -> Non
     apply_page_geometry(page, transform)
 
 
-def rotate_back(image: np.ndarray, transform: PageTransform) -> np.ndarray:
-    """Undo the transform's deskew while keeping crop/orientation applied."""
-    if abs(transform.deskew_deg) < DESKEW_MIN_DEG:
-        return image
-    return rotate_about_center(image, -transform.deskew_deg)
-
-
 __all__ = [
     "DeskewResult",
     "PreprocessResult",
@@ -279,5 +272,4 @@ __all__ = [
     "normalize_page",
     "normalized_rect",
     "preprocess_page",
-    "rotate_back",
 ]

@@ -181,29 +181,6 @@ def _changed_outside_from_images(
     return float(outside.mean()) / 255.0
 
 
-def _changed_outside_fields(
-    in_page: pymupdf.Page,
-    out_page: pymupdf.Page,
-    fields: list[dict[str, Any]],
-    deskew: dict[str, Any] | None,
-    warnings: list[str],
-    dpi: int = 150,
-    transform: PageTransform | None = None,
-) -> float:
-    """Mean pixel change outside field boxes, after normalizing the input."""
-    images = _normalized_page_images(
-        in_page,
-        out_page,
-        deskew,
-        warnings,
-        dpi=dpi,
-        transform=transform,
-    )
-    if images is None:
-        return 0.0
-    return _changed_outside_from_images(images[0], images[1], fields, dpi=dpi)
-
-
 def _normalized_text(text: str) -> str:
     """Collapse whitespace so extracted line breaks do not defeat matching."""
     return " ".join(str(text).split())
