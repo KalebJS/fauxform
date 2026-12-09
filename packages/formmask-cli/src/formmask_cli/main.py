@@ -26,6 +26,7 @@ from formmask_pipeline import (
     aggregate_stage_reports,
     build_layout_scorer,
     generate_review,
+    load_page_labels,
     observe_page,
     open_reference,
     page_templates,
@@ -34,6 +35,7 @@ from formmask_pipeline import (
     resolve_inputs,
     run_batch,
     run_stage,
+    score_page_types,
 )
 
 
@@ -312,12 +314,32 @@ def cmd_eval(args: argparse.Namespace) -> int:
     if not reports and not manifests:
         print("error: no *_report.json or manifest.jsonl files found", file=sys.stderr)
         return 2
+    labels = None
+    if args.labels:
+        labels_path = Path(args.labels)
+        if not labels_path.exists():
+            print(f"error: labels not found: {labels_path}", file=sys.stderr)
+            return 2
+        if not manifests:
+            print(
+                "error: --labels requires manifest.jsonl input",
+                file=sys.stderr,
+            )
+            return 2
+        try:
+            labels = load_page_labels(labels_path)
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+
     try:
         summary: dict[str, Any] = (
             aggregate_stage_reports(reports) if reports else {"reports": 0, "stages": {}}
         )
         if manifests:
             summary["manifests"] = aggregate_manifests(manifests)
+        if labels is not None:
+            summary["labels"] = score_page_types(manifests, labels)
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -337,7 +359,18 @@ def cmd_eval(args: argparse.Namespace) -> int:
         runs = summary.get("manifests") or {}
         if runs.get("documents_with_errors") or (runs.get("verify") or {}).get("failed"):
             failed = True
+        label_score = summary.get("labels") or {}
+        if label_score and (
+            label_score["correct_pages"] < label_score["expected_pages"]
+            or label_score["missing_documents"]
+        ):
+            failed = True
         if failed:
+            return 1
+    if args.min_accuracy is not None:
+        label_score = summary.get("labels") or {}
+        accuracy = label_score.get("accuracy")
+        if accuracy is None or accuracy < args.min_accuracy:
             return 1
     return 0
 
@@ -701,9 +734,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_eval.add_argument("--out", help="write the JSON summary to this file")
     p_eval.add_argument(
+        "--labels",
+        metavar="FILE",
+        help="JSON page-type labels ({document: {page: page_type}})",
+    )
+    p_eval.add_argument(
+        "--min-accuracy",
+        type=float,
+        default=None,
+        help="exit non-zero when labeled page-type accuracy is below this value",
+    )
+    p_eval.add_argument(
         "--require-ok",
         action="store_true",
-        help="exit non-zero on failed stages, document errors or failed verification",
+        help=(
+            "exit non-zero on failed stages, document errors, failed verification "
+            "or labeled page-type mismatches"
+        ),
     )
     p_eval.set_defaults(func=cmd_eval)
 

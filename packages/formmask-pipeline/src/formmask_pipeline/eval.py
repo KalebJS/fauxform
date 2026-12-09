@@ -211,3 +211,115 @@ def aggregate_manifests(paths: Iterable[Path]) -> dict[str, Any]:
         "page_types": dict(sorted(page_types.items())),
         "registration_inlier_ratio": _number_stats(inlier_ratios),
     }
+
+
+def load_page_labels(path: Path) -> dict[str, dict[int, str]]:
+    """Load a page-type label file.
+
+    Shape::
+
+        {"form.pdf": {"1": "summary", "2": "transactions"}}
+
+    Keys may be manifest ``input`` names or ``input_path`` values.
+    """
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"{path}: invalid labels file: {exc}") from exc
+    if not isinstance(raw, dict):
+        raise ValueError(f"{path}: labels must be a JSON object")
+    labels: dict[str, dict[int, str]] = {}
+    for document, pages in raw.items():
+        if not isinstance(pages, dict):
+            raise ValueError(f"{path}: labels for {document!r} must be an object")
+        parsed: dict[int, str] = {}
+        for page, page_type in pages.items():
+            try:
+                page_number = int(page)
+            except (TypeError, ValueError):
+                raise ValueError(
+                    f"{path}: page key {page!r} for {document!r} is not an integer"
+                ) from None
+            if page_number < 1:
+                raise ValueError(
+                    f"{path}: page key {page!r} for {document!r} must be >= 1"
+                )
+            if not str(page_type).strip():
+                raise ValueError(
+                    f"{path}: page {page_number} for {document!r} has no page type"
+                )
+            parsed[page_number] = str(page_type)
+        labels[str(document)] = parsed
+    return labels
+
+
+def score_page_types(
+    paths: Iterable[Path],
+    labels: dict[str, dict[int, str]],
+) -> dict[str, Any]:
+    """Compare manifest recognition against labeled page types."""
+    expected = 0
+    correct = 0
+    mismatches: list[dict[str, Any]] = []
+    missing_documents: list[str] = []
+    unlabeled_documents: list[str] = []
+    by_type: dict[str, dict[str, Any]] = {}
+    seen: set[str] = set()
+
+    for path in paths:
+        for record in _read_manifest(path):
+            input_name = str(record.get("input") or "")
+            input_path = str(record.get("input_path") or "")
+            key = next(
+                (candidate for candidate in (input_name, input_path) if candidate in labels),
+                None,
+            )
+            if key is None:
+                unlabeled_documents.append(input_name or input_path)
+                continue
+            seen.add(key)
+            pages = {
+                int(page["page"]): page
+                for page in record.get("pages") or []
+                if page.get("page") is not None
+            }
+            for page_number, expected_type in labels[key].items():
+                expected += 1
+                actual_type = pages.get(page_number, {}).get("page_type")
+                bucket = by_type.setdefault(
+                    expected_type,
+                    {"expected": 0, "correct": 0},
+                )
+                bucket["expected"] += 1
+                if actual_type == expected_type:
+                    correct += 1
+                    bucket["correct"] += 1
+                else:
+                    mismatches.append(
+                        {
+                            "input": input_name,
+                            "page": page_number,
+                            "expected": expected_type,
+                            "actual": actual_type,
+                        }
+                    )
+
+    for key in labels:
+        if key not in seen:
+            missing_documents.append(key)
+    for bucket in by_type.values():
+        bucket["recall"] = (
+            round(bucket["correct"] / bucket["expected"], 6)
+            if bucket["expected"]
+            else None
+        )
+    return {
+        "documents": len(seen),
+        "expected_pages": expected,
+        "correct_pages": correct,
+        "accuracy": round(correct / expected, 6) if expected else None,
+        "by_type": dict(sorted(by_type.items())),
+        "mismatches": mismatches,
+        "missing_documents": missing_documents,
+        "unlabeled_documents": unlabeled_documents,
+    }

@@ -6,7 +6,12 @@ import json
 from pathlib import Path
 
 from formmask_cli import main as cli_main
-from formmask_pipeline import aggregate_manifests, aggregate_stage_reports
+from formmask_pipeline import (
+    aggregate_manifests,
+    aggregate_stage_reports,
+    load_page_labels,
+    score_page_types,
+)
 
 
 def _report(
@@ -310,3 +315,141 @@ def test_eval_rejects_other_jsonl_files(tmp_path: Path, capsys) -> None:
 
     assert cli_main(["eval", str(queue)]) == 2
     assert "expected manifest.jsonl" in capsys.readouterr().err
+
+
+def test_score_page_types_reports_accuracy_and_mismatches(tmp_path: Path) -> None:
+    run = tmp_path / "run"
+    run.mkdir()
+    _manifest(
+        run,
+        [
+            {
+                "input": "a.pdf",
+                "status": "done",
+                "page_count": 2,
+                "fields": [],
+                "pages": [
+                    {"page": 1, "page_type": "summary"},
+                    {"page": 2, "page_type": "summary"},
+                ],
+            },
+            {
+                "input": "c.pdf",
+                "status": "done",
+                "page_count": 1,
+                "fields": [],
+                "pages": [{"page": 1, "page_type": "detail"}],
+            },
+        ],
+    )
+    labels_path = tmp_path / "labels.json"
+    labels_path.write_text(
+        json.dumps(
+            {
+                "a.pdf": {"1": "summary", "2": "transactions"},
+                "b.pdf": {"1": "summary"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    labels = load_page_labels(labels_path)
+
+    score = score_page_types([run / "manifest.jsonl"], labels)
+
+    assert score["documents"] == 1
+    assert score["expected_pages"] == 2
+    assert score["correct_pages"] == 1
+    assert score["accuracy"] == 0.5
+    assert score["by_type"]["summary"] == {
+        "expected": 1,
+        "correct": 1,
+        "recall": 1.0,
+    }
+    assert score["by_type"]["transactions"] == {
+        "expected": 1,
+        "correct": 0,
+        "recall": 0.0,
+    }
+    assert score["mismatches"] == [
+        {
+            "input": "a.pdf",
+            "page": 2,
+            "expected": "transactions",
+            "actual": "summary",
+        }
+    ]
+    assert score["missing_documents"] == ["b.pdf"]
+    assert score["unlabeled_documents"] == ["c.pdf"]
+
+
+def test_load_page_labels_rejects_invalid_shapes(tmp_path: Path) -> None:
+    path = tmp_path / "labels.json"
+    path.write_text('{"a.pdf": ["summary"]}', encoding="utf-8")
+    try:
+        load_page_labels(path)
+    except ValueError as exc:
+        assert "must be an object" in str(exc)
+    else:  # pragma: no cover
+        raise AssertionError("expected ValueError")
+
+    path.write_text('{"a.pdf": {"0": "summary"}}', encoding="utf-8")
+    try:
+        load_page_labels(path)
+    except ValueError as exc:
+        assert "must be >= 1" in str(exc)
+    else:  # pragma: no cover
+        raise AssertionError("expected ValueError")
+
+
+def test_eval_scores_labels_and_gates_accuracy(tmp_path: Path, capsys) -> None:
+    run = tmp_path / "run"
+    run.mkdir()
+    _manifest(
+        run,
+        [
+            {
+                "input": "a.pdf",
+                "status": "done",
+                "page_count": 2,
+                "fields": [],
+                "pages": [
+                    {"page": 1, "page_type": "summary"},
+                    {"page": 2, "page_type": "summary"},
+                ],
+            }
+        ],
+    )
+    labels = tmp_path / "labels.json"
+    labels.write_text(
+        json.dumps({"a.pdf": {"1": "summary", "2": "transactions"}}),
+        encoding="utf-8",
+    )
+
+    assert cli_main(["eval", str(run), "--labels", str(labels)]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["labels"]["accuracy"] == 0.5
+
+    assert cli_main(["eval", str(run), "--labels", str(labels), "--require-ok"]) == 1
+    assert (
+        cli_main(
+            ["eval", str(run), "--labels", str(labels), "--min-accuracy", "0.4"]
+        )
+        == 0
+    )
+    assert (
+        cli_main(
+            ["eval", str(run), "--labels", str(labels), "--min-accuracy", "0.9"]
+        )
+        == 1
+    )
+
+
+def test_eval_labels_require_manifests(tmp_path: Path, capsys) -> None:
+    labels = tmp_path / "labels.json"
+    labels.write_text('{"a.pdf": {"1": "summary"}}', encoding="utf-8")
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    _report(reports, "inspect_report.json", "inspect")
+
+    assert cli_main(["eval", str(reports), "--labels", str(labels)]) == 2
+    assert "--labels requires manifest.jsonl" in capsys.readouterr().err

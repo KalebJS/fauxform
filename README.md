@@ -326,7 +326,8 @@ formmask pii     --config form.yaml --input FILE [--page N] \
                  [--detector regex|presidio] [--language LANG] [--model MODEL] \
                  [--min-confidence N] [--accept N[,N]|all] [--json]
 formmask pii     --config form.yaml --queue FILE [--page N] [--accept N[,N]|all]
-formmask eval    REPORT_OR_DIR_OR_MANIFEST... [--out FILE] [--require-ok]
+formmask eval    REPORT_OR_DIR_OR_MANIFEST... [--out FILE] \
+                 [--labels FILE] [--min-accuracy F] [--require-ok]
 formmask review  --out OUTDIR
 formmask serve   --config form.yaml [--port 8765]
 ```
@@ -367,11 +368,14 @@ Aggregate saved stage reports and run manifests:
 formmask eval out/stages --out out/eval.json
 formmask eval out/run out/stages --out out/eval.json
 formmask eval out/run --require-ok   # also fails document errors/verify failures
+formmask eval out/run --labels labels.json --min-accuracy 0.98
 ```
 
 `eval` reports per-stage count, successes, elapsed time, warning count and
 min/max/mean/sum for numeric metrics; `--require-ok` makes it usable as a CI
-gate.
+gate. For page-type ground truth, `--labels` accepts a JSON mapping of document
+name/path to `{page: page_type}` and reports accuracy, per-type recall,
+mismatches and missing documents.
 
 ## API and workbench
 

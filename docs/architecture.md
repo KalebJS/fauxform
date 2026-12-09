@@ -356,9 +356,9 @@ to the workbench/SPA.
 6. **React UI** — ✅ alpha landed in `apps/web`: document/template/fields/run/review,
    v1+v2 field editing, PII acceptance, full-page before/after viewer and
    field-crop review. Recognition/preprocess editing and production serving remain.
-7. **Evaluation harness** — ✅ stage-report and run-manifest aggregation via
-   `formmask eval`; labeled fixtures and ground-truth pass rates remain (see
-   below).
+7. **Evaluation harness** — ✅ stage-report and run-manifest aggregation, plus
+   labeled page-type accuracy via `formmask eval --labels`; broader labeled
+   fixtures and field-level ground truth remain (see below).
 
 ## Independent testing and efficacy review
 
@@ -386,4 +386,7 @@ page types, unmatched pages, registration inlier ratios and
 `changed_outside_fields`. The `formmask eval PATH...` command scans directories
 for both `*_report.json` and `manifest.jsonl`, with `--out FILE` and
 `--require-ok` for CI (failed stages, document errors or failed verification).
-Labeled benchmarks against ground truth remain the next step.
+`--labels FILE` reads a page-type ground-truth map
+(`{"form.pdf": {"1": "summary"}}`) and `score_page_types` reports accuracy,
+per-type recall, mismatches and missing documents; `--min-accuracy` gates it.
+Broader field-level ground truth remains the next step.
