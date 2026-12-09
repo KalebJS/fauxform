@@ -302,3 +302,11 @@ def test_aggregate_manifests_rejects_invalid_jsonl(tmp_path: Path) -> None:
         assert "invalid manifest record" in str(exc)
     else:  # pragma: no cover - the assertion above must fire
         raise AssertionError("expected a ValueError")
+
+
+def test_eval_rejects_other_jsonl_files(tmp_path: Path, capsys) -> None:
+    queue = tmp_path / "pii_queue.jsonl"
+    queue.write_text('{"text": "alice@example.com"}\n', encoding="utf-8")
+
+    assert cli_main(["eval", str(queue)]) == 2
+    assert "expected manifest.jsonl" in capsys.readouterr().err

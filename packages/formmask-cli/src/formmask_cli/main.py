@@ -297,8 +297,14 @@ def cmd_eval(args: argparse.Namespace) -> int:
         if candidate.is_dir():
             report_paths.extend(sorted(candidate.rglob("*_report.json")))
             manifest_paths.extend(sorted(candidate.rglob("manifest.jsonl")))
-        elif candidate.name == "manifest.jsonl" or candidate.suffix == ".jsonl":
+        elif candidate.name == "manifest.jsonl":
             manifest_paths.append(candidate)
+        elif candidate.suffix == ".jsonl":
+            print(
+                f"error: expected manifest.jsonl, got {candidate.name}",
+                file=sys.stderr,
+            )
+            return 2
         else:
             report_paths.append(candidate)
     reports = sorted({path.resolve() for path in report_paths})
