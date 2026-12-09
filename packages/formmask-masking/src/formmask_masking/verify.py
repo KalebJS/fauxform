@@ -327,7 +327,9 @@ def verify_document(
                 fields_checked += 1
                 failures: list[str] = []
                 box = row.get("box_target")
-                if row.get("status") in ("not-located", "anchor-missing"):
+                if row.get("status") == "overlay-missing":
+                    failures.append("configured overlay image is missing")
+                elif row.get("status") in ("not-located", "anchor-missing"):
                     failures.append(
                         "configured field could not be located on the target page"
                     )

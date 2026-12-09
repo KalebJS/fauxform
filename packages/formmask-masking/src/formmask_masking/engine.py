@@ -1117,6 +1117,10 @@ def process_field_text_layer(
         else:
             status = "overlay-missing"
             new_text = value
+            warnings.append(
+                f"field {field.name} overlay image is missing: "
+                f"{field.generator.get('image', '')}"
+            )
 
     row = base_row()
     row.update(
@@ -1368,7 +1372,12 @@ def mask_page(
         row["anchor_score"] = score
         row["box_target"] = list(box)
         row["box_source"] = list(source_box) if source_box is not None else list(box)
-        if row.get("status") in ("outside-page", "degenerate-box"):
+        if row.get("status") == "overlay-missing":
+            result.warnings.append(
+                f"page {page_index + 1}: field {field.name} overlay image is "
+                f"missing: {field.generator.get('image', '')}"
+            )
+        elif row.get("status") in ("outside-page", "degenerate-box"):
             result.warnings.append(
                 f"page {page_index + 1}: field {field.name} has {row['status']}; "
                 "nothing was masked"

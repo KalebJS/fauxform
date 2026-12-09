@@ -284,6 +284,95 @@ def test_overlay_image_on_rotated_text_page_stays_upright(tmp_path: Path) -> Non
     assert red_x.mean() < blue_x.mean()
 
 
+def test_overlay_image_path_resolves_against_config_directory(
+    tmp_path: Path, monkeypatch
+) -> None:
+    pdf = tmp_path / "overlay_relative.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page(width=400, height=300)
+    page.insert_text((20, 20), "KEEP", fontsize=10)
+    doc.save(str(pdf))
+    doc.close()
+
+    config_dir = tmp_path / "config"
+    assets = config_dir / "assets"
+    assets.mkdir(parents=True)
+    source = Image.new("RGB", (60, 30), (255, 0, 0))
+    source.save(assets / "overlay.png")
+
+    config = _write_config(
+        config_dir / "overlay_relative.yaml",
+        pdf,
+        [
+            {
+                "name": "mark",
+                "page": 1,
+                "kind": "overlay_image",
+                "box": [50, 100, 200, 150],
+                "generator": {
+                    "type": "constant",
+                    "value": "",
+                    "image": "assets/overlay.png",
+                },
+                "verify": True,
+            }
+        ],
+    )
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+
+    out = tmp_path / "out"
+    assert (
+        cli_main(
+            ["run", "--config", str(config), "--input", str(pdf), "--out", str(out), "--seed", "1"]
+        )
+        == 0
+    )
+    record = _manifest(out)
+    assert record["fields"][0]["status"] == "overlay"
+
+
+def test_missing_overlay_image_fails_run(tmp_path: Path) -> None:
+    pdf = tmp_path / "missing_overlay.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page(width=400, height=300)
+    page.insert_text((20, 20), "KEEP", fontsize=10)
+    doc.save(str(pdf))
+    doc.close()
+
+    config = _write_config(
+        tmp_path / "missing_overlay.yaml",
+        pdf,
+        [
+            {
+                "name": "mark",
+                "page": 1,
+                "kind": "overlay_image",
+                "box": [50, 100, 200, 150],
+                "generator": {
+                    "type": "constant",
+                    "value": "",
+                    "image": "assets/does-not-exist.png",
+                },
+                "verify": True,
+            }
+        ],
+    )
+    out = tmp_path / "out"
+    assert (
+        cli_main(
+            ["run", "--config", str(config), "--input", str(pdf), "--out", str(out), "--seed", "1"]
+        )
+        == 1
+    )
+    record = _manifest(out)
+    row = record["fields"][0]
+    assert row["status"] == "overlay-missing-verify-failed"
+    assert any("overlay image is missing" in error for error in row["verify_errors"])
+    assert any("overlay image is missing" in warning for warning in record["warnings"])
+
+
 def test_corrupt_input_exits_nonzero(tmp_path: Path) -> None:
     reference = tmp_path / "reference.pdf"
     doc = pymupdf.open()

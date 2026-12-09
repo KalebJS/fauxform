@@ -254,7 +254,11 @@ def _parse_page_templates(reference: dict[str, Any]) -> list[PageTemplate]:
     return [PageTemplate("page_1", int(reference.get("page", 1)))]
 
 
-def _parse_field(fd: dict[str, Any], page_types: dict[str, int]) -> FieldConfig:
+def _parse_field(
+    fd: dict[str, Any],
+    page_types: dict[str, int],
+    base_dir: Path | None = None,
+) -> FieldConfig:
     anchor = None
     if "anchor" in fd:
         a = fd["anchor"]
@@ -268,13 +272,19 @@ def _parse_field(fd: dict[str, Any], page_types: dict[str, int]) -> FieldConfig:
         raise ValueError(f"Unknown page_type {page_type!r} for field {fd['name']}")
 
     page = int(fd.get("page", page_types.get(page_type, 1)))
+    generator = dict(fd.get("generator", {"type": "blank"}))
+    image = generator.get("image")
+    if image and base_dir is not None:
+        image_path = Path(str(image))
+        if not image_path.is_absolute():
+            generator["image"] = str((base_dir / image_path).resolve())
     return FieldConfig(
         name=fd["name"],
         page=page,
         kind=fd["kind"],
         box=[float(x) for x in fd["box"]],
         anchor=anchor,
-        generator=dict(fd.get("generator", {"type": "blank"})),
+        generator=generator,
         verify=bool(fd.get("verify", True)),
         font_size_pt=float(fd["font_size_pt"]) if fd.get("font_size_pt") is not None else None,
         erase_graphics=fd.get("erase_graphics", "bands"),
@@ -477,7 +487,9 @@ def load_config(path: Path | str) -> Config:
     page_templates = _parse_page_templates(reference)
     page_types = {template.page_type: template.reference_page for template in page_templates}
 
-    fields = [_parse_field(fd, page_types) for fd in raw.get("fields", [])]
+    fields = [
+        _parse_field(fd, page_types, path.parent) for fd in raw.get("fields", [])
+    ]
     recognition = _parse_recognition(raw.get("recognition", {}), page_types)
     preprocess = _parse_preprocess(raw.get("preprocess", {}), defaults, version)
     pii = _parse_pii(raw.get("pii", {}))
