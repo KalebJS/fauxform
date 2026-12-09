@@ -110,6 +110,103 @@ def test_stage_verify_out_of_range_page_fails(tmp_path: Path) -> None:
     )
 
 
+def test_stage_verify_prefers_exact_input_path_over_same_basename(
+    tmp_path: Path, monkeypatch
+) -> None:
+    source = tmp_path / "a" / "source.pdf"
+    source.parent.mkdir()
+    _two_page_pdf(source)
+    other = tmp_path / "b" / "source.pdf"
+    other.parent.mkdir()
+    _two_page_pdf(other)
+    out = tmp_path / "run"
+    out.mkdir()
+    output = out / "source.masked.pdf"
+    output.write_bytes(source.read_bytes())
+
+    def record(input_path: Path, output_name: str) -> dict:
+        return {
+            "manifest_version": 2,
+            "input": input_path.name,
+            "input_path": str(input_path.resolve()),
+            "output": output_name,
+            "page_count": 2,
+            "pages": [{"page": 1, "fields": []}, {"page": 2, "fields": []}],
+            "fields": [],
+            "deskew": [],
+            "warnings": [],
+        }
+
+    (out / "manifest.jsonl").write_text(
+        json.dumps(record(other, "missing.masked.pdf"))
+        + "\n"
+        + json.dumps(record(source, output.name))
+        + "\n",
+        encoding="utf-8",
+    )
+
+    import formmask_pipeline.document as document_module
+    from formmask_masking import VerifyReport
+
+    monkeypatch.setattr(
+        document_module, "verify_document", lambda *args, **kwargs: VerifyReport()
+    )
+
+    assert (
+        cli_main(
+            [
+                "stage",
+                "verify",
+                "--input",
+                str(source),
+                "--out",
+                str(out),
+            ]
+        )
+        == 0
+    )
+
+
+def test_stage_verify_refuses_ambiguous_basename_only_records(
+    tmp_path: Path, capsys
+) -> None:
+    source = tmp_path / "a" / "source.pdf"
+    source.parent.mkdir()
+    _two_page_pdf(source)
+    out = tmp_path / "run"
+    out.mkdir()
+    output = out / "source.masked.pdf"
+    output.write_bytes(source.read_bytes())
+    record = {
+        "manifest_version": 2,
+        "input": source.name,
+        "output": output.name,
+        "page_count": 2,
+        "pages": [{"page": 1, "fields": []}, {"page": 2, "fields": []}],
+        "fields": [],
+        "deskew": [],
+        "warnings": [],
+    }
+    (out / "manifest.jsonl").write_text(
+        json.dumps(record) + "\n" + json.dumps(record) + "\n", encoding="utf-8"
+    )
+
+    assert (
+        cli_main(
+            [
+                "stage",
+                "verify",
+                "--input",
+                str(source),
+                "--out",
+                str(out),
+            ]
+        )
+        == 1
+    )
+    assert "ambiguous manifest records" in capsys.readouterr().out
+
+
 def test_run_fails_when_anchor_cannot_be_located(
     tmp_path: Path, samples: Path
 ) -> None:

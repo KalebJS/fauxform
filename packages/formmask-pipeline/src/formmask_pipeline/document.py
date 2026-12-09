@@ -863,22 +863,41 @@ def verify_stage(
     manifest_path = manifest_path or (context.out_dir / "manifest.jsonl")
     records = _read_manifest(manifest_path)
     input_name = context.input_path.name
-    input_abs = str(context.input_path.resolve())
+    input_resolved = context.input_path.resolve()
     matches = [
         record
         for record in records
-        if record.get("input") == input_name
-        or record.get("input_path") == input_abs
-        or (
-            record.get("input_path")
-            and Path(str(record["input_path"])).resolve() == context.input_path.resolve()
-        )
+        if record.get("input_path")
+        and Path(str(record["input_path"])).resolve() == input_resolved
     ]
+    if not matches:
+        # Older manifests may only carry `input` (a basename). Accept that
+        # fallback only when it identifies exactly one record; same-named
+        # inputs from different directories are ambiguous.
+        basename_matches = [
+            record
+            for record in records
+            if record.get("input") == input_name
+            or (
+                record.get("input_path")
+                and Path(str(record["input_path"])).name == input_name
+            )
+        ]
+        if len(basename_matches) > 1:
+            return StageResult(
+                stage="verify",
+                ok=False,
+                error=(
+                    f"ambiguous manifest records for {input_name} in {manifest_path}; "
+                    "rerun with the input path used for the run"
+                ),
+            )
+        matches = basename_matches
     if not matches:
         return StageResult(
             stage="verify",
             ok=False,
-            error=f"no manifest record for {context.input_path.name} in {manifest_path}",
+            error=f"no manifest record for {input_name} in {manifest_path}",
         )
 
     requested = page_numbers
