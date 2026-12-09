@@ -338,37 +338,65 @@ def _parse_accept(value: str, count: int) -> list[int]:
 
 
 def cmd_pii(args: argparse.Namespace) -> int:
-    config = load_config(args.config)
+    config_path = Path(args.config)
+    config = load_config(config_path)
     try:
         config = _apply_page_map(config, getattr(args, "page_map", None))
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    config_path = Path(args.config)
-    context = PipelineContext(
-        input_path=Path(args.input),
-        out_dir=Path("out") / "pii",
-        config=config,
-        config_dir=config_path.parent,
-        seed=args.seed,
-        page=args.page,
-    )
-    result = run_stage(
-        "pii",
-        context,
-        detector=args.detector,
-        page_type=args.page_type,
-        language=args.language,
-        model=args.model,
-        min_confidence=args.min_confidence,
-    )
-    if not result.ok:
-        print(f"error: {result.error}", file=sys.stderr)
-        for warning in result.warnings:
-            print(f"  warning: {warning}", file=sys.stderr)
-        return 1
 
-    candidates = list(result.data.get("candidates", []))
+    result = None
+    warnings: list[str] = []
+    queue_path: Path | None = None
+    if args.queue:
+        queue_path = Path(args.queue)
+        if not queue_path.exists():
+            print(f"error: queue not found: {queue_path}", file=sys.stderr)
+            return 2
+        candidates: list[dict[str, Any]] = []
+        try:
+            for line in queue_path.read_text(encoding="utf-8").splitlines():
+                if not line.strip():
+                    continue
+                row = json.loads(line)
+                if not isinstance(row, dict):
+                    raise ValueError("queue rows must be JSON objects")
+                if args.page is not None and int(row.get("page", 0)) != args.page:
+                    continue
+                candidates.append(row)
+        except (OSError, ValueError) as exc:
+            print(f"error: invalid PII queue: {exc}", file=sys.stderr)
+            return 2
+    else:
+        if not args.input:
+            print("error: --input is required unless --queue is given", file=sys.stderr)
+            return 2
+        context = PipelineContext(
+            input_path=Path(args.input),
+            out_dir=Path("out") / "pii",
+            config=config,
+            config_dir=config_path.parent,
+            seed=args.seed,
+            page=args.page,
+        )
+        result = run_stage(
+            "pii",
+            context,
+            detector=args.detector,
+            page_type=args.page_type,
+            language=args.language,
+            model=args.model,
+            min_confidence=args.min_confidence,
+        )
+        if not result.ok:
+            print(f"error: {result.error}", file=sys.stderr)
+            for warning in result.warnings:
+                print(f"  warning: {warning}", file=sys.stderr)
+            return 1
+        candidates = list(result.data.get("candidates", []))
+        warnings = list(result.warnings)
+
     accepted: list[dict[str, Any]] = []
     skipped: list[dict[str, Any]] = []
     if args.accept:
@@ -388,31 +416,39 @@ def cmd_pii(args: argparse.Namespace) -> int:
             return 1
 
     if args.json:
-        print(
-            json.dumps(
-                {
-                    **result.to_dict(),
-                    "accepted_fields": accepted,
-                    "skipped_fields": skipped,
-                },
-                indent=2,
-                default=str,
-            )
-        )
+        payload: dict[str, Any] = {
+            "candidates": candidates,
+            "accepted_fields": accepted,
+            "skipped_fields": skipped,
+        }
+        if result is not None:
+            payload = {**result.to_dict(), **payload}
+        else:
+            payload = {
+                "stage": "pii",
+                "ok": True,
+                "source": str(queue_path),
+                "data": {"candidates": candidates},
+                **payload,
+            }
+        print(json.dumps(payload, indent=2, default=str))
         return 0
 
-    page = result.data.get("page", args.page or 1)
-    print(
-        f"page {page}: {len(candidates)} candidate(s) "
-        f"[{result.data.get('detector', args.detector)}]"
-    )
+    if queue_path is not None:
+        print(f"queue {queue_path}: {len(candidates)} candidate(s)")
+    else:
+        page = result.data.get("page", args.page or 1) if result is not None else 1
+        detector_label = (
+            result.data.get("detector", args.detector) if result is not None else None
+        )
+        print(f"page {page}: {len(candidates)} candidate(s) [{detector_label}]")
     for index, candidate in enumerate(candidates, start=1):
         mapped = "ref" if candidate.get("box_ref") else "no-ref"
         print(
             f"  [{index}] {candidate['pii_type']} "
             f"{candidate['confidence']:.2f} {candidate['text']!r} ({mapped})"
         )
-    for warning in result.warnings:
+    for warning in warnings:
         print(f"  warning: {warning}")
     if accepted:
         print(
@@ -591,7 +627,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="detect PII candidates and optionally accept them as fields",
     )
     p_pii.add_argument("--config", required=True)
-    p_pii.add_argument("--input", required=True)
+    p_pii.add_argument("--input", help="PDF to scan (omit with --queue)")
+    p_pii.add_argument(
+        "--queue",
+        metavar="FILE",
+        help="read candidates from a run's pii_queue.jsonl instead of scanning",
+    )
     p_pii.add_argument("--page", type=int, default=None)
     p_pii.add_argument("--page-type")
     p_pii.add_argument(

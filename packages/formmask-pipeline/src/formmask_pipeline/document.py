@@ -44,6 +44,7 @@ from formmask_pages import (
 from formmask_pages import (
     PageObservation as RecognitionObservation,
 )
+from formmask_pipeline.pii import detect_candidates, word_boxes
 from formmask_pipeline.routing import (
     fields_for_target_page,
     page_templates,
@@ -84,6 +85,7 @@ class PageOutcome:
     reference_page: int | None = None
     registration: Registration | None = None
     fields: list[dict[str, Any]] = field(default_factory=list)
+    pii_candidates: list[dict[str, Any]] = field(default_factory=list)
     deskew: dict[str, Any] | None = None
     text_excerpt: str = ""
     verify: dict[str, Any] = field(
@@ -531,6 +533,8 @@ class DocumentPipeline:
 
         prepared_pages: list[PreparedPage] = []
         recognition_warnings: list[str] = []
+        pii_warnings: list[str] = []
+        pii_by_page: dict[int, list[dict[str, Any]]] = {}
         reference_doc = pymupdf.open(str(config.reference_pdf.resolve()))
         try:
             input_doc = pymupdf.open(str(context.input_path))
@@ -567,6 +571,41 @@ class DocumentPipeline:
                             match=recognition.matches[observed.page],
                         )
                     )
+                if config.pii.scan_on_run:
+                    observed_by_page = {item.page: item for item in observed_pages}
+                    for prepared in prepared_pages:
+                        observed = observed_by_page[prepared.page]
+                        try:
+                            candidates, _, scan_warnings = detect_candidates(
+                                observed.ocr.text,
+                                word_boxes(
+                                    input_doc[prepared.page - 1],
+                                    observed.ocr,
+                                ),
+                                page=prepared.page,
+                                page_type=prepared.match.page_type,
+                                transform=prepared.transform,
+                                registration=prepared.registration,
+                                config=config,
+                                detector=config.pii.detector,
+                                language=config.pii.language,
+                                model=config.pii.model,
+                                min_confidence=config.pii.min_confidence,
+                                ocr_engine=observed.ocr.engine,
+                            )
+                        except Exception as exc:  # noqa: BLE001 - scan is advisory
+                            pii_warnings.append(
+                                f"page {prepared.page}: PII scan failed: "
+                                f"{type(exc).__name__}: {exc}"
+                            )
+                            continue
+                        pii_by_page[prepared.page] = [
+                            candidate.to_dict() for candidate in candidates
+                        ]
+                        pii_warnings.extend(
+                            f"page {prepared.page}: {warning}"
+                            for warning in scan_warnings
+                        )
             finally:
                 input_doc.close()
         finally:
@@ -623,6 +662,7 @@ class DocumentPipeline:
                     reference_page=prepared.reference_page,
                     registration=prepared.registration,
                     fields=fields,
+                    pii_candidates=pii_by_page.get(prepared.page, []),
                     deskew=deskew,
                     text_excerpt=prepared.text_excerpt,
                     verify=report.pages.get(
@@ -643,6 +683,11 @@ class DocumentPipeline:
         sha_out = hashlib.sha256(output_path.read_bytes()).hexdigest()
         page_records = [self._page_record(outcome) for outcome in outcomes]
         all_fields = [row for outcome in outcomes for row in outcome.fields]
+        all_pii = [
+            candidate
+            for outcome in outcomes
+            for candidate in outcome.pii_candidates
+        ]
         all_deskew = [outcome.deskew for outcome in outcomes if outcome.deskew is not None]
         first_registration = next(
             (outcome.registration for outcome in outcomes if outcome.registration is not None),
@@ -651,6 +696,7 @@ class DocumentPipeline:
         warnings = _dedupe(
             [warning for outcome in outcomes for warning in outcome.warnings]
             + recognition_warnings
+            + pii_warnings
             + list(report.warnings)
             + list(report.errors)
         )
@@ -678,6 +724,7 @@ class DocumentPipeline:
             "deskew": all_deskew,
             "sanitize": masked.sanitize,
             "fields": all_fields,
+            "pii_candidates": all_pii,
             "verify": report.summary,
             "warnings": warnings,
             "elapsed_s": round(time.perf_counter() - started, 2),
@@ -696,6 +743,7 @@ class DocumentPipeline:
             "registration": _registration_dict(outcome.registration),
             "deskew": outcome.deskew,
             "fields": outcome.fields,
+            "pii_candidates": outcome.pii_candidates,
             "verify": outcome.verify,
             "warnings": outcome.warnings,
         }

@@ -439,6 +439,24 @@ def create_app(config_path: Path | None = None) -> FastAPI:
             }
         )
 
+    @app.get("/api/pii/queue")
+    def pii_queue(out: str = Query(...)) -> JSONResponse:
+        path = Path(out) / "pii_queue.jsonl"
+        rows: list[dict[str, Any]] = []
+        if path.exists():
+            try:
+                with open(path, "r", encoding="utf-8") as f:
+                    for line in f:
+                        line = line.strip()
+                        if line:
+                            rows.append(json.loads(line))
+            except (OSError, json.JSONDecodeError) as exc:
+                return JSONResponse(
+                    status_code=400,
+                    content={"ok": False, "error": f"invalid PII queue: {exc}"},
+                )
+        return JSONResponse(content=rows)
+
     @app.post("/api/run")
     def run_job(
         body: dict[str, Any],

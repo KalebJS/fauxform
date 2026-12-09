@@ -187,6 +187,7 @@ export type ManifestPage = {
   registration?: ManifestRegistration | null;
   deskew?: { mode?: string; angle_deg?: number } | null;
   fields?: ManifestField[];
+  pii_candidates?: PiiCandidate[];
   verify?: ManifestVerify | null;
   warnings?: string[];
 };
@@ -202,6 +203,7 @@ export type ManifestRecord = {
   page_count?: number;
   pages?: ManifestPage[];
   fields?: ManifestField[];
+  pii_candidates?: PiiCandidate[];
   status?: string;
   warnings?: string[];
   error?: string;

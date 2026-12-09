@@ -20,7 +20,6 @@ from formmask_core.config import PreprocessConfig, RecognitionConfig
 from formmask_masking import resolve_field_box
 from formmask_ocr import NativeTextEngine, extract_text
 from formmask_pages import recognize_document, recognize_page
-from formmask_pii import get_detector
 from formmask_pipeline.document import (
     build_layout_scorer,
     mask_page_stage,
@@ -29,7 +28,7 @@ from formmask_pipeline.document import (
     recognize_path,
     verify_stage,
 )
-from formmask_pipeline.pii import target_box_to_reference
+from formmask_pipeline.pii import detect_candidates, word_boxes
 from formmask_pipeline.routing import (
     fields_for_target_page,
     page_templates,
@@ -468,19 +467,6 @@ def stage_locate(context: PipelineContext, **options: Any) -> StageResult:
     )
 
 
-def _native_word_boxes(page: pymupdf.Page, words: list[Any]) -> list[tuple[str, list[float]]]:
-    """Return native word boxes in the displayed page frame."""
-    rotation = int(page.rotation) % 360
-    output: list[tuple[str, list[float]]] = []
-    for word in words:
-        box = [float(value) for value in word.box]
-        if rotation:
-            rect = pymupdf.Rect(box) * page.rotation_matrix
-            box = [float(rect.x0), float(rect.y0), float(rect.x1), float(rect.y1)]
-        output.append((word.text, box))
-    return output
-
-
 def stage_pii(context: PipelineContext, **options: Any) -> StageResult:
     config = context.config
     page_number = context.resolve_page(1)
@@ -517,10 +503,7 @@ def stage_pii(context: PipelineContext, **options: Any) -> StageResult:
             )
             ocr = extraction.ocr
             warnings.extend(extraction.warnings)
-            if ocr.engine == "native":
-                words = _native_word_boxes(page, ocr.words)
-            else:
-                words = [(word.text, list(word.box)) for word in ocr.words]
+            words = word_boxes(page, ocr)
     else:
         with _open_page(context.input_path, page_number) as (input_doc, page):
             all_pages = bool(config.recognition.sequence)
@@ -605,19 +588,28 @@ def stage_pii(context: PipelineContext, **options: Any) -> StageResult:
                 if reference_doc is not None:
                     reference_doc.close()
 
-            if ocr.engine == "native":
-                words = _native_word_boxes(page, ocr.words)
-            else:
-                words = [(word.text, list(word.box)) for word in ocr.words]
+            words = word_boxes(page, ocr)
+
+    min_confidence = options.get("min_confidence")
+    if min_confidence is None and config is not None:
+        min_confidence = config.pii.min_confidence
 
     try:
-        detector = get_detector(detector_name, language=language, model=model)
-        candidates = detector.detect(
+        candidates, mapped, detection_warnings = detect_candidates(
             ocr.text,
+            words,
             page=page_number,
             page_type=page_type,
-            words=words,
+            transform=transform,
+            registration=registration,
+            config=config,
+            detector=detector_name,
+            language=language,
+            model=model,
+            min_confidence=min_confidence,
+            ocr_engine=ocr.engine,
         )
+        warnings.extend(detection_warnings)
     except Exception as exc:  # noqa: BLE001 - optional detectors fail in many ways
         message = f"{detector_name} PII detection failed: {type(exc).__name__}: {exc}"
         return StageResult(
@@ -626,49 +618,6 @@ def stage_pii(context: PipelineContext, **options: Any) -> StageResult:
             data={"page": page_number, "page_type": page_type, "candidates": []},
             warnings=_dedupe(warnings + [message]),
             error=message,
-        )
-
-    min_confidence = options.get("min_confidence")
-    if min_confidence is None and config is not None:
-        min_confidence = config.pii.min_confidence
-    if min_confidence is not None:
-        threshold = float(min_confidence)
-        candidates = [
-            candidate for candidate in candidates if candidate.confidence >= threshold
-        ]
-
-    mapped = 0
-    for candidate in candidates:
-        box_ocr = [float(value) for value in candidate.box]
-        if len(box_ocr) != 4:
-            continue
-        if ocr.engine == "native":
-            box_source = box_ocr
-            box_target = (
-                transform.map_box(box_ocr) if transform is not None else list(box_ocr)
-            )
-        else:
-            box_target = box_ocr
-            box_source = (
-                transform.unmap_box(box_ocr) if transform is not None else list(box_ocr)
-            )
-        candidate.box_source = box_source
-        candidate.box_target = box_target
-        candidate.box = box_source
-        if registration is not None and registration.matrix is not None and config is not None:
-            candidate.box_ref = target_box_to_reference(
-                box_target,
-                registration,
-                config.reference_dpi,
-            )
-            if candidate.box_ref:
-                mapped += 1
-
-    if candidates and mapped == 0:
-        warnings.append(
-            "PII candidates have no reference-page boxes; run with a config whose "
-            "reference PDF is available so the page can be registered before "
-            "accepting them as fields"
         )
 
     counts: dict[str, int] = {}
@@ -681,7 +630,7 @@ def stage_pii(context: PipelineContext, **options: Any) -> StageResult:
         data={
             "page": page_number,
             "page_type": page_type,
-            "detector": detector.name,
+            "detector": detector_name,
             "text_source": ocr.engine,
             "preprocess": transform.to_dict() if transform is not None else None,
             "registration": registration.to_dict() if registration is not None else None,

@@ -60,6 +60,7 @@ def test_v2_config_parses_page_templates_recognition_and_preprocess(tmp_path: Pa
                 "language": "fr",
                 "model": "fr_core_news_lg",
                 "min_confidence": 0.55,
+                "scan_on_run": True,
             },
             "fields": [
                 {
@@ -118,6 +119,7 @@ def test_v2_config_parses_page_templates_recognition_and_preprocess(tmp_path: Pa
     assert config.pii.language == "fr"
     assert config.pii.model == "fr_core_news_lg"
     assert config.pii.min_confidence == 0.55
+    assert config.pii.scan_on_run is True
 
     holder = config.fields[0]
     assert holder.page_type == "summary"

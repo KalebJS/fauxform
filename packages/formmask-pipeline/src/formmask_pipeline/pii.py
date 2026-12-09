@@ -1,10 +1,104 @@
-"""PII acceptance helpers shared by the CLI and API."""
+"""PII detection helpers shared by the stage, batch runner and queue."""
 
 from __future__ import annotations
 
+import pymupdf
+
+from formmask_core.config import Config
 from formmask_core.render import pt_to_px, px_to_pt
+from formmask_core.schemas import PageTransform, PiiCandidate
+from formmask_ocr import OcrPage
+from formmask_pii import get_detector
 from formmask_pii.workflow import accept_candidates, candidate_to_field
 from formmask_registration import Registration
+
+
+def word_boxes(
+    page: pymupdf.Page,
+    ocr: OcrPage,
+) -> list[tuple[str, list[float]]]:
+    """Return OCR words in the page's displayed frame.
+
+    Native PyMuPDF boxes are in the raw page frame, so a page ``/Rotate`` must
+    be applied. External OCR runs on the normalized raster and is already in
+    the displayed frame.
+    """
+    if ocr.engine != "native":
+        return [(word.text, list(word.box)) for word in ocr.words]
+    rotation = int(page.rotation) % 360
+    output: list[tuple[str, list[float]]] = []
+    for word in ocr.words:
+        box = [float(value) for value in word.box]
+        if rotation:
+            rect = pymupdf.Rect(box) * page.rotation_matrix
+            box = [float(rect.x0), float(rect.y0), float(rect.x1), float(rect.y1)]
+        output.append((word.text, box))
+    return output
+
+
+def detect_candidates(
+    text: str,
+    words: list[tuple[str, list[float]]],
+    *,
+    page: int,
+    page_type: str | None,
+    transform: PageTransform | None,
+    registration: Registration | None,
+    config: Config | None,
+    detector: str = "regex",
+    language: str = "en",
+    model: str | None = None,
+    min_confidence: float | None = None,
+    ocr_engine: str = "native",
+) -> tuple[list[PiiCandidate], int, list[str]]:
+    """Detect PII and map every candidate into source/target/reference frames.
+
+    Returns ``(candidates, mapped, warnings)``.  ``mapped`` counts candidates
+    with a usable reference-page box; only those can become fields.
+    """
+    selected = get_detector(detector, language=language, model=model)
+    candidates = selected.detect(text, page=page, page_type=page_type, words=words)
+    if min_confidence is not None:
+        threshold = float(min_confidence)
+        candidates = [
+            candidate for candidate in candidates if candidate.confidence >= threshold
+        ]
+
+    mapped = 0
+    warnings: list[str] = []
+    for candidate in candidates:
+        box_ocr = [float(value) for value in candidate.box]
+        if len(box_ocr) != 4:
+            continue
+        if ocr_engine == "native":
+            box_source = box_ocr
+            box_target = (
+                transform.map_box(box_ocr) if transform is not None else list(box_ocr)
+            )
+        else:
+            box_target = box_ocr
+            box_source = (
+                transform.unmap_box(box_ocr) if transform is not None else list(box_ocr)
+            )
+        candidate.box_source = box_source
+        candidate.box_target = box_target
+        candidate.box = box_source
+        if registration is not None and registration.matrix is not None and config is not None:
+            candidate.box_ref = target_box_to_reference(
+                box_target,
+                registration,
+                config.reference_dpi,
+            )
+            if candidate.box_ref:
+                mapped += 1
+
+    if candidates and mapped == 0:
+        warnings.append(
+            "PII candidates have no reference-page boxes; run with a config whose "
+            "reference PDF is available so the page can be registered before "
+            "accepting them as fields"
+        )
+    return candidates, mapped, warnings
 
 
 def target_box_to_reference(
@@ -36,4 +130,10 @@ def target_box_to_reference(
     ]
 
 
-__all__ = ["accept_candidates", "candidate_to_field", "target_box_to_reference"]
+__all__ = [
+    "accept_candidates",
+    "candidate_to_field",
+    "detect_candidates",
+    "target_box_to_reference",
+    "word_boxes",
+]

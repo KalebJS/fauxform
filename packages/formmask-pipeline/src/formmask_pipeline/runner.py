@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import glob as stdlib_glob
+import json
 import time
 from pathlib import Path
 from typing import Any, Callable
@@ -27,6 +28,33 @@ def open_reference(config: Config) -> tuple[pymupdf.Document, int]:
     doc = pymupdf.open(str(config.reference_pdf.resolve()))
     page_index = config.reference_page - 1
     return doc, page_index
+
+
+def _write_pii_queue(records: list[dict[str, Any]], out_dir: Path) -> None:
+    """Write the batch's PII candidates as a review queue.
+
+    Candidates are advisory: they are never applied to the config or the
+    masked PDF by the runner.
+    """
+    rows: list[dict[str, Any]] = []
+    for record in records:
+        for candidate in record.get("pii_candidates") or []:
+            rows.append(
+                {
+                    "input": record.get("input"),
+                    "input_path": record.get("input_path"),
+                    "output": record.get("output"),
+                    **candidate,
+                }
+            )
+    path = out_dir / "pii_queue.jsonl"
+    if not rows:
+        path.unlink(missing_ok=True)
+        return
+    path.write_text(
+        "".join(json.dumps(row, default=str) + "\n" for row in rows),
+        encoding="utf-8",
+    )
 
 
 def run_batch(
@@ -100,4 +128,5 @@ def run_batch(
         if progress is not None:
             progress({"index": i, "total": len(inputs), "record": record})
 
+    _write_pii_queue(records, out_dir)
     return records

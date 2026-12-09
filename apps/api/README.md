@@ -33,8 +33,11 @@ PII routes:
   threshold fall back to the config `pii` block.
 - `POST /api/pii/accept` — `{config?, candidates: [...]}` appends explicitly
   selected candidates to the loaded config and returns the new fields.
+- `GET /api/pii/queue?out=DIR` — reads `pii_queue.jsonl` from a run output and
+  returns the queued candidates.
 
-The workbench PII tab uses these routes; candidates are never auto-accepted.
+The workbench PII tab uses these routes; candidates are never auto-accepted. A
+run with `pii.scan_on_run: true` writes the queue for later review.
 
 Stage routes call the same `formmask_pipeline.registry` as the CLI:
 

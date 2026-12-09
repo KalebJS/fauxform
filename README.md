@@ -228,6 +228,7 @@ pii:
   language: en           # Presidio language
   model: en_core_web_lg  # optional spaCy model for Presidio
   min_confidence: 0.5    # optional candidate threshold
+  scan_on_run: true      # queue candidates during `run`; never auto-apply
 fields:
   - name: holder_name
     page_type: summary
@@ -268,12 +269,28 @@ formmask pii --config form.yaml --input incoming.pdf --page 1 \
 The config `pii` block supplies the detector, language, model and threshold;
 CLI/API options override it per call.
 
+When `pii.scan_on_run` is true, `formmask run` scans each page during normal
+batch processing and writes candidates to `pii_queue.jsonl` in the run output
+and to the manifest (`pages[].pii_candidates` and the top-level
+`pii_candidates`). Nothing is applied to the config or the masked PDF; the
+email in the example above stays visible until it is accepted. Review the queue
+and accept explicitly:
+
+```bash
+formmask run --config form.yaml --input incoming.pdf --out out
+formmask pii --config form.yaml --queue out/pii_queue.jsonl
+formmask pii --config form.yaml --queue out/pii_queue.jsonl --accept 1,3
+```
+
+`GET /api/pii/queue?out=DIR` returns the same rows for the workbench/SPA, and
+`POST /api/pii/accept` accepts selected rows as fields.
+
 Candidates carry three boxes in PDF points: `box_source` (raw input),
 `box_target` (normalized page) and `box_ref` (reference page). Only `box_ref`
 can become a field, so run detection with the config. Accepted candidates are
 appended to the YAML with `source: auto_pii`, `pii_type`, `confidence` and a
 generator (`email`, `phone`, `digits`, `date`, …). v2 configs get a `page_type`
-without pinning a page. Nothing is accepted automatically.
+and pin the detected `page`. Nothing is accepted automatically.
 
 The optional Presidio detector needs its extra and a local spaCy model:
 
@@ -300,6 +317,7 @@ formmask stage   verify --input FILE --out RUN_OUT [--page N] [--output PDF]
 formmask pii     --config form.yaml --input FILE [--page N] \
                  [--detector regex|presidio] [--language LANG] [--model MODEL] \
                  [--min-confidence N] [--accept N[,N]|all] [--json]
+formmask pii     --config form.yaml --queue FILE [--page N] [--accept N[,N]|all]
 formmask eval    REPORT_OR_DIR... [--out FILE] [--require-ok]
 formmask review  --out OUTDIR
 formmask serve   --config form.yaml [--port 8765]
@@ -405,9 +423,9 @@ local API.
 
 API routes: `/api/config` (optionally `?path=` to switch the active config),
 `/api/pdfinfo`, `/api/pdfs`, `/api/page`, `/api/crop`, `/api/pii`,
-`/api/pii/accept`, `/api/stages`, `/api/stage/{stage}`, `/api/run`,
-`/api/run/{job_id}`, `/api/job/{job_id}/cancel`, `/api/manifest`. CORS is
-configured for the Vite dev server on `http://localhost:5173`.
+`/api/pii/accept`, `/api/pii/queue`, `/api/stages`, `/api/stage/{stage}`,
+`/api/run`, `/api/run/{job_id}`, `/api/job/{job_id}/cancel`, `/api/manifest`.
+CORS is configured for the Vite dev server on `http://localhost:5173`.
 
 ## Manifest record
 
@@ -439,6 +457,7 @@ configured for the Vite dev server on `http://localhost:5173`.
            "warnings":[]}],
  "fields":[{"name":"holder_name","page":1,"page_type":"summary",
             "new_text":"Jordan Alvarez","status":"replaced"}],
+ "pii_candidates":[],
  "registration":{"inliers":0.98,"scale":0.9999,"angle_deg":-0.01,
                  "method":"similarity"},
  "deskew":[],
@@ -452,10 +471,10 @@ configured for the Vite dev server on `http://localhost:5173`.
 ```
 
 `pages` is the authoritative per-page record. The top-level `fields`,
-`registration`, `deskew`, `sanitize`, `verify` and `warnings` keys are
-compatibility views used by `review.html` and the workbench; `fields` is the
-flattened per-page list. Boxes are PDF points; for a model working in pixels,
-`px = pt * dpi / 72`.
+`registration`, `deskew`, `sanitize`, `pii_candidates`, `verify` and `warnings`
+keys are compatibility views used by `review.html` and the workbench; `fields`
+is the flattened per-page list. Boxes are PDF points; for a model working in
+pixels, `px = pt * dpi / 72`.
 
 Useful queries:
 

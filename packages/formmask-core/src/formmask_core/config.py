@@ -157,6 +157,7 @@ class PiiConfig:
     language: str = "en"
     model: str | None = None
     min_confidence: float | None = None
+    scan_on_run: bool = False
 
     def __post_init__(self) -> None:
         if self.detector not in PII_DETECTORS:
@@ -336,6 +337,7 @@ def _parse_pii(raw: dict[str, Any]) -> PiiConfig:
         language=str(raw.get("language", "en")),
         model=str(model) if model not in (None, "") else None,
         min_confidence=float(min_confidence) if min_confidence is not None else None,
+        scan_on_run=bool(raw.get("scan_on_run", False)),
     )
 
 

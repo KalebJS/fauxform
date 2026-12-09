@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import yaml
@@ -105,3 +106,31 @@ def test_api_pii_reports_missing_boxes_instead_of_accepting(
     )
     assert response.status_code == 400
     assert "reference-page box" in response.json()["error"]
+
+
+def test_api_reads_the_run_pii_queue(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    out.mkdir()
+    rows = [
+        {
+            "input": "form.pdf",
+            "page": 1,
+            "text": "alice@example.com",
+            "pii_type": "email",
+            "confidence": 0.9,
+            "box_ref": [10, 20, 30, 40],
+        }
+    ]
+    (out / "pii_queue.jsonl").write_text(
+        "\n".join(json.dumps(row) for row in rows) + "\n",
+        encoding="utf-8",
+    )
+    client = TestClient(create_app(None))
+
+    response = client.get("/api/pii/queue", params={"out": str(out)})
+    assert response.status_code == 200
+    assert response.json()[0]["text"] == "alice@example.com"
+
+    empty = client.get("/api/pii/queue", params={"out": str(tmp_path / "none")})
+    assert empty.status_code == 200
+    assert empty.json() == []

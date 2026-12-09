@@ -279,7 +279,7 @@ def test_pii_stage_uses_configured_detector_options(
         seen["options"] = options
         return FakeDetector()
 
-    monkeypatch.setattr("formmask_pipeline.stages.get_detector", fake_get_detector)
+    monkeypatch.setattr("formmask_pipeline.pii.get_detector", fake_get_detector)
 
     result = run_stage("pii", context)
 

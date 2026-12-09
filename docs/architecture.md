@@ -162,6 +162,7 @@ pii:
   language: en           # Presidio language
   model: en_core_web_lg  # optional spaCy model
   min_confidence: 0.5    # optional candidate threshold
+  scan_on_run: true      # queue candidates during `run`
 
 fields:
   - name: holder_name
@@ -265,6 +266,7 @@ re-registered without the crop so a blank field is never trimmed away.
     }
   ],
   "fields": [],
+  "pii_candidates": [],
   "registration": {"inliers": 0.94, "scale": 0.999, "angle_deg": 0.1},
   "deskew": [],
   "sanitize": {
@@ -283,7 +285,8 @@ re-registered without the crop so a blank field is never trimmed away.
 ```
 
 `pages` is the authoritative per-page record. The top-level `fields`,
-`registration`, `deskew`, `sanitize`, `verify` and `warnings` keys remain for
+`registration`, `deskew`, `sanitize`, `pii_candidates`, `verify` and `warnings`
+keys remain for
 review, workbench and legacy consumers; `fields` is the flattened page field
 list. Every page, including unmatched and no-field pages, gets a record and is
 normalized in the output. Field rows also carry `box_source` (the raw input
@@ -324,6 +327,12 @@ duplicate spans in document order, so two identical values map to two word
 boxes instead of collapsing onto the first. Acceptance is explicit through
 `formmask pii --accept`, `POST /api/pii/accept`, or the workbench PII tab; PII
 is never auto-applied during a batch run.
+
+With `pii.scan_on_run: true`, `run` scans each page after recognition and
+writes candidates to `<out>/pii_queue.jsonl` and the manifest. The queue is
+advisory: `formmask pii --queue <out>/pii_queue.jsonl --accept ...` applies
+selected rows without rescanning, and `GET /api/pii/queue?out=` returns them
+to the workbench/SPA.
 
 ## Feature roadmap
 
