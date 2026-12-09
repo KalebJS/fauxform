@@ -1,0 +1,263 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { useRouterState } from "@tanstack/react-router";
+import { toast } from "sonner";
+
+import { api } from "@/api/client";
+import type {
+  ConfigRaw,
+  ConfigResponse,
+  FieldConfig,
+  ReferenceConfig,
+} from "@/api/types";
+import {
+  buildSavePayload,
+  cloneField,
+  isV2Config,
+  pageTypes as configPageTypes,
+} from "@/lib/config";
+
+type ConfigContextValue = {
+  loading: boolean;
+  error: string | null;
+  raw: ConfigRaw | null;
+  fields: FieldConfig[];
+  dirty: boolean;
+  configPath: string | null;
+  valid: boolean;
+  validationError: string | null;
+  isV2: boolean;
+  pageTypes: [string, number][];
+  selected: number;
+  select: (index: number) => void;
+  updateField: (index: number, patch: Partial<FieldConfig>) => void;
+  updateReference: (patch: Partial<ReferenceConfig>) => void;
+  addField: (field: FieldConfig) => void;
+  deleteField: (index: number) => void;
+  duplicateField: (index: number) => void;
+  clearFields: () => void;
+  sortFields: () => void;
+  save: (path?: string | null) => Promise<string>;
+  reload: () => Promise<void>;
+};
+
+const ConfigContext = createContext<ConfigContextValue | null>(null);
+
+function stripResponse(config: ConfigResponse): ConfigRaw {
+  const { path: _path, valid: _valid, validation_error: _validationError, ...raw } = config;
+  return raw;
+}
+
+export function ConfigProvider({ children }: { children: ReactNode }) {
+  const configParam = useRouterState({
+    select: (state) => (state.location.search as { config?: string }).config,
+  });
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [raw, setRaw] = useState<ConfigRaw | null>(null);
+  const [fields, setFields] = useState<FieldConfig[]>([]);
+  const [dirty, setDirty] = useState(false);
+  const [configPath, setConfigPath] = useState<string | null>(null);
+  const [valid, setValid] = useState(true);
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const [selected, setSelected] = useState(-1);
+
+  const loadedPathRef = useRef<string | null>(null);
+  const hasLoadedRef = useRef(false);
+  const fieldsRef = useRef(fields);
+  fieldsRef.current = fields;
+
+  const load = useCallback(async (path: string | null) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await api.config(path);
+      setRaw(stripResponse(response));
+      setFields(Array.isArray(response.fields) ? response.fields : []);
+      setConfigPath(response.path);
+      setValid(response.valid !== false);
+      setValidationError(response.validation_error ?? null);
+      setDirty(false);
+      setSelected(-1);
+      loadedPathRef.current = response.path;
+      hasLoadedRef.current = true;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setError(message);
+      toast.error(message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (configParam) {
+      if (loadedPathRef.current === configParam) return;
+      void load(configParam);
+      return;
+    }
+    if (!hasLoadedRef.current) void load(null);
+  }, [configParam, load]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const handler = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [dirty]);
+
+  const updateField = useCallback((index: number, patch: Partial<FieldConfig>) => {
+    setFields((previous) =>
+      previous.map((field, candidate) =>
+        candidate === index ? { ...field, ...patch } : field,
+      ),
+    );
+    setDirty(true);
+  }, []);
+
+  const updateReference = useCallback((patch: Partial<ReferenceConfig>) => {
+    setRaw((previous) => {
+      if (!previous) return previous;
+      return {
+        ...previous,
+        reference: { ...previous.reference, ...patch },
+      };
+    });
+    setDirty(true);
+  }, []);
+
+  const addField = useCallback((field: FieldConfig) => {
+    const next = [...fieldsRef.current, field];
+    fieldsRef.current = next;
+    setFields(next);
+    setSelected(next.length - 1);
+    setDirty(true);
+  }, []);
+
+  const deleteField = useCallback((index: number) => {
+    setFields((previous) => previous.filter((_, candidate) => candidate !== index));
+    setSelected((previous) => {
+      if (previous === index) return -1;
+      if (previous > index) return previous - 1;
+      return previous;
+    });
+    setDirty(true);
+  }, []);
+
+  const duplicateField = useCallback((index: number) => {
+    const previous = fieldsRef.current;
+    const source = previous[index];
+    if (!source) return;
+    const next = [...previous];
+    next.splice(index + 1, 0, cloneField(source, previous));
+    fieldsRef.current = next;
+    setFields(next);
+    setSelected(index + 1);
+    setDirty(true);
+  }, []);
+
+  const clearFields = useCallback(() => {
+    setFields([]);
+    setSelected(-1);
+    setDirty(true);
+  }, []);
+
+  const sortFields = useCallback(() => {
+    setFields((previous) => {
+      const next = [...previous];
+      next.sort((a, b) => {
+        const ay = Number(a.box?.[1] ?? 0);
+        const by = Number(b.box?.[1] ?? 0);
+        if (ay !== by) return ay - by;
+        return Number(a.box?.[0] ?? 0) - Number(b.box?.[0] ?? 0);
+      });
+      return next;
+    });
+    setDirty(true);
+  }, []);
+
+  const save = useCallback(
+    async (path?: string | null) => {
+      if (!raw) throw new Error("No config loaded");
+      const target = path ?? configPath;
+      if (!target) throw new Error("No config path — open a config first");
+      const response = await api.saveConfig(target, buildSavePayload(raw, fields));
+      setConfigPath(response.path);
+      setDirty(false);
+      loadedPathRef.current = response.path;
+      toast.success(`Saved ${response.path}`);
+      return response.path;
+    },
+    [configPath, fields, raw],
+  );
+
+  const reload = useCallback(async () => {
+    await load(configPath);
+  }, [configPath, load]);
+
+  const value = useMemo<ConfigContextValue>(() => {
+    const v2 = isV2Config(raw);
+    return {
+      loading,
+      error,
+      raw,
+      fields,
+      dirty,
+      configPath,
+      valid,
+      validationError,
+      isV2: v2,
+      pageTypes: raw ? configPageTypes(raw) : [],
+      selected,
+      select: setSelected,
+      updateField,
+      updateReference,
+      addField,
+      deleteField,
+      duplicateField,
+      clearFields,
+      sortFields,
+      save,
+      reload,
+    };
+  }, [
+    loading,
+    error,
+    raw,
+    fields,
+    dirty,
+    configPath,
+    valid,
+    validationError,
+    selected,
+    updateField,
+    updateReference,
+    addField,
+    deleteField,
+    duplicateField,
+    clearFields,
+    sortFields,
+    save,
+    reload,
+  ]);
+
+  return <ConfigContext.Provider value={value}>{children}</ConfigContext.Provider>;
+}
+
+export function useConfig(): ConfigContextValue {
+  const context = useContext(ConfigContext);
+  if (!context) throw new Error("useConfig must be used inside ConfigProvider");
+  return context;
+}

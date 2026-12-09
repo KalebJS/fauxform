@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+
+import type { ManifestRecord } from "@/api/types";
+import {
+  afterCropUrl,
+  allFields,
+  beforeCropUrl,
+  fieldBox,
+  manifestRecords,
+  pageRecords,
+  reviewKey,
+} from "@/lib/manifest";
+
+const field = {
+  name: "holder",
+  page: 1,
+  kind: "text",
+  box: [10, 10, 100, 20],
+  box_source: [12, 12, 102, 22],
+  box_target: [14, 14, 104, 24],
+  box_ref: [16, 16, 106, 26],
+  status: "replaced",
+};
+
+const record: ManifestRecord = {
+  input: "a.pdf",
+  input_path: "/tmp/a.pdf",
+  output: "a.masked.pdf",
+  page_count: 2,
+  fields: [field],
+  pages: [
+    {
+      page: 1,
+      page_type: "summary",
+      status: "masked",
+      fields: [field],
+    },
+    {
+      page: 2,
+      page_type: "detail",
+      status: "masked",
+      fields: [],
+    },
+  ],
+};
+
+describe("manifest helpers", () => {
+  it("normalizes array and object payloads", () => {
+    expect(manifestRecords([record])).toEqual([record]);
+    expect(manifestRecords({ docs: [record] })).toEqual([record]);
+    expect(manifestRecords(null)).toEqual([]);
+  });
+
+  it("uses v2 pages when present", () => {
+    expect(pageRecords(record).map((page) => page.page_type)).toEqual(["summary", "detail"]);
+    expect(allFields(record)).toEqual([field]);
+  });
+
+  it("falls back to grouping fields by page", () => {
+    const fallback: ManifestRecord = {
+      input: "b.pdf",
+      page_count: 2,
+      fields: [{ ...field, page: 2 }],
+    };
+    expect(pageRecords(fallback).map((page) => page.page)).toEqual([2]);
+  });
+
+  it("creates placeholder pages when a record has no fields", () => {
+    const empty: ManifestRecord = { input: "c.pdf", page_count: 3 };
+    expect(pageRecords(empty).map((page) => page.page)).toEqual([1, 2, 3]);
+  });
+
+  it("builds before and after crop URLs", () => {
+    const before = beforeCropUrl(record, "out", field);
+    expect(before).toContain("pdf=%2Ftmp%2Fa.pdf");
+    expect(before).toContain("page=1");
+    expect(before).toContain("box=12%2C12%2C102%2C22");
+
+    const after = afterCropUrl(record, "out", field);
+    expect(after).toContain("pdf=out%2Fa.masked.pdf");
+    expect(after).toContain("box=14%2C14%2C104%2C24");
+  });
+
+  it("keys review state by output, input, page and field", () => {
+    expect(reviewKey("out", record, field)).toBe(
+      "formmask.web.reviewed.out.a.pdf.1.holder",
+    );
+  });
+
+  it("prefers frame-specific boxes with fallbacks", () => {
+    expect(fieldBox(field, "source")).toEqual([12, 12, 102, 22]);
+    expect(fieldBox(field, "target")).toEqual([14, 14, 104, 24]);
+    expect(fieldBox(field, "reference")).toEqual([16, 16, 106, 26]);
+    expect(fieldBox({ ...field, box_source: undefined }, "source")).toEqual([16, 16, 106, 26]);
+  });
+});

@@ -35,7 +35,7 @@
 ## Known limitations
 
 - Anchor search is NCC-based and is not rotation/scale invariant; large skews may fall back to the nominal box.
-- The current workbench is a hand-written FastAPI + vanilla JS UI with no build step or CDN assets. It is a placeholder for the planned React app in `apps/web`.
+- The inline workbench is a hand-written FastAPI + vanilla JS UI with no build step or CDN assets. The alpha React app in `apps/web` is a separate Vite dev-server process; the inline pages remain the fallback.
 - Registration is computed per target page against the reference page for its recognized page type. v1 configs use `reference.page`; v2 configs use `reference.pages`.
 - Page recognition runs a whole-document cascade: page-map override, text rules, sequence alignment (repeats anywhere, optional entries), then ORB layout similarity for unresolved pages. Image-only pages work with OCR (`tesseract`/`rapidocr` extras) or a declared sequence; layout fallback compares normalized page rasters against raw reference pages and is never used to overrule a confident rule or sequence placement.
 - OCR `auto` uses the native text layer when it has at least `ocr_min_chars` characters; otherwise it tries Tesseract, then RapidOCR, then falls back to native text with a warning. OCR boxes are in the normalized page frame when preprocessing is enabled.

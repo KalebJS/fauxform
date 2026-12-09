@@ -93,6 +93,29 @@ formmask pii              --config form.yaml --input doc.pdf --page 1 --accept 1
 Every stage can write `<stage>_report.json` into the output directory. The same
 registry is intended to back `POST /api/stage/{stage}` in the FastAPI app.
 
+## Alpha React UI
+
+`apps/web` is the first React/Vite implementation of the planned wizard. It is a
+dev-server app for now (Vite on `127.0.0.1:5173`, `/api` proxied to the FastAPI
+process); the inline workbench at `/` and the pipeline inspector at `/pipeline`
+remain the fallback.
+
+| Step | Alpha coverage |
+|---|---|
+| Document | config path switch, reference PDF, page sizes/thumbnails |
+| Template | read-only page types, rules, sequence, page map, preprocess |
+| Fields | draw/move/resize, v1 `page` + v2 `page_type`, generator options, PII scan/accept, save |
+| Run | input scan, test one/batch, poll, cancel, per-doc status |
+| Review | before/after crops with filters and reviewed state; full-page before/after with field overlays and page metrics |
+
+Two additive API routes support it: `GET /api/pdfinfo?pdf=` (page geometry) and
+`GET /api/config?path=` (load and activate a config). Saving posts the whole raw
+config with only `fields` replaced, preserving v2 recognition/preprocess keys,
+`reference.pages`, anchors and unknown keys.
+
+Deferred: recognition/preprocess editing, anchor auto-crop UI, production static
+serving, per-stage debug screens, evaluation dashboard.
+
 ## Config v2 target
 
 ```yaml
@@ -290,8 +313,9 @@ is never auto-applied during a batch run.
 5. **OCR/PII** — ✅ done: native/Tesseract/RapidOCR policy, recognition wiring,
    OCR box mapping, optional Presidio, and the accepted-candidate → field
    workflow in the CLI, API and workbench.
-6. **React UI** — wizard for document/recognition/preprocess/fields/test/review,
-   full-page before/after viewer plus field-crop review.
+6. **React UI** — ✅ alpha landed in `apps/web`: document/template/fields/run/review,
+   v1+v2 field editing, PII acceptance, full-page before/after viewer and
+   field-crop review. Recognition/preprocess editing and production serving remain.
 7. **Evaluation harness** — labeled fixtures and per-stage metrics (see below).
 
 ## Independent testing and efficacy review

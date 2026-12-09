@@ -1,0 +1,212 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { FolderOpen, ListChecks, RefreshCw, ScanEye } from "lucide-react";
+import { toast } from "sonner";
+
+import { useManifest } from "@/api/queries";
+import { ReviewFields } from "@/components/ReviewFields";
+import { ReviewPages } from "@/components/ReviewPages";
+import {
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  EmptyState,
+  Input,
+  Spinner,
+} from "@/components/ui";
+import { manifestRecords } from "@/lib/manifest";
+import { getLastOut, recentOuts, rememberOut } from "@/lib/storage";
+
+export function ReviewStep() {
+  const search = useSearch({ from: "/review" });
+  const navigate = useNavigate();
+  const effectiveOut = search.out || getLastOut();
+  const [outInput, setOutInput] = useState(effectiveOut);
+  const [recent, setRecent] = useState<string[]>([]);
+
+  useEffect(() => {
+    setOutInput(effectiveOut);
+  }, [effectiveOut]);
+
+  useEffect(() => {
+    setRecent(recentOuts());
+  }, [effectiveOut]);
+
+  const manifest = useManifest(effectiveOut || undefined);
+  const records = manifestRecords(manifest.data);
+  const mode = search.mode ?? "fields";
+  const docIndex = Math.max(0, Math.min(search.doc ?? 0, Math.max(0, records.length - 1)));
+
+  const load = () => {
+    const value = outInput.trim();
+    if (!value) {
+      toast.error("Enter an output directory");
+      return;
+    }
+    rememberOut(value);
+    void navigate({
+      to: "/review",
+      search: { ...search, out: value, doc: 0 },
+    });
+  };
+
+  const setMode = (next: "fields" | "pages") => {
+    void navigate({
+      to: "/review",
+      search: { ...search, mode: next },
+      replace: true,
+    });
+  };
+
+  return (
+    <div className="mx-auto flex max-w-[1500px] flex-col gap-3">
+      <Card>
+        <CardHeader
+          title="Review output"
+          description="Load a run directory containing manifest.jsonl and masked PDFs."
+          actions={
+            <>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => void manifest.refetch()}
+                disabled={!effectiveOut}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Refresh
+              </Button>
+              <Button size="sm" variant="primary" onClick={load}>
+                <FolderOpen className="h-3.5 w-3.5" />
+                Load
+              </Button>
+            </>
+          }
+        />
+        <div className="flex flex-wrap items-end gap-2 p-4">
+          <label className="flex min-w-[280px] flex-1 flex-col gap-1">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+              Output directory
+            </span>
+            <Input
+              aria-label="Output directory"
+              value={outInput}
+              onChange={(event) => setOutInput(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") load();
+              }}
+              placeholder="./out"
+              spellCheck={false}
+            />
+          </label>
+          {recent.length ? (
+            <label className="flex flex-col gap-1">
+              <span className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+                Recent
+              </span>
+              <select
+                className="h-8 rounded-md border border-line bg-panel px-2 text-xs"
+                value=""
+                onChange={(event) => {
+                  if (event.target.value) setOutInput(event.target.value);
+                }}
+              >
+                <option value="">choose…</option>
+                {recent.map((out) => (
+                  <option key={out} value={out}>
+                    {out}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-1.5 pb-0.5">
+            {manifest.isFetching ? (
+              <Badge tone="info">
+                <Spinner className="mr-1 h-3 w-3" /> loading
+              </Badge>
+            ) : (
+              <Badge tone={records.length ? "ok" : "warn"}>
+                {records.length} document(s)
+              </Badge>
+            )}
+            <Badge>{effectiveOut}</Badge>
+          </div>
+        </div>
+      </Card>
+
+      {manifest.error ? (
+        <div className="rounded-lg border border-bad/20 bg-bad-soft px-3 py-2 text-xs text-bad">
+          {manifest.error instanceof Error ? manifest.error.message : String(manifest.error)}
+        </div>
+      ) : null}
+
+      {manifest.isLoading ? (
+        <div className="flex items-center gap-2 px-1 text-xs text-muted">
+          <Spinner /> Loading manifest…
+        </div>
+      ) : !records.length ? (
+        <EmptyState
+          icon={<ListChecks className="h-7 w-7" />}
+          title="No manifest records"
+          description={`No manifest.jsonl records found in ${effectiveOut}. Run a batch first, or choose another output directory.`}
+          action={
+            <Link
+              to="/run"
+              search={search}
+              className="inline-flex h-9 items-center gap-1.5 rounded-md bg-accent px-3 text-sm font-medium text-white hover:bg-blue-700"
+            >
+              Go to Run
+            </Link>
+          }
+        />
+      ) : (
+        <>
+          <div className="flex items-center gap-1 border-b border-line">
+            <button
+              type="button"
+              onClick={() => setMode("fields")}
+              className={`inline-flex h-9 items-center gap-1.5 border-b-2 px-3 text-xs font-medium transition ${
+                mode === "fields"
+                  ? "border-accent text-accent"
+                  : "border-transparent text-muted hover:text-ink"
+              }`}
+            >
+              <ListChecks className="h-3.5 w-3.5" />
+              Field crops
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode("pages")}
+              className={`inline-flex h-9 items-center gap-1.5 border-b-2 px-3 text-xs font-medium transition ${
+                mode === "pages"
+                  ? "border-accent text-accent"
+                  : "border-transparent text-muted hover:text-ink"
+              }`}
+            >
+              <ScanEye className="h-3.5 w-3.5" />
+              Page inspector
+            </button>
+          </div>
+
+          {mode === "fields" ? (
+            <ReviewFields records={records} out={effectiveOut} />
+          ) : (
+            <ReviewPages
+              records={records}
+              out={effectiveOut}
+              docIndex={docIndex}
+              onDocChange={(index) =>
+                void navigate({
+                  to: "/review",
+                  search: { ...search, doc: index },
+                  replace: true,
+                })
+              }
+            />
+          )}
+        </>
+      )}
+    </div>
+  );
+}

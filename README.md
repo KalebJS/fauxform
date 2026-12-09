@@ -14,8 +14,8 @@ package under `packages/`; deployable apps live under `apps/`.
 
 ```
 apps/
-  api/                      formmask-api     FastAPI backend + temporary inline workbench
-  web/                      future React SPA (not scaffolded yet)
+  api/                      formmask-api     FastAPI backend + inline workbench fallback
+  web/                      formmask-web     alpha React/Vite SPA
 packages/
   formmask-core/            config, PDF rendering, geometry, cache, manifest, stage contracts
   formmask-generators/      deterministic fake values and signatures
@@ -315,8 +315,8 @@ uv run formmask-api --config examples/form4471c.yaml --port 8765
 uv run formmask serve --config examples/form4471c.yaml --port 8765
 ```
 
-It binds `127.0.0.1` only. The current workbench is a single-page vanilla
-JS UI served inline (no CDN, no build step, no static directory). It covers:
+It binds `127.0.0.1` only. The inline workbench is a single-page vanilla JS UI
+served inline (no CDN, no build step, no static directory). It covers:
 
 - **Fields** — draw / move / resize boxes on the rendered page, edit name, kind,
   generator and options, save to YAML (`Ctrl/Cmd+S`).
@@ -331,6 +331,28 @@ JS UI served inline (no CDN, no build step, no static directory). It covers:
   per-page registration metrics, and overlay masked field boxes on before/after
   pages.
 
+### Alpha React UI
+
+`apps/web` contains the first React/Vite implementation of the planned wizard:
+Document → Template → Fields → Run → Review, with v1 and v2 page-type editing,
+PII acceptance, live batch polling, field-crop review and a full-page
+before/after inspector. It is a dev-server app for now; the inline workbench
+remains the fallback.
+
+```bash
+# Terminal 1
+uv run formmask serve --config examples/form4471c.yaml --port 8765
+
+# Terminal 2
+npm --prefix apps/web install
+npm --prefix apps/web run dev
+# open http://127.0.0.1:5173
+```
+
+Vite proxies `/api` to port 8765. Override with
+`VITE_API_TARGET=http://127.0.0.1:8766`. See `apps/web/README.md` for routes,
+commands and the alpha scope.
+
 To exercise the v2 routing immediately (from the repo root):
 
 ```bash
@@ -343,12 +365,11 @@ The inspector also loads any existing output directory that contains a
 `manifest.jsonl`, so `formmask run --review` output can be inspected after the
 fact.
 
-API routes: `/api/config`, `/api/pdfs`, `/api/page`, `/api/crop`, `/api/pii`,
+API routes: `/api/config` (optionally `?path=` to switch the active config),
+`/api/pdfinfo`, `/api/pdfs`, `/api/page`, `/api/crop`, `/api/pii`,
 `/api/pii/accept`, `/api/run`, `/api/run/{job_id}`,
-`/api/job/{job_id}/cancel`, `/api/manifest`.
-
-The future React SPA will live in `apps/web`; CORS is already configured for
-Vite on `http://localhost:5173`. See `apps/web/README.md`.
+`/api/job/{job_id}/cancel`, `/api/manifest`. CORS is configured for the Vite
+dev server on `http://localhost:5173`.
 
 ## Manifest record
 
@@ -446,5 +467,6 @@ See `docs/NOTES.md`. The ones that matter in practice:
   take surrounding text with it; review the candidate crop before accepting.
 - Blank fields are not detected as blank; a field with no old value is filled
   like any other.
-- The workbench field editor is still single-page and saves v1-shaped YAML.
-  Author v2 page-type configs as YAML until the UI gains page-type editing.
+- The inline workbench field editor is still single-page and saves v1-shaped
+  YAML. Use the alpha React UI in `apps/web` for v2 page-type editing; the
+  inline UI remains the fallback and the pipeline inspector.

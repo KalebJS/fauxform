@@ -1,0 +1,116 @@
+import type {
+  ConfigRaw,
+  ConfigResponse,
+  Job,
+  ManifestRecord,
+  PdfInfo,
+  PdfItem,
+  PiiAcceptResponse,
+  PiiRequest,
+  RunRequest,
+  RunResponse,
+  StageResult,
+  PiiData,
+} from "@/api/types";
+
+export class ApiError extends Error {
+  status: number;
+  body: unknown;
+
+  constructor(message: string, status: number, body: unknown) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.body = body;
+  }
+}
+
+const JSON_HEADERS = { "content-type": "application/json" };
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, init);
+  let body: unknown = null;
+  try {
+    body = await response.json();
+  } catch {
+    body = null;
+  }
+  if (!response.ok) {
+    const message =
+      body && typeof body === "object" && "error" in body
+        ? String((body as { error: unknown }).error)
+        : `Request failed (${response.status})`;
+    throw new ApiError(message, response.status, body);
+  }
+  return body as T;
+}
+
+export const api = {
+  config(path?: string | null): Promise<ConfigResponse> {
+    const query = path ? `?path=${encodeURIComponent(path)}` : "";
+    return request<ConfigResponse>(`/api/config${query}`);
+  },
+
+  saveConfig(path: string, config: ConfigRaw): Promise<{ ok: boolean; path: string }> {
+    return request<{ ok: boolean; path: string }>(
+      `/api/config?path=${encodeURIComponent(path)}`,
+      {
+        method: "POST",
+        headers: JSON_HEADERS,
+        body: JSON.stringify(config),
+      },
+    );
+  },
+
+  pdfs(dir?: string): Promise<PdfItem[]> {
+    const query = dir ? `?dir=${encodeURIComponent(dir)}` : "";
+    return request<PdfItem[]>(`/api/pdfs${query}`);
+  },
+
+  pdfInfo(pdf: string): Promise<PdfInfo> {
+    return request<PdfInfo>(`/api/pdfinfo?pdf=${encodeURIComponent(pdf)}`);
+  },
+
+  manifest(out: string): Promise<ManifestRecord[] | { docs: ManifestRecord[] }> {
+    return request<ManifestRecord[] | { docs: ManifestRecord[] }>(
+      `/api/manifest?out=${encodeURIComponent(out)}`,
+    );
+  },
+
+  run(body: RunRequest): Promise<RunResponse> {
+    return request<RunResponse>("/api/run", {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify(body),
+    });
+  },
+
+  job(jobId: string): Promise<Job> {
+    return request<Job>(`/api/run/${encodeURIComponent(jobId)}`);
+  },
+
+  cancel(jobId: string): Promise<{ ok: boolean }> {
+    return request<{ ok: boolean }>(`/api/job/${encodeURIComponent(jobId)}/cancel`, {
+      method: "POST",
+    });
+  },
+
+  pii(body: PiiRequest): Promise<StageResult<PiiData>> {
+    return request<StageResult<PiiData>>("/api/pii", {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify(body),
+    });
+  },
+
+  acceptPii(body: {
+    config?: string;
+    candidates: unknown[];
+  }): Promise<PiiAcceptResponse> {
+    return request<PiiAcceptResponse>("/api/pii/accept", {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify(body),
+    });
+  },
+};

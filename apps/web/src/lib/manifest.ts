@@ -1,0 +1,158 @@
+import type {
+  Box,
+  ManifestField,
+  ManifestPage,
+  ManifestRecord,
+} from "@/api/types";
+import { joinPath } from "@/lib/format";
+import { cropUrl } from "@/lib/urls";
+
+export function manifestRecords(
+  payload: ManifestRecord[] | { docs: ManifestRecord[] } | null | undefined,
+): ManifestRecord[] {
+  if (!payload) return [];
+  if (Array.isArray(payload)) return payload;
+  return Array.isArray(payload.docs) ? payload.docs : [];
+}
+
+export function pageRecords(record: ManifestRecord): ManifestPage[] {
+  if (Array.isArray(record.pages) && record.pages.length) {
+    return [...record.pages].sort((a, b) => a.page - b.page);
+  }
+  const grouped = new Map<number, ManifestPage>();
+  for (const field of record.fields ?? []) {
+    const page = Number(field.page ?? 1);
+    if (!grouped.has(page)) {
+      grouped.set(page, {
+        page,
+        page_type: field.page_type ?? null,
+        status: record.status ?? "masked",
+        fields: [],
+        warnings: [],
+      });
+    }
+    grouped.get(page)?.fields?.push(field);
+  }
+  if (grouped.size) return [...grouped.values()].sort((a, b) => a.page - b.page);
+
+  const count = Number(record.page_count ?? 0);
+  return Array.from({ length: count }, (_, index) => ({
+    page: index + 1,
+    page_type: null,
+    status: record.status ?? "unrecognized",
+    fields: [],
+    warnings: [],
+  }));
+}
+
+export function allFields(record: ManifestRecord): ManifestField[] {
+  if (Array.isArray(record.fields) && record.fields.length) return record.fields;
+  return pageRecords(record).flatMap((page) => page.fields ?? []);
+}
+
+export function fieldPage(field: ManifestField): number {
+  return Number(field.page ?? 1);
+}
+
+export function fieldBox(
+  field: ManifestField,
+  frame: "source" | "target" | "reference",
+): number[] | null {
+  const keys =
+    frame === "source"
+      ? ["box_source", "box_ref", "box_target", "box"]
+      : frame === "target"
+        ? ["box_target", "box_ref", "box_source", "box"]
+        : ["box_ref", "box_target", "box_source", "box"];
+  for (const key of keys) {
+    const value = field[key as keyof ManifestField];
+    if (Array.isArray(value) && value.length === 4) return value;
+  }
+  return null;
+}
+
+export function beforeCropUrl(
+  record: ManifestRecord,
+  _out: string,
+  field: ManifestField,
+): string | null {
+  const pdf = record.input_path || record.input;
+  const box = fieldBox(field, "source");
+  return cropUrl(pdf, fieldPage(field), box);
+}
+
+export function afterCropUrl(
+  record: ManifestRecord,
+  out: string,
+  field: ManifestField,
+): string | null {
+  const pdf = joinPath(out, record.output);
+  const box = fieldBox(field, "target");
+  return cropUrl(pdf, fieldPage(field), box);
+}
+
+export function reviewKey(
+  out: string,
+  record: ManifestRecord,
+  field: ManifestField,
+): string {
+  return `formmask.web.reviewed.${out}.${record.input}.${fieldPage(field)}.${field.name}`;
+}
+
+export function pageSize(
+  page: ManifestPage,
+  frame: "source" | "normalized",
+): [number, number] {
+  const preprocess = page.preprocess ?? {};
+  if (frame === "source") {
+    return [
+      Number(preprocess.source_width ?? 612),
+      Number(preprocess.source_height ?? 792),
+    ];
+  }
+  return [
+    Number(preprocess.normalized_width ?? 612),
+    Number(preprocess.normalized_height ?? 792),
+  ];
+}
+
+export type OverlayItem = {
+  box: Box;
+  label: string;
+  color: string;
+};
+
+export function pageOverlayItems(
+  page: ManifestPage,
+  frame: "source" | "target",
+): OverlayItem[] {
+  const items: OverlayItem[] = [];
+  for (const field of page.fields ?? []) {
+    const raw = fieldBox(field, frame === "source" ? "source" : "target");
+    if (!raw || raw.length !== 4) continue;
+    items.push({
+      box: [raw[0], raw[1], raw[2], raw[3]],
+      label: field.name,
+      color: colorForStatus(field.status),
+    });
+  }
+  return items;
+}
+
+export function colorForStatus(status: string | null | undefined): string {
+  const value = String(status || "");
+  if (value.includes("verify-failed")) return "#c62828";
+  if (value.includes("signature") || value.includes("overlay")) return "#6a1b9a";
+  if (value.includes("raster")) return "#ef6c00";
+  if (value.includes("erased")) return "#1565c0";
+  if (value.includes("replaced")) return "#2e7d32";
+  return "#455a64";
+}
+
+export function recordLabel(record: ManifestRecord): string {
+  return record.input || record.input_path || "document";
+}
+
+export function pageTypeLabel(page: ManifestPage): string {
+  return page.page_type || "unrecognized";
+}
