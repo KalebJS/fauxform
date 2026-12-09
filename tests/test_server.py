@@ -5,11 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 
 import pymupdf
-import pytest
 from fastapi.testclient import TestClient
 
-from formmask.config import load_config
-from formmask.server import create_app
+from formmask_api import create_app
+from formmask_core import load_config
 
 
 def test_api_page_returns_png(samples: Path) -> None:

@@ -1,28 +1,52 @@
-[project]
-name = "formmask"
-version = "0.2.0"
-description = "Mask fields in families of fixed-layout PDFs and emit a ground-truth manifest"
-requires-python = ">=3.10"
-dependencies = [
-  "pymupdf>=1.23",
-  "numpy",
-  "opencv-python-headless",
-  "pillow",
-  "pyyaml",
-  "fastapi",
-  "uvicorn",
-  "jinja2",
+[tool.uv.workspace]
+members = ["packages/*", "apps/api"]
+
+[tool.uv.sources]
+formmask = { workspace = true }
+formmask-api = { workspace = true }
+formmask-cli = { workspace = true }
+formmask-core = { workspace = true }
+formmask-generators = { workspace = true }
+formmask-masking = { workspace = true }
+formmask-ocr = { workspace = true }
+formmask-pages = { workspace = true }
+formmask-pii = { workspace = true }
+formmask-pipeline = { workspace = true }
+formmask-preprocess = { workspace = true }
+formmask-registration = { workspace = true }
+
+[dependency-groups]
+dev = [
+  "httpx>=0.27",
+  "pytest>=8",
+  "reportlab>=4",
+  "ruff>=0.6",
 ]
 
-[project.optional-dependencies]
-dev = ["pytest", "httpx", "reportlab"]
+[tool.pytest.ini_options]
+testpaths = ["tests", "packages", "apps"]
+norecursedirs = [".venv", "node_modules", "dist", "build", "docs"]
 
-[project.scripts]
-formmask = "formmask.cli:main"
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+extend-exclude = ["apps/web"]
 
-[build-system]
-requires = ["setuptools>=68"]
-build-backend = "setuptools.build_meta"
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
 
-[tool.setuptools.packages.find]
-include = ["formmask*"]
+[tool.ruff.lint.isort]
+known-first-party = [
+  "formmask",
+  "formmask_api",
+  "formmask_cli",
+  "formmask_core",
+  "formmask_generators",
+  "formmask_masking",
+  "formmask_ocr",
+  "formmask_pages",
+  "formmask_pii",
+  "formmask_pipeline",
+  "formmask_preprocess",
+  "formmask_registration",
+]

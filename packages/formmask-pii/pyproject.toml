@@ -1,0 +1,19 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "formmask-pii"
+version = "0.2.0"
+description = "Optional PII candidate detection for formmask"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "formmask-core",
+]
+
+[project.optional-dependencies]
+presidio = ["presidio-analyzer>=2.2"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/formmask_pii"]

@@ -4,10 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
 import yaml
 
-from formmask.cli import main as cli_main
+from formmask_cli import main as cli_main
 
 
 def _dry_config(samples: Path, tmp_path: Path) -> Path:

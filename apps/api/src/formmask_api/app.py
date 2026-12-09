@@ -1,0 +1,297 @@
+"""FastAPI workbench UI for formmask."""
+
+from __future__ import annotations
+
+import io
+import json
+import threading
+import time
+import uuid
+from pathlib import Path
+from typing import Any
+
+import pymupdf
+import yaml
+from fastapi import FastAPI, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, JSONResponse, Response
+from PIL import Image
+
+from formmask_api.jobs import Job
+from formmask_api.ui import HTML
+from formmask_core import __version__
+from formmask_core.config import load_config, save_config
+from formmask_core.manifest import write_manifest
+from formmask_pipeline import run_batch
+
+
+def _pdf_candidates(dir_: str | None, config_pdf: Path | None) -> list[dict[str, str]]:
+    candidates: list[Path] = []
+    if dir_:
+        d = Path(dir_)
+        if d.exists() and d.is_dir():
+            for p in sorted(d.glob("*.pdf")):
+                if not p.name.lower().endswith(".masked.pdf"):
+                    candidates.append(p)
+    else:
+        if config_pdf:
+            d = config_pdf.parent
+            if d.exists():
+                for p in sorted(d.glob("*.pdf")):
+                    candidates.append(p)
+        samples = Path("samples")
+        if samples.exists():
+            for p in sorted(samples.rglob("*.pdf")):
+                candidates.append(p)
+    seen = set()
+    out = []
+    for p in candidates:
+        key = str(p.resolve())
+        if key not in seen and not p.name.lower().endswith(".masked.pdf"):
+            seen.add(key)
+            out.append({"path": key, "name": p.name})
+    return out
+
+
+def _parse_box(box: str) -> list[float]:
+    parts = box.split(",")
+    if len(parts) != 4:
+        raise ValueError("box must be x0,y0,x1,y1")
+    return [float(x) for x in parts]
+
+
+def _load_config_for_app(config_path: Path | None) -> dict[str, Any]:
+    raw: dict[str, Any] = {
+        "version": 1,
+        "name": "untitled",
+        "reference": {"pdf": "", "page": 1, "dpi": 150},
+        "defaults": {"search_radius": 60, "min_anchor_score": 0.72, "font_family": "auto"},
+        "fields": [],
+    }
+    if config_path and config_path.exists():
+        with open(config_path, "r", encoding="utf-8") as f:
+            loaded = yaml.safe_load(f)
+        if isinstance(loaded, dict):
+            raw.update(loaded)
+    return raw
+
+
+def create_app(config_path: Path | None = None) -> FastAPI:
+    app = FastAPI(
+        title="formmask API",
+        version=__version__,
+        description="Local-first PDF masking workbench and batch API.",
+    )
+    app.state.config_path = config_path
+    app.state.config_dir = config_path.parent if config_path else Path.cwd()
+    app.state.jobs: dict[str, Job] = {}
+
+    # The future React dev server runs on Vite's default port. The API still
+    # binds 127.0.0.1 only; these origins are local development conveniences.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    @app.exception_handler(Exception)
+    def all_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse(status_code=500, content={"ok": False, "error": str(exc)})
+
+    @app.get("/", response_class=HTMLResponse)
+    def index() -> str:
+        return HTML
+
+    @app.get("/api/pdfs")
+    def pdfs(dir_: str | None = Query(None, alias="dir")) -> list[dict[str, str]]:
+        config_pdf: Path | None = None
+        if app.state.config_path and app.state.config_path.exists():
+            try:
+                raw = _load_config_for_app(app.state.config_path)
+                config_pdf = Path(raw.get("reference", {}).get("pdf", "")).resolve()
+            except Exception:
+                config_pdf = None
+        return _pdf_candidates(dir_, config_pdf)
+
+    @app.get("/api/page")
+    def page(
+        pdf: str = Query(...),
+        page: int = Query(1),
+        dpi: int = Query(150),
+    ) -> Response:
+        doc = pymupdf.open(pdf)
+        try:
+            p = doc[page - 1]
+            pix = p.get_pixmap(dpi=dpi)
+            bio = io.BytesIO()
+            Image.frombytes("RGB", [pix.width, pix.height], pix.samples).save(bio, format="PNG")
+            return Response(content=bio.getvalue(), media_type="image/png")
+        finally:
+            doc.close()
+
+    @app.get("/api/crop")
+    def crop(
+        pdf: str = Query(...),
+        page: int = Query(1),
+        box: str = Query(...),
+        dpi: int = Query(200),
+        pad: int = Query(4),
+    ) -> Response:
+        doc = pymupdf.open(pdf)
+        try:
+            p = doc[page - 1]
+            x0, y0, x1, y1 = _parse_box(box)
+            rect = pymupdf.Rect(x0 - pad, y0 - pad, x1 + pad, y1 + pad) & p.rect
+            if rect.is_empty:
+                rect = p.rect
+            pix = p.get_pixmap(dpi=dpi, clip=rect)
+            bio = io.BytesIO()
+            Image.frombytes("RGB", [pix.width, pix.height], pix.samples).save(bio, format="PNG")
+            return Response(content=bio.getvalue(), media_type="image/png")
+        finally:
+            doc.close()
+
+    @app.get("/api/config")
+    def get_config() -> dict[str, Any]:
+        raw = _load_config_for_app(app.state.config_path)
+        return {"path": str(app.state.config_path) if app.state.config_path else None, **raw}
+
+    @app.post("/api/config")
+    def post_config(
+        raw: dict[str, Any],
+        path: str | None = Query(None),
+    ) -> JSONResponse:
+        target = None
+        if path:
+            target = Path(path)
+        elif app.state.config_path:
+            target = app.state.config_path
+        else:
+            pdf = raw.get("reference", {}).get("pdf", "")
+            if pdf:
+                target = Path(pdf).parent / "annotated.yaml"
+        if target is None:
+            return JSONResponse(status_code=400, content={"ok": False, "error": "no config path"})
+
+        target.parent.mkdir(parents=True, exist_ok=True)
+        raw_copy = dict(raw)
+        raw_copy.pop("path", None)
+        for f in raw_copy.get("fields", []):
+            gen = f.get("generator")
+            if isinstance(gen, str):
+                f["generator"] = {"type": gen}
+
+        tmp = target.parent / f".formmask-{target.name}.tmp"
+        try:
+            save_config(tmp, raw_copy)
+            load_config(tmp)
+            tmp.replace(target)
+        except Exception as exc:
+            if tmp.exists():
+                tmp.unlink()
+            return JSONResponse(status_code=400, content={"ok": False, "error": str(exc)})
+
+        app.state.config_path = target
+        app.state.config_dir = target.parent
+        return JSONResponse(content={"ok": True, "path": str(target)})
+
+    @app.post("/api/run")
+    def run_job(
+        body: dict[str, Any],
+    ) -> JSONResponse:
+        if not app.state.config_path or not app.state.config_path.exists():
+            return JSONResponse(status_code=400, content={"ok": False, "error": "no config loaded"})
+        config = load_config(app.state.config_path)
+        if not config.fields:
+            return JSONResponse(status_code=400, content={"ok": False, "error": "no fields defined"})
+        inputs = body.get("inputs", [])
+        if not inputs:
+            return JSONResponse(status_code=400, content={"ok": False, "error": "no inputs"})
+        seed = body.get("seed", 1)
+        out = body.get("out", "./out")
+        out_dir = Path(out)
+        input_paths = [Path(p) for p in inputs]
+
+        job_id = str(uuid.uuid4())[:12]
+        docs = [
+            {"input": p.name, "status": "queued", "fields": 0, "warnings": [], "elapsed_s": 0.0}
+            for p in input_paths
+        ]
+        job = Job(id=job_id, state="running", out=out, started=time.time(), docs=docs)
+        app.state.jobs[job_id] = job
+
+        def worker() -> None:
+            try:
+                def started(i: int, inp: Path) -> None:
+                    job.docs[i]["status"] = "running"
+
+                def progress(data: dict[str, Any]) -> None:
+                    rec = data["record"]
+                    i = data["index"]
+                    job.docs[i]["status"] = rec.get("status", "done")
+                    job.docs[i]["fields"] = len(rec.get("fields", []))
+                    job.docs[i]["warnings"] = rec.get("warnings", [])
+                    job.docs[i]["error"] = rec.get("error")
+                    job.docs[i]["elapsed_s"] = rec.get("elapsed_s", 0.0)
+
+                records = run_batch(
+                    config,
+                    app.state.config_dir,
+                    input_paths,
+                    out_dir,
+                    seed,
+                    progress=progress,
+                    started=started,
+                    is_cancelled=lambda: job.cancel_event.is_set(),
+                )
+                by_name = {pp.name: str(pp.resolve()) for pp in input_paths}
+                for rec in records:
+                    rec["input_path"] = by_name.get(rec["input"], str(Path(rec["input"]).resolve()))
+                write_manifest(records, out_dir)
+                job.state = "done"
+            except Exception as exc:
+                job.state = "error"
+                job.error = f"{type(exc).__name__}: {exc}"
+
+        job.thread = threading.Thread(target=worker, daemon=True)
+        job.thread.start()
+        return JSONResponse(content={"job_id": job_id})
+
+    @app.get("/api/run/{job_id}")
+    def get_job(job_id: str) -> JSONResponse:
+        job = app.state.jobs.get(job_id)
+        if not job:
+            return JSONResponse(status_code=404, content={"ok": False, "error": "job not found"})
+        return JSONResponse(
+            content={
+                "state": job.state,
+                "out": job.out,
+                "started": job.started,
+                "docs": job.docs,
+                "error": job.error,
+            }
+        )
+
+    @app.post("/api/job/{job_id}/cancel")
+    def cancel_job(job_id: str) -> JSONResponse:
+        job = app.state.jobs.get(job_id)
+        if not job:
+            return JSONResponse(status_code=404, content={"ok": False, "error": "job not found"})
+        job.cancel_event.set()
+        return JSONResponse(content={"ok": True})
+
+    @app.get("/api/manifest")
+    def manifest(out: str = Query(...)) -> JSONResponse:
+        out_dir = Path(out)
+        path = out_dir / "manifest.jsonl"
+        records = []
+        if path.exists():
+            with open(path, "r", encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if line:
+                        records.append(json.loads(line))
+        return JSONResponse(content=records)
+
+    return app

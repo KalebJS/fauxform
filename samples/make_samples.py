@@ -9,12 +9,93 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pymupdf
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image
 from reportlab.lib.pagesizes import letter
 from reportlab.pdfgen import canvas
 
-
 SAMPLES = Path(__file__).parent
+
+
+def make_multipage_statement(path: Path, dx: float = 0.0, dy: float = 0.0) -> None:
+    """Four-page statement: summary, two transaction pages, signature.
+
+    ``dx``/``dy`` shift the page content in points so tests can exercise
+    per-page registration without regenerating the layout.
+    """
+    c = canvas.Canvas(str(path), pagesize=letter)
+    width, height = letter
+
+    def x(value: float) -> float:
+        return value + dx
+
+    def y(top: float) -> float:
+        return height - top + dy
+
+    def page(
+        title: str,
+        rows: list[tuple[str, str]],
+        footer: str,
+        signature_line: bool = False,
+    ) -> None:
+        c.setFont("Helvetica-Bold", 14)
+        c.drawString(x(72), y(60), "MULTIPAGE STATEMENT")
+        c.setFont("Helvetica-Bold", 12)
+        c.drawString(x(72), y(92), title)
+        c.setFont("Helvetica", 10)
+        top = 160
+        for label, value in rows:
+            c.drawString(x(72), y(top), label)
+            c.drawString(x(232), y(top), value)
+            c.line(x(230), y(top + 2), x(430), y(top + 2))
+            top += 30
+        if signature_line:
+            c.drawString(x(72), y(330), "Signature:")
+            c.line(x(232), y(328), x(500), y(328))
+        c.setFont("Helvetica", 9)
+        c.drawString(x(72), y(740), footer)
+        c.showPage()
+
+    page(
+        "Account summary",
+        [
+            ("Statement period:", "January 2026"),
+            ("Holder name:", "Kaleb Smith"),
+            ("Account number:", "1234 5678 9012"),
+            ("Current balance:", "$1,234.56"),
+        ],
+        "Form MP-1 · summary",
+    )
+    page(
+        "Transactions",
+        [
+            ("Beginning balance:", "$1,234.56"),
+            ("Merchant:", "Example Store"),
+            ("Amount:", "$42.10"),
+            ("Ending balance:", "$1,192.46"),
+        ],
+        "Form MP-1 · transactions A",
+    )
+    page(
+        "Transactions",
+        [
+            ("Beginning balance:", "$2,345.67"),
+            ("Merchant:", "Second Store"),
+            ("Amount:", "$13.37"),
+            ("Ending balance:", "$2,332.30"),
+        ],
+        "Form MP-1 · transactions B",
+    )
+    page(
+        "Signature",
+        [
+            ("Authorized signer:", "Kaleb Smith"),
+            ("Date:", "03/15/1985"),
+            ("Title:", "Account holder"),
+        ],
+        "Form MP-1 · signature",
+        signature_line=True,
+    )
+    c.save()
 
 
 def make_text_form(path: Path) -> None:
@@ -157,6 +238,12 @@ def main() -> None:
     make_text_form(SAMPLES / "form4471c_text.pdf")
     make_scan_form(SAMPLES / "form4471c_scan.pdf")
     make_registered_scan(SAMPLES / "form4471c_registered.pdf")
+    make_multipage_statement(SAMPLES / "multipage_statement.pdf")
+    make_multipage_statement(
+        SAMPLES / "multipage_statement_shifted.pdf",
+        dx=8.0,
+        dy=6.0,
+    )
     print("samples generated")
 
 

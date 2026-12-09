@@ -8,12 +8,11 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pymupdf
-import pytest
 import yaml
 from PIL import Image
 
-from formmask.cli import main as cli_main
-from formmask.render import pt_to_px
+from formmask_cli import main as cli_main
+from formmask_core import pt_to_px
 
 
 def _font_size_config(samples: Path, tmp_path: Path) -> Path:

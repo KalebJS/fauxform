@@ -1,12 +1,25 @@
 .venv/
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
 .formmask_cache/
 run.log
 /tmp/
 samples/*.pdf
 tmpcheck/
 out/
+
+# Future React app (apps/web)
+node_modules/
+apps/web/dist/
+apps/web/.vite/
 # Created by https://www.toptal.com/developers/gitignore/api/macos
 # Edit at https://www.toptal.com/developers/gitignore?templates=macos
 

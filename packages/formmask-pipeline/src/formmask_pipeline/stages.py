@@ -1,0 +1,310 @@
+"""Built-in stage implementations for the pipeline harness."""
+
+from __future__ import annotations
+
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any, Iterator
+
+import pymupdf
+
+from formmask_core import (
+    Config,
+    PipelineContext,
+    StageError,
+    StageResult,
+)
+from formmask_core.config import PreprocessConfig, RecognitionConfig
+from formmask_masking import resolve_field_box
+from formmask_ocr import NativeTextEngine
+from formmask_pages import recognize_page
+from formmask_pii import RegexDetector
+from formmask_pipeline.document import mask_page_stage, verify_stage
+from formmask_pipeline.routing import (
+    fields_for_target_page,
+    page_templates,
+    reference_page_for,
+)
+from formmask_preprocess import IdentityPreprocessor
+from formmask_registration import register_reference_to_target
+
+
+@contextmanager
+def _open_page(path: Path, page_number: int) -> Iterator[tuple[pymupdf.Document, pymupdf.Page]]:
+    doc = pymupdf.open(str(path))
+    try:
+        yield doc, doc[page_number - 1]
+    finally:
+        doc.close()
+
+
+def _require_config(context: PipelineContext) -> Config:
+    if context.config is None:
+        raise StageError("this stage requires --config")
+    return context.config
+
+
+def _reference_page_number(config: Config, page_type: str | None) -> int:
+    return reference_page_for(config, page_type)
+
+
+def _stage_page_type(
+    context: PipelineContext,
+    config: Config,
+    page_number: int,
+    page_type: str | None,
+) -> str | None:
+    if page_type is not None:
+        return page_type
+    with _open_page(context.input_path, page_number) as (_doc, page):
+        text = NativeTextEngine().extract(page).text
+    match = recognize_page(
+        page_number,
+        text,
+        page_templates(config),
+        config.recognition,
+    )
+    return match.page_type
+
+
+def stage_inspect(context: PipelineContext, **options: Any) -> StageResult:
+    doc = pymupdf.open(str(context.input_path))
+    try:
+        page_numbers = [context.page] if context.page is not None else list(range(1, doc.page_count + 1))
+        pages = []
+        for number in page_numbers:
+            page = doc[number - 1]
+            text = page.get_text("text")
+            try:
+                label = page.get_label()
+            except Exception:
+                label = None
+            pages.append(
+                {
+                    "page": number,
+                    "width": page.rect.width,
+                    "height": page.rect.height,
+                    "rotation": page.rotation,
+                    "label": label,
+                    "text_chars": len(text.strip()),
+                    "text_excerpt": text.strip()[:240],
+                }
+            )
+        return StageResult(
+            stage="inspect",
+            ok=True,
+            data={"page_count": doc.page_count, "pages": pages},
+            metrics={"page_count": doc.page_count, "pages_inspected": len(pages)},
+        )
+    finally:
+        doc.close()
+
+
+def stage_preprocess(context: PipelineContext, **options: Any) -> StageResult:
+    config = context.config
+    preprocess_options = config.preprocess if config is not None else PreprocessConfig()
+    page_number = context.resolve_page(1)
+    with _open_page(context.input_path, page_number) as (_doc, page):
+        transform = IdentityPreprocessor().normalize(page, preprocess_options)
+        data = {
+            "page": page_number,
+            "transform": transform.to_dict(),
+            "page_size": [page.rect.width, page.rect.height],
+        }
+    return StageResult(
+        stage="preprocess",
+        ok=True,
+        data=data,
+        metrics={"identity": transform.is_identity},
+    )
+
+
+def stage_ocr(context: PipelineContext, **options: Any) -> StageResult:
+    page_number = context.resolve_page(1)
+    with _open_page(context.input_path, page_number) as (_doc, page):
+        ocr = NativeTextEngine().extract(page)
+        data = ocr.to_dict()
+    return StageResult(
+        stage="ocr",
+        ok=True,
+        data=data,
+        metrics={
+            "word_count": len(ocr.words),
+            "line_count": len(ocr.lines),
+            "text_chars": len(ocr.text.strip()),
+            "engine": ocr.engine,
+        },
+    )
+
+
+def stage_recognize(context: PipelineContext, **options: Any) -> StageResult:
+    config = context.config
+    templates = page_templates(config) if config is not None else []
+    recognition = config.recognition if config is not None else RecognitionConfig()
+    page_number = context.resolve_page(1)
+    with _open_page(context.input_path, page_number) as (_doc, page):
+        ocr = NativeTextEngine().extract(page)
+        match = recognize_page(page_number, ocr.text, templates, recognition)
+        data = match.to_dict()
+        data["text_excerpt"] = ocr.text.strip()[:240]
+    return StageResult(
+        stage="recognize",
+        ok=True,
+        data=data,
+        metrics={
+            "page_type": match.page_type,
+            "confidence": match.confidence,
+            "method": match.method,
+        },
+        warnings=list(match.warnings),
+    )
+
+
+def stage_register(context: PipelineContext, **options: Any) -> StageResult:
+    config = _require_config(context)
+    page_number = context.resolve_page(1)
+    page_type = _stage_page_type(context, config, page_number, options.get("page_type"))
+    if page_type is None:
+        return StageResult(
+            stage="register",
+            ok=False,
+            error="page type could not be determined",
+        )
+    reference_page = _reference_page_number(config, page_type)
+    ref_doc = pymupdf.open(str(config.reference_pdf.resolve()))
+    try:
+        tgt_doc = pymupdf.open(str(context.input_path))
+        try:
+            registration = register_reference_to_target(
+                ref_doc[reference_page - 1],
+                tgt_doc[page_number - 1],
+                config.reference_dpi,
+            )
+        finally:
+            tgt_doc.close()
+    finally:
+        ref_doc.close()
+
+    data = {
+        "page": page_number,
+        "page_type": page_type,
+        "reference_page": reference_page,
+        "inlier_ratio": registration.inlier_ratio,
+        "inliers": registration.inliers,
+        "scale": registration.scale,
+        "angle_deg": registration.angle_deg,
+        "method": registration.method,
+        "warning": registration.warning,
+        "matrix": registration.matrix.tolist() if registration.matrix is not None else None,
+    }
+    return StageResult(
+        stage="register",
+        ok=True,
+        data=data,
+        metrics={
+            "inlier_ratio": registration.inlier_ratio,
+            "inliers": registration.inliers,
+            "scale": registration.scale,
+            "angle_deg": registration.angle_deg,
+            "method": registration.method,
+        },
+        warnings=[registration.warning] if registration.warning else [],
+    )
+
+
+def stage_locate(context: PipelineContext, **options: Any) -> StageResult:
+    config = _require_config(context)
+    page_number = context.resolve_page(1)
+    page_type = _stage_page_type(context, config, page_number, options.get("page_type"))
+    if page_type is None:
+        return StageResult(
+            stage="locate",
+            ok=False,
+            error="page type could not be determined",
+        )
+    reference_page = _reference_page_number(config, page_type)
+    config_dir = context.config_dir or Path(".")
+
+    ref_doc = pymupdf.open(str(config.reference_pdf.resolve()))
+    try:
+        tgt_doc = pymupdf.open(str(context.input_path))
+        try:
+            target_page = tgt_doc[page_number - 1]
+            registration = register_reference_to_target(
+                ref_doc[reference_page - 1],
+                target_page,
+                config.reference_dpi,
+            )
+            fields = fields_for_target_page(config, page_number, page_type)
+
+            rows = []
+            warnings = []
+            for field in fields:
+                box, score, warning = resolve_field_box(
+                    field,
+                    target_page,
+                    config,
+                    registration,
+                    config_dir,
+                )
+                rows.append(
+                    {
+                        "name": field.name,
+                        "page_type": field.page_type,
+                        "box": box,
+                        "anchor_score": score,
+                        "warning": warning,
+                    }
+                )
+                if warning:
+                    warnings.append(warning)
+        finally:
+            tgt_doc.close()
+    finally:
+        ref_doc.close()
+
+    return StageResult(
+        stage="locate",
+        ok=True,
+        data={"page": page_number, "page_type": page_type, "fields": rows},
+        metrics={
+            "field_count": len(rows),
+            "resolved": sum(1 for row in rows if row["box"] is not None),
+            "registration_inliers": registration.inliers,
+            "registration_inlier_ratio": registration.inlier_ratio,
+        },
+        warnings=warnings,
+    )
+
+
+def stage_pii(context: PipelineContext, **options: Any) -> StageResult:
+    page_number = context.resolve_page(1)
+    page_type = options.get("page_type")
+    with _open_page(context.input_path, page_number) as (_doc, page):
+        ocr = NativeTextEngine().extract(page)
+    candidates = RegexDetector().detect(ocr.text, page=page_number, page_type=page_type)
+    counts: dict[str, int] = {}
+    for candidate in candidates:
+        counts[candidate.pii_type] = counts.get(candidate.pii_type, 0) + 1
+    return StageResult(
+        stage="pii",
+        ok=True,
+        data={"candidates": [candidate.to_dict() for candidate in candidates]},
+        metrics={"candidate_count": len(candidates), "by_type": counts},
+        warnings=["PII boxes are page-level placeholders until OCR box mapping lands"]
+        if candidates
+        else [],
+    )
+
+
+def stage_mask(context: PipelineContext, **options: Any) -> StageResult:
+    return mask_page_stage(context, page_type=options.get("page_type"))
+
+
+def stage_verify(context: PipelineContext, **options: Any) -> StageResult:
+    output = options.get("output")
+    return verify_stage(
+        context,
+        output_path=Path(output) if output else None,
+        page_numbers=options.get("page_numbers"),
+    )

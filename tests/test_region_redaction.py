@@ -7,14 +7,12 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pymupdf
-import pytest
 import yaml
 from PIL import Image
 from reportlab.lib.pagesizes import letter
 from reportlab.pdfgen import canvas
 
-from formmask.cli import main as cli_main
-
+from formmask_cli import main as cli_main
 
 # PyMuPDF coordinate box (origin top-left). ReportLab draws with origin bottom-left,
 # so the helper below flips y values.

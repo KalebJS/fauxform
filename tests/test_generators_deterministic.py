@@ -2,7 +2,7 @@
 
 import re
 
-from formmask.generators import ValueCache, generate_value, seed_for
+from formmask_generators import ValueCache, generate_value, seed_for
 
 
 def test_generators_deterministic() -> None:

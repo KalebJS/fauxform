@@ -5,10 +5,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import pytest
 import yaml
 
-from formmask.cli import main as cli_main
+from formmask_cli import main as cli_main
 
 
 def _manifest_config(samples: Path, tmp_path: Path) -> Path:

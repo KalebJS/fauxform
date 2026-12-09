@@ -1,0 +1,55 @@
+# Illustrative only: multi-page statement template.
+# Replace /path/to/statement.pdf and page numbers before using.
+version: 2
+name: statement
+reference:
+  pdf: /path/to/statement.pdf
+  dpi: 150
+  pages:
+    summary: 1
+    transactions: 2
+    signature: 3
+
+recognition:
+  ocr: auto
+  rules:
+    - page_type: summary
+      text_any: ["Account summary", "Statement period"]
+      text_none: ["Transactions"]
+    - page_type: transactions
+      text_any: ["Transactions", "Beginning balance"]
+    - page_type: signature
+      text_any: ["Signature", "Authorized signer"]
+  sequence:
+    - page_type: summary
+    - page_type: transactions
+      repeat: true
+    - page_type: signature
+  layout_fallback: true
+  min_confidence: 0.6
+
+preprocess:
+  auto_rotate: true
+  crop: content
+  deskew: straighten
+  perspective: false
+  margin_pt: 6
+
+fields:
+  - name: holder_name
+    page_type: summary
+    kind: text
+    box: [218, 186, 420, 204]
+    generator: {type: person_name, key: holder}
+    verify: true
+  - name: account_number
+    page_type: summary
+    kind: text
+    box: [218, 216, 360, 230]
+    generator: {type: digits, groups: [4, 4, 4]}
+  - name: signature
+    page_type: signature
+    kind: region
+    box: [226, 390, 375, 450]
+    generator: {type: signature_scribble}
+    erase_graphics: bands

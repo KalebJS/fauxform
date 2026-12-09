@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import time
 from pathlib import Path
 
@@ -11,7 +10,7 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from formmask.server import create_app
+from formmask_api import create_app
 
 
 def _make_text_pdf(path: Path, text: str = "Alice Smith") -> None:
@@ -92,9 +91,9 @@ def test_api_crop_clamps_to_page_edge(tmp_path: Path) -> None:
     assert r.status_code == 200
     assert r.content.startswith(b"\x89PNG\r\n\x1a\n")
 
-    from PIL import Image
-
     import io
+
+    from PIL import Image
 
     img = Image.open(io.BytesIO(r.content))
     assert img.width > 0 and img.height > 0

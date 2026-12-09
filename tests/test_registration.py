@@ -2,16 +2,13 @@
 
 from __future__ import annotations
 
-import math
 from pathlib import Path
 
-import pytest
 import yaml
 
-from formmask.anchors import load_anchor_patch, search_anchor
-from formmask.cli import main as cli_main
-from formmask.config import load_config
-from formmask.registration import register_reference_to_target
+from formmask_cli import main as cli_main
+from formmask_core import load_config
+from formmask_registration import register_reference_to_target, search_anchor
 
 
 def _reg_config(samples: Path, tmp_path: Path) -> Path:
@@ -47,7 +44,7 @@ def test_registration(samples: Path, tmp_path: Path) -> None:
     ref_doc = pymupdf.open(str(config.reference_pdf))
     tgt_doc = pymupdf.open(str(samples / "form4471c_registered.pdf"))
     reg = register_reference_to_target(
-        ref_doc[config.reference_page - 1], tgt_doc[0], config.reference_dpi, config.name
+        ref_doc[config.reference_page - 1], tgt_doc[0], config.reference_dpi
     )
 
     assert abs(reg.angle_deg - 1.5) < 0.5

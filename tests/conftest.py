@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-# Ensure repo root on path so `python -m formmask` imports work.
+# Make the fixture generator importable; workspace packages come from `uv sync`.
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
@@ -39,6 +39,16 @@ def scan_pdf(samples: Path) -> Path:
 @pytest.fixture(scope="session")
 def registered_pdf(samples: Path) -> Path:
     return samples / "form4471c_registered.pdf"
+
+
+@pytest.fixture(scope="session")
+def multipage_pdf(samples: Path) -> Path:
+    return samples / "multipage_statement.pdf"
+
+
+@pytest.fixture(scope="session")
+def multipage_shifted_pdf(samples: Path) -> Path:
+    return samples / "multipage_statement_shifted.pdf"
 
 
 @pytest.fixture

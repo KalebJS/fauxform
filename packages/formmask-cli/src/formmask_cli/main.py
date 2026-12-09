@@ -1,0 +1,343 @@
+"""CLI entry point for formmask."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+import cv2
+import pymupdf
+import yaml
+
+from formmask_core.config import AnchorConfig, load_config
+from formmask_core.manifest import write_manifest
+from formmask_core.render import page_to_numpy, pt_to_px
+from formmask_pipeline import (
+    STAGES,
+    PipelineContext,
+    generate_review,
+    open_reference,
+    prepare_page,
+    reference_page_for_field,
+    resolve_inputs,
+    run_batch,
+    run_stage,
+)
+
+
+def cmd_init(args: argparse.Namespace) -> int:
+    pdf = Path(args.pdf)
+    raw = {
+        "version": 1,
+        "name": pdf.stem,
+        "reference": {
+            "pdf": str(pdf),
+            "page": args.page,
+            "dpi": args.dpi,
+        },
+        "defaults": {
+            "search_radius": 60,
+            "min_anchor_score": 0.72,
+            "font_family": "auto",
+        },
+        "fields": [],
+    }
+    with open(args.out, "w", encoding="utf-8") as f:
+        yaml.safe_dump(raw, f, default_flow_style=False, sort_keys=False)
+    print(f"wrote {args.out}")
+    return 0
+
+
+def cmd_anchors(args: argparse.Namespace) -> int:
+    config = load_config(args.config)
+    config_dir = Path(args.config).parent
+    anchors_dir = config_dir / "anchors"
+    anchors_dir.mkdir(parents=True, exist_ok=True)
+
+    if args.auto:
+        # Assign missing anchors before cropping so --auto also produces the
+        # patch files it references.  Mutate the parsed raw mapping instead of
+        # rebuilding it, which preserves optional keys such as erase_graphics.
+        raw_fields = config.raw.setdefault("fields", [])
+        raw_by_name = {
+            fd["name"]: fd
+            for fd in raw_fields
+            if isinstance(fd, dict) and "name" in fd
+        }
+        changed = False
+        for field in config.fields:
+            if field.anchor is not None:
+                continue
+            patch = f"anchors/{field.name}_label.png"
+            field.anchor = AnchorConfig(patch=patch, search=None)
+            entry = raw_by_name.get(field.name)
+            if entry is None:
+                entry = {
+                    "name": field.name,
+                    "page": field.page,
+                    "kind": field.kind,
+                    "box": field.box,
+                    "generator": field.generator,
+                    "verify": field.verify,
+                }
+                if field.page_type is not None:
+                    entry["page_type"] = field.page_type
+                if field.source != "manual":
+                    entry["source"] = field.source
+                if field.pii_type is not None:
+                    entry["pii_type"] = field.pii_type
+                if field.confidence is not None:
+                    entry["confidence"] = field.confidence
+                if field.font_size_pt is not None:
+                    entry["font_size_pt"] = field.font_size_pt
+                if field.erase_graphics != "bands":
+                    entry["erase_graphics"] = field.erase_graphics
+                raw_fields.append(entry)
+            entry["anchor"] = {"patch": patch}
+            changed = True
+        if changed:
+            with open(args.config, "w", encoding="utf-8") as f:
+                yaml.safe_dump(config.raw, f, default_flow_style=False, sort_keys=False)
+            print(f"updated {args.config}")
+
+    doc, page_index = open_reference(config)
+    try:
+        images: dict[int, Any] = {}
+
+        cropped = 0
+        for field in config.fields:
+            if field.anchor is None:
+                continue
+            reference_page = reference_page_for_field(config, field)
+            if reference_page < 1 or reference_page > doc.page_count:
+                print(
+                    f"skip {field.name}: reference page {reference_page} "
+                    f"outside 1..{doc.page_count}"
+                )
+                continue
+            img = images.get(reference_page)
+            if img is None:
+                img = page_to_numpy(doc[reference_page - 1], dpi=config.reference_dpi)
+                images[reference_page] = img
+
+            patch_path = anchors_dir / Path(field.anchor.patch).name
+            if field.anchor.search is not None:
+                # Interpret search as [x, y, w, h] in reference points.
+                sx, sy, sw, sh = field.anchor.search
+                x0 = int(max(0, pt_to_px(sx, config.reference_dpi)))
+                y0 = int(max(0, pt_to_px(sy, config.reference_dpi)))
+                x1 = int(min(img.shape[1], pt_to_px(sx + sw, config.reference_dpi)))
+                y1 = int(min(img.shape[0], pt_to_px(sy + sh, config.reference_dpi)))
+            else:
+                x0 = int(max(0, pt_to_px(field.box[0], config.reference_dpi)))
+                y0 = int(max(0, pt_to_px(field.box[1], config.reference_dpi)))
+                x1 = int(min(img.shape[1], pt_to_px(field.box[2], config.reference_dpi)))
+                y1 = int(min(img.shape[0], pt_to_px(field.box[3], config.reference_dpi)))
+            if x1 <= x0 or y1 <= y0:
+                print(f"skip {field.name}: degenerate crop")
+                continue
+            crop = img[y0:y1, x0:x1]
+            cv2.imwrite(str(patch_path), cv2.cvtColor(crop, cv2.COLOR_RGB2BGR))
+            cropped += 1
+            print(f"cropped {field.name} -> {patch_path}")
+
+        print(f"cropped {cropped} anchor(s)")
+    finally:
+        doc.close()
+    return 0
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    config = load_config(args.config)
+    config_dir = Path(args.config).parent
+    out_dir = Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    inputs = resolve_inputs(args.input)
+    if not inputs:
+        print(f"no PDFs found for {args.input}")
+        return 1
+
+    if args.limit is not None:
+        inputs = inputs[: args.limit]
+
+    if args.dry_run:
+        for input_path in inputs:
+            output_path = out_dir / f"{input_path.stem}.masked.pdf"
+            print(f"dry-run: would write {output_path} for {input_path}")
+        return 0
+
+    records = run_batch(config, config_dir, inputs, out_dir, args.seed)
+    for record in records:
+        print(f"masked {record['input']} -> {record['output']}")
+        for warn in record.get("warnings", []):
+            print(f"  warning: {warn}")
+
+    manifest_path = write_manifest(records, out_dir)
+    print(f"wrote {manifest_path}")
+    if args.review:
+        review_path = generate_review(out_dir, input_dir=inputs[0].parent if inputs else None)
+        print(f"wrote {review_path}")
+
+    return 0
+
+
+def cmd_stage(args: argparse.Namespace) -> int:
+    config_path = Path(args.config) if args.config else None
+    config = load_config(config_path) if config_path is not None else None
+    out_dir = Path(args.out) if args.out else Path("out") / "stages" / args.stage
+    context = PipelineContext(
+        input_path=Path(args.input),
+        out_dir=out_dir,
+        config=config,
+        config_dir=config_path.parent if config_path is not None else None,
+        seed=args.seed,
+        debug_dir=out_dir,
+        page=args.page,
+    )
+    result = run_stage(
+        args.stage,
+        context,
+        page_type=args.page_type,
+        output=args.output,
+    )
+    print(json.dumps(result.to_dict(), indent=2, default=str))
+    return 0 if result.ok else 1
+
+
+def cmd_review(args: argparse.Namespace) -> int:
+    out_dir = Path(args.out)
+    generate_review(out_dir)
+    print(f"wrote {out_dir / 'review.html'}")
+    return 0
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
+    import uvicorn
+
+    from formmask_api import create_app
+
+    app = create_app(Path(args.config) if args.config else None)
+    uvicorn.run(app, host="127.0.0.1", port=args.port)
+    return 0
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    config = load_config(args.config)
+    config_dir = Path(args.config).parent
+    ref_doc = pymupdf.open(str(config.reference_pdf.resolve()))
+    try:
+        tgt_doc = pymupdf.open(args.input)
+        try:
+            page_numbers = (
+                [args.page]
+                if args.page is not None
+                else list(range(1, tgt_doc.page_count + 1))
+            )
+            for page_number in page_numbers:
+                if page_number < 1 or page_number > tgt_doc.page_count:
+                    print(f"page {page_number}: outside 1..{tgt_doc.page_count}")
+                    continue
+                prepared = prepare_page(
+                    config,
+                    ref_doc,
+                    tgt_doc[page_number - 1],
+                    page_number,
+                    config_dir,
+                )
+                match = prepared.match
+                print(
+                    f"page {page_number}: page_type={match.page_type} "
+                    f"method={match.method} confidence={match.confidence:.3f} "
+                    f"status={prepared.status}"
+                )
+                if prepared.registration is not None:
+                    reg = prepared.registration
+                    print(
+                        f"  registration: method={reg.method} inliers={reg.inliers} "
+                        f"ratio={reg.inlier_ratio:.3f} scale={reg.scale:.4f} "
+                        f"angle={reg.angle_deg:.2f}"
+                    )
+                for warning in prepared.warnings:
+                    print(f"  warning: {warning}")
+                for resolved in prepared.fields:
+                    field = resolved.field
+                    score = resolved.anchor_score
+                    score_text = "n/a" if score is None else f"{score:.3f}"
+                    print(
+                        f"  {field.name}: anchor_score={score_text} "
+                        f"box_target={resolved.box}"
+                    )
+        finally:
+            tgt_doc.close()
+    finally:
+        ref_doc.close()
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="formmask", description="PDF form anonymiser")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_init = sub.add_parser("init", help="create a template config")
+    p_init.add_argument("--pdf", required=True)
+    p_init.add_argument("--page", type=int, default=1)
+    p_init.add_argument("--out", required=True)
+    p_init.add_argument("--dpi", type=int, default=150)
+    p_init.set_defaults(func=cmd_init)
+
+    p_anchors = sub.add_parser("anchors", help="crop anchor patches from the reference")
+    p_anchors.add_argument("--config", required=True)
+    p_anchors.add_argument("--auto", action="store_true")
+    p_anchors.set_defaults(func=cmd_anchors)
+
+    p_run = sub.add_parser("run", help="batch process PDFs")
+    p_run.add_argument("--config", required=True)
+    p_run.add_argument("--input", required=True)
+    p_run.add_argument("--out", required=True)
+    p_run.add_argument("--seed", type=int, default=1)
+    p_run.add_argument("--limit", type=int, default=None)
+    p_run.add_argument("--dry-run", action="store_true")
+    p_run.add_argument("--review", action="store_true")
+    p_run.set_defaults(func=cmd_run)
+
+    p_stage = sub.add_parser("stage", help="run one pipeline stage for inspection")
+    p_stage.add_argument("stage", choices=sorted(STAGES))
+    p_stage.add_argument("--config")
+    p_stage.add_argument("--input", required=True)
+    p_stage.add_argument("--page", type=int, default=None)
+    p_stage.add_argument("--page-type")
+    p_stage.add_argument("--out")
+    p_stage.add_argument("--output", help="masked PDF for stage verify")
+    p_stage.add_argument("--seed", type=int, default=1)
+    p_stage.set_defaults(func=cmd_stage)
+
+    p_review = sub.add_parser("review", help="write review.html")
+    p_review.add_argument("--out", required=True)
+    p_review.set_defaults(func=cmd_review)
+
+    p_serve = sub.add_parser("serve", help="run annotator web UI")
+    p_serve.add_argument("--config")
+    p_serve.add_argument("--port", type=int, default=8765)
+    p_serve.set_defaults(func=cmd_serve)
+
+    p_doctor = sub.add_parser("doctor", help="print page routing, registration + anchor scores")
+    p_doctor.add_argument("--config", required=True)
+    p_doctor.add_argument("--input", required=True)
+    p_doctor.add_argument("--page", type=int, default=None)
+    p_doctor.set_defaults(func=cmd_doctor)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

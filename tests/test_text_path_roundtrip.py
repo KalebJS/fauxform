@@ -8,11 +8,10 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pymupdf
-import pytest
 import yaml
 from PIL import Image
 
-from formmask.cli import main as cli_main
+from formmask_cli import main as cli_main
 
 
 def _text_config(samples: Path, tmp_path: Path) -> Path:

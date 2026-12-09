@@ -1,0 +1,638 @@
+"""Multi-page orchestration: routing, per-page registration, masking, manifest v2."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pymupdf
+import yaml
+
+from formmask_cli import main as cli_main
+from formmask_core import load_config
+from formmask_masking import process_document
+from formmask_pipeline import fields_for_target_page
+from formmask_registration import register_reference_to_target
+
+
+def _write_config(tmp_path: Path, payload: dict) -> Path:
+    path = tmp_path / "config.yaml"
+    path.write_text(yaml.safe_dump(payload, sort_keys=False), encoding="utf-8")
+    return path
+
+
+def _multipage_payload(reference: Path) -> dict:
+    return {
+        "version": 2,
+        "name": "multipage",
+        "reference": {
+            "pdf": str(reference),
+            "dpi": 150,
+            "pages": {"summary": 1, "transactions": 2, "signature": 4},
+        },
+        "recognition": {
+            "rules": [
+                {
+                    "page_type": "summary",
+                    "text_any": ["Account summary"],
+                    "text_none": ["Transactions"],
+                },
+                {"page_type": "transactions", "text_any": ["Transactions"]},
+                {"page_type": "signature", "text_any": ["Authorized signer"]},
+            ],
+            "sequence": [
+                {"page_type": "summary"},
+                {"page_type": "transactions", "repeat": True},
+                {"page_type": "signature"},
+            ],
+            "min_confidence": 0.6,
+        },
+        "preprocess": {"deskew": "straighten"},
+        "fields": [
+            {
+                "name": "holder_name",
+                "page_type": "summary",
+                "kind": "text",
+                "box": [230, 177, 300, 195],
+                "generator": {"type": "person_name", "key": "holder"},
+            },
+            {
+                "name": "account_number",
+                "page_type": "summary",
+                "kind": "text",
+                "box": [230, 207, 320, 225],
+                "generator": {"type": "digits", "groups": [4, 4, 4]},
+            },
+            {
+                "name": "current_balance",
+                "page_type": "summary",
+                "kind": "text",
+                "box": [230, 237, 320, 255],
+                "generator": {"type": "constant", "value": "$7,777.77"},
+            },
+            {
+                "name": "beginning_balance",
+                "page_type": "transactions",
+                "kind": "text",
+                "box": [230, 147, 300, 165],
+                "generator": {"type": "constant", "value": "$9,999.99"},
+            },
+            {
+                "name": "merchant",
+                "page_type": "transactions",
+                "kind": "text",
+                "box": [230, 177, 320, 195],
+                "generator": {"type": "company"},
+            },
+            {
+                "name": "signer_name",
+                "page_type": "signature",
+                "kind": "text",
+                "box": [230, 147, 305, 165],
+                "generator": {"type": "person_name", "key": "holder"},
+            },
+            {
+                "name": "signature_date",
+                "page_type": "signature",
+                "kind": "text",
+                "box": [230, 177, 320, 195],
+                "generator": {"type": "date", "format": "%m/%d/%Y"},
+            },
+            {
+                "name": "signature",
+                "page_type": "signature",
+                "kind": "region",
+                "box": [232, 310, 500, 340],
+                "generator": {"type": "signature_scribble"},
+                "erase_graphics": "bands",
+            },
+        ],
+    }
+
+
+def _read_manifest(out: Path) -> dict:
+    return json.loads((out / "manifest.jsonl").read_text(encoding="utf-8").splitlines()[0])
+
+
+def _copy_pages(source: Path, target: Path, pages: list[int]) -> None:
+    src = pymupdf.open(str(source))
+    out = pymupdf.open()
+    try:
+        for page in pages:
+            out.insert_pdf(src, from_page=page, to_page=page)
+        out.save(str(target))
+    finally:
+        out.close()
+        src.close()
+
+
+def test_v2_routing_registers_and_masks_each_page(
+    tmp_path: Path,
+    multipage_pdf: Path,
+    multipage_shifted_pdf: Path,
+) -> None:
+    config_path = _write_config(tmp_path, _multipage_payload(multipage_pdf))
+    out = tmp_path / "out"
+
+    assert (
+        cli_main(
+            [
+                "run",
+                "--config",
+                str(config_path),
+                "--input",
+                str(multipage_shifted_pdf),
+                "--out",
+                str(out),
+                "--seed",
+                "7",
+            ]
+        )
+        == 0
+    )
+
+    record = _read_manifest(out)
+    assert record["manifest_version"] == 2
+    assert record["page_count"] == 4
+    assert len(record["pages"]) == 4
+    assert [page["page_type"] for page in record["pages"]] == [
+        "summary",
+        "transactions",
+        "transactions",
+        "signature",
+    ]
+    assert [page["reference_page"] for page in record["pages"]] == [1, 2, 2, 4]
+    assert [page["status"] for page in record["pages"]] == ["masked"] * 4
+    assert record["verify"]["old_removed"] is True
+
+    expected_fields = [
+        {"holder_name", "account_number", "current_balance"},
+        {"beginning_balance", "merchant"},
+        {"beginning_balance", "merchant"},
+        {"signer_name", "signature_date", "signature"},
+    ]
+    for page, names in zip(record["pages"], expected_fields, strict=True):
+        assert {row["name"] for row in page["fields"]} == names
+        assert all(row["page"] == page["page"] for row in page["fields"])
+        assert page["registration"]["method"] != "none"
+        assert page["verify"]["status"] == "ok"
+
+    assert len(record["fields"]) == 10
+    assert [row["page"] for row in record["fields"]] == [1, 1, 1, 2, 2, 3, 3, 4, 4, 4]
+
+    # Shared generator key keeps holder/signer values consistent.
+    holder = next(row for row in record["fields"] if row["name"] == "holder_name")
+    signer = next(row for row in record["fields"] if row["name"] == "signer_name")
+    assert holder["new_text"] == signer["new_text"]
+
+    # Repeated page types reuse the document value cache.
+    balances = [row for row in record["fields"] if row["name"] == "beginning_balance"]
+    assert len(balances) == 2
+    assert balances[0]["new_text"] == balances[1]["new_text"] == "$9,999.99"
+
+    doc = pymupdf.open(str(out / "multipage_statement_shifted.masked.pdf"))
+    try:
+        texts = [page.get_text() for page in doc]
+    finally:
+        doc.close()
+    remaining = [
+        (old, index)
+        for old in (
+            "Kaleb Smith",
+            "1234 5678 9012",
+            "$1,234.56",
+            "$2,345.67",
+            "Example Store",
+            "Second Store",
+            "03/15/1985",
+        )
+        for index, text in enumerate(texts)
+        if old in text
+    ]
+    assert not remaining, remaining
+
+
+def test_v1_multipage_fields_get_page_specific_registration(
+    tmp_path: Path,
+    text_pdf: Path,
+) -> None:
+    two_page = tmp_path / "two_page.pdf"
+    _copy_pages(text_pdf, two_page, [0, 0])
+    config_path = _write_config(
+        tmp_path,
+        {
+            "version": 1,
+            "name": "v1-two-page",
+            "reference": {"pdf": str(text_pdf), "page": 1, "dpi": 150},
+            "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
+            "fields": [
+                {
+                    "name": "holder_page_1",
+                    "page": 1,
+                    "kind": "text",
+                    "box": [222, 109, 276, 123],
+                    "generator": {"type": "person_name"},
+                },
+                {
+                    "name": "holder_page_2",
+                    "page": 2,
+                    "kind": "text",
+                    "box": [222, 109, 276, 123],
+                    "generator": {"type": "person_name"},
+                },
+            ],
+        },
+    )
+    out = tmp_path / "out"
+
+    assert (
+        cli_main(
+            [
+                "run",
+                "--config",
+                str(config_path),
+                "--input",
+                str(two_page),
+                "--out",
+                str(out),
+                "--seed",
+                "3",
+            ]
+        )
+        == 0
+    )
+
+    record = _read_manifest(out)
+    assert record["page_count"] == 2
+    assert [page["page_type"] for page in record["pages"]] == ["page_1", "page_1"]
+    assert [page["reference_page"] for page in record["pages"]] == [1, 1]
+    assert [row["page"] for row in record["fields"]] == [1, 2]
+    assert all(page["registration"]["method"] != "none" for page in record["pages"])
+    assert record["verify"]["old_removed"] is True
+
+    doc = pymupdf.open(str(out / "two_page.masked.pdf"))
+    try:
+        assert all("Kaleb Smith" not in page.get_text() for page in doc)
+    finally:
+        doc.close()
+
+
+def test_legacy_process_document_wrapper_still_works(
+    tmp_path: Path,
+    text_pdf: Path,
+) -> None:
+    config_path = _write_config(
+        tmp_path,
+        {
+            "version": 1,
+            "name": "legacy-wrapper",
+            "reference": {"pdf": str(text_pdf), "page": 1, "dpi": 150},
+            "fields": [
+                {
+                    "name": "holder_name",
+                    "page": 1,
+                    "kind": "text",
+                    "box": [222, 109, 276, 123],
+                    "generator": {"type": "person_name"},
+                }
+            ],
+        },
+    )
+    config = load_config(config_path)
+    ref_doc = pymupdf.open(str(text_pdf))
+    target_doc = pymupdf.open(str(text_pdf))
+    try:
+        registration = register_reference_to_target(
+            ref_doc[0],
+            target_doc[0],
+            config.reference_dpi,
+        )
+    finally:
+        ref_doc.close()
+        target_doc.close()
+
+    output = tmp_path / "legacy.masked.pdf"
+    record = process_document(
+        text_pdf,
+        output,
+        config,
+        registration,
+        tmp_path,
+        1,
+    )
+    assert output.exists()
+    assert record["pages"] == 1
+    assert record["fields"][0]["status"] == "replaced"
+    assert record["verify"]["old_removed"] is True
+
+
+def test_mixed_text_and_raster_pages_preserve_order(
+    tmp_path: Path,
+    text_pdf: Path,
+    scan_pdf: Path,
+) -> None:
+    mixed = tmp_path / "mixed.pdf"
+    text_doc = pymupdf.open(str(text_pdf))
+    scan_doc = pymupdf.open(str(scan_pdf))
+    out_doc = pymupdf.open()
+    try:
+        out_doc.insert_pdf(text_doc, from_page=0, to_page=0)
+        out_doc.insert_pdf(scan_doc, from_page=0, to_page=0)
+        out_doc.insert_pdf(text_doc, from_page=0, to_page=0)
+        out_doc[2].insert_text((72, 720), "THIRD PAGE", fontsize=12)
+        out_doc.save(str(mixed))
+    finally:
+        out_doc.close()
+        text_doc.close()
+        scan_doc.close()
+
+    config_path = _write_config(
+        tmp_path,
+        {
+            "version": 2,
+            "name": "mixed",
+            "reference": {
+                "pdf": str(mixed),
+                "dpi": 150,
+                "pages": {"first": 1, "scan": 2, "third": 3},
+            },
+            "recognition": {
+                "sequence": [
+                    {"page_type": "first"},
+                    {"page_type": "scan"},
+                    {"page_type": "third"},
+                ]
+            },
+            "fields": [
+                {
+                    "name": "first_name",
+                    "page_type": "first",
+                    "kind": "text",
+                    "box": [222, 109, 276, 123],
+                    "generator": {"type": "person_name"},
+                },
+                {
+                    "name": "scan_name",
+                    "page_type": "scan",
+                    "kind": "blank",
+                    "box": [210, 105, 290, 119],
+                    "generator": {"type": "blank"},
+                },
+                {
+                    "name": "third_name",
+                    "page_type": "third",
+                    "kind": "text",
+                    "box": [222, 109, 276, 123],
+                    "generator": {"type": "person_name"},
+                },
+            ],
+        },
+    )
+    out = tmp_path / "out"
+
+    assert (
+        cli_main(
+            [
+                "run",
+                "--config",
+                str(config_path),
+                "--input",
+                str(mixed),
+                "--out",
+                str(out),
+                "--seed",
+                "4",
+            ]
+        )
+        == 0
+    )
+
+    record = _read_manifest(out)
+    assert record["page_count"] == 3
+    assert [page["page_type"] for page in record["pages"]] == ["first", "scan", "third"]
+    assert record["pages"][1]["deskew"] is not None
+    assert record["verify"]["old_removed"] is True
+
+    doc = pymupdf.open(str(out / "mixed.masked.pdf"))
+    try:
+        assert doc.page_count == 3
+        assert "THIRD PAGE" in doc[2].get_text()
+        assert "THIRD PAGE" not in doc[0].get_text()
+        assert "Kaleb Smith" not in doc[0].get_text()
+        assert "Kaleb Smith" not in doc[2].get_text()
+        assert doc[1].get_text().strip() == ""
+    finally:
+        doc.close()
+
+
+def test_unrecognized_page_is_recorded_and_left_untouched(
+    tmp_path: Path,
+    multipage_pdf: Path,
+) -> None:
+    payload = _multipage_payload(multipage_pdf)
+    payload["recognition"] = {
+        "rules": [
+            {
+                "page_type": "summary",
+                "text_any": ["Account summary"],
+                "text_none": ["Transactions"],
+            }
+        ],
+        "sequence": [],
+        "min_confidence": 0.6,
+    }
+    config_path = _write_config(tmp_path, payload)
+    out = tmp_path / "out"
+
+    assert (
+        cli_main(
+            [
+                "run",
+                "--config",
+                str(config_path),
+                "--input",
+                str(multipage_pdf),
+                "--out",
+                str(out),
+                "--seed",
+                "1",
+            ]
+        )
+        == 0
+    )
+
+    record = _read_manifest(out)
+    assert [page["page_type"] for page in record["pages"]] == ["summary", None, None, None]
+    for page in record["pages"][1:]:
+        assert page["status"] == "unrecognized"
+        assert page["fields"] == []
+        assert page["registration"] is None
+    assert any("page type could not be determined" in warning for warning in record["warnings"])
+
+    doc = pymupdf.open(str(out / "multipage_statement.masked.pdf"))
+    try:
+        assert "Transactions" in doc[1].get_text()
+        assert "Authorized signer" in doc[3].get_text()
+    finally:
+        doc.close()
+
+
+def test_explicit_v2_page_pins_field_to_one_target_page(
+    tmp_path: Path,
+    multipage_pdf: Path,
+) -> None:
+    config_path = _write_config(
+        tmp_path,
+        {
+            "version": 2,
+            "name": "pinned",
+            "reference": {
+                "pdf": str(multipage_pdf),
+                "dpi": 150,
+                "pages": {"summary": 1, "transactions": 2, "signature": 4},
+            },
+            "recognition": {
+                "sequence": [
+                    {"page_type": "summary"},
+                    {"page_type": "transactions"},
+                    {"page_type": "transactions"},
+                    {"page_type": "signature"},
+                ]
+            },
+            "fields": [
+                {
+                    "name": "merchant",
+                    "page_type": "transactions",
+                    "page": 3,
+                    "kind": "text",
+                    "box": [230, 177, 320, 195],
+                    "generator": {"type": "company"},
+                }
+            ],
+        },
+    )
+    config = load_config(config_path)
+    assert config.fields[0].page_explicit is True
+    assert [
+        field.name for field in fields_for_target_page(config, 2, "transactions")
+    ] == []
+    assert [
+        field.name for field in fields_for_target_page(config, 3, "transactions")
+    ] == ["merchant"]
+
+    out = tmp_path / "out"
+    assert (
+        cli_main(
+            [
+                "run",
+                "--config",
+                str(config_path),
+                "--input",
+                str(multipage_pdf),
+                "--out",
+                str(out),
+                "--seed",
+                "5",
+            ]
+        )
+        == 0
+    )
+    record = _read_manifest(out)
+    assert [len(page["fields"]) for page in record["pages"]] == [0, 0, 1, 0]
+    assert record["fields"][0]["page"] == 3
+
+
+def test_v2_anchors_and_doctor_use_page_type_reference_pages(
+    tmp_path: Path,
+    multipage_pdf: Path,
+    multipage_shifted_pdf: Path,
+    capsys,
+) -> None:
+    config_path = _write_config(tmp_path, _multipage_payload(multipage_pdf))
+    assert cli_main(["anchors", "--config", str(config_path), "--auto"]) == 0
+    assert (tmp_path / "anchors" / "holder_name_label.png").exists()
+    assert (tmp_path / "anchors" / "signature_label.png").exists()
+
+    assert (
+        cli_main(
+            [
+                "doctor",
+                "--config",
+                str(config_path),
+                "--input",
+                str(multipage_shifted_pdf),
+                "--page",
+                "2",
+            ]
+        )
+        == 0
+    )
+    output = capsys.readouterr().out
+    assert "page 2: page_type=transactions" in output
+    assert "registration:" in output
+    assert "beginning_balance" in output
+
+
+def test_stage_mask_and_verify(tmp_path: Path, multipage_pdf: Path) -> None:
+    config_path = _write_config(tmp_path, _multipage_payload(multipage_pdf))
+    stage_out = tmp_path / "stage"
+    assert (
+        cli_main(
+            [
+                "stage",
+                "mask",
+                "--config",
+                str(config_path),
+                "--input",
+                str(multipage_pdf),
+                "--page",
+                "2",
+                "--out",
+                str(stage_out),
+            ]
+        )
+        == 0
+    )
+    stage_pdf = stage_out / "multipage_statement.page2.masked.pdf"
+    assert stage_pdf.exists()
+    doc = pymupdf.open(str(stage_pdf))
+    try:
+        assert "Kaleb Smith" in doc[0].get_text()
+        assert "$1,234.56" not in doc[1].get_text()
+        assert "$2,345.67" in doc[2].get_text()
+    finally:
+        doc.close()
+
+    run_out = tmp_path / "run"
+    assert (
+        cli_main(
+            [
+                "run",
+                "--config",
+                str(config_path),
+                "--input",
+                str(multipage_pdf),
+                "--out",
+                str(run_out),
+                "--seed",
+                "2",
+            ]
+        )
+        == 0
+    )
+    assert (
+        cli_main(
+            [
+                "stage",
+                "verify",
+                "--input",
+                str(multipage_pdf),
+                "--out",
+                str(run_out),
+            ]
+        )
+        == 0
+    )
+    report = json.loads((run_out / "verify_report.json").read_text(encoding="utf-8"))
+    assert report["ok"] is True
+    assert report["data"]["old_removed"] is True

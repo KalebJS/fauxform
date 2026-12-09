@@ -1,0 +1,17 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "formmask-pages"
+version = "0.2.0"
+description = "Page templates, recognition rules and sequence mapping for formmask"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "formmask-core",
+  "formmask-registration",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/formmask_pages"]

@@ -1,0 +1,26 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "formmask"
+version = "0.2.0"
+description = "Umbrella package for formmask: pipeline, API and CLI"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "formmask-api",
+  "formmask-cli",
+  "formmask-core",
+  "formmask-generators",
+  "formmask-masking",
+  "formmask-ocr",
+  "formmask-pages",
+  "formmask-pii",
+  "formmask-pipeline",
+  "formmask-preprocess",
+  "formmask-registration",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/formmask"]

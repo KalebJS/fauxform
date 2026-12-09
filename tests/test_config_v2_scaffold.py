@@ -1,0 +1,175 @@
+"""Scaffold tests for config v2 parsing and v1 compatibility."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+import yaml
+
+from formmask_core import load_config
+
+
+def _write(tmp_path: Path, payload: dict) -> Path:
+    path = tmp_path / "config.yaml"
+    path.write_text(yaml.safe_dump(payload, sort_keys=False), encoding="utf-8")
+    return path
+
+
+def test_v2_config_parses_page_templates_recognition_and_preprocess(tmp_path: Path) -> None:
+    path = _write(
+        tmp_path,
+        {
+            "version": 2,
+            "name": "statement",
+            "reference": {
+                "pdf": "statement.pdf",
+                "dpi": 150,
+                "pages": {"summary": 1, "transactions": 2, "signature": 3},
+            },
+            "recognition": {
+                "ocr": "auto",
+                "rules": [
+                    {
+                        "page_type": "summary",
+                        "text_any": ["Account summary"],
+                        "text_none": ["Transactions"],
+                    }
+                ],
+                "sequence": [
+                    "summary",
+                    {"page_type": "transactions", "repeat": True},
+                    "signature",
+                ],
+                "layout_fallback": False,
+                "min_confidence": 0.7,
+            },
+            "preprocess": {
+                "auto_rotate": False,
+                "crop": "off",
+                "deskew": "rotate-back",
+                "perspective": True,
+                "margin_pt": 12,
+            },
+            "fields": [
+                {
+                    "name": "holder_name",
+                    "page_type": "summary",
+                    "kind": "text",
+                    "box": [10, 20, 100, 40],
+                    "generator": {"type": "person_name"},
+                },
+                {
+                    "name": "txn_note",
+                    "page_type": "transactions",
+                    "page": 9,
+                    "kind": "text",
+                    "box": [10, 20, 100, 40],
+                    "generator": {"type": "constant", "value": "x"},
+                    "source": "auto_pii",
+                    "pii_type": "email",
+                    "confidence": 0.91,
+                },
+            ],
+        },
+    )
+
+    config = load_config(path)
+
+    assert config.version == 2
+    assert config.reference_pages == {
+        "summary": 1,
+        "transactions": 2,
+        "signature": 3,
+    }
+    assert config.page_template("summary") is not None
+    assert config.page_template("summary").reference_page == 1
+    assert config.recognition.ocr == "auto"
+    assert config.recognition.layout_fallback is False
+    assert config.recognition.min_confidence == 0.7
+    assert config.recognition.rules[0].text_none == ["Transactions"]
+    assert [entry.page_type for entry in config.recognition.sequence] == [
+        "summary",
+        "transactions",
+        "signature",
+    ]
+    assert config.recognition.sequence[1].repeat is True
+    assert config.preprocess.auto_rotate is False
+    assert config.preprocess.crop == "off"
+    assert config.preprocess.deskew == "rotate-back"
+    assert config.preprocess.perspective is True
+    assert config.preprocess.margin_pt == 12
+
+    holder = config.fields[0]
+    assert holder.page_type == "summary"
+    assert holder.page == 1
+    assert holder.page_explicit is False
+    assert config.fields_for_page_type("summary") == [holder]
+
+    txn = config.fields[1]
+    assert txn.page == 9
+    assert txn.page_explicit is True
+    assert txn.source == "auto_pii"
+    assert txn.pii_type == "email"
+    assert txn.confidence == 0.91
+
+
+def test_v1_config_gets_a_single_page_template_and_keeps_defaults(tmp_path: Path) -> None:
+    path = _write(
+        tmp_path,
+        {
+            "version": 1,
+            "name": "legacy",
+            "reference": {"pdf": "legacy.pdf", "page": 1, "dpi": 150},
+            "defaults": {"deskew": "off", "search_radius": 60},
+            "fields": [
+                {
+                    "name": "name",
+                    "page": 1,
+                    "kind": "text",
+                    "box": [10, 20, 100, 40],
+                    "generator": {"type": "person_name"},
+                }
+            ],
+        },
+    )
+
+    config = load_config(path)
+
+    assert config.reference_pages == {"page_1": 1}
+    assert config.fields[0].page_type is None
+    assert config.preprocess.deskew == "off"
+    assert config.recognition.rules == []
+    assert config.recognition.sequence == []
+
+
+def test_v2_example_parses() -> None:
+    path = Path(__file__).resolve().parents[1] / "examples" / "v2" / "multipage.example.yaml"
+
+    config = load_config(path)
+
+    assert config.version == 2
+    assert set(config.reference_pages) == {"summary", "transactions", "signature"}
+    assert {field.page_type for field in config.fields} == {"summary", "signature"}
+
+
+def test_unknown_page_type_is_rejected(tmp_path: Path) -> None:
+    path = _write(
+        tmp_path,
+        {
+            "version": 2,
+            "reference": {"pdf": "x.pdf", "pages": {"summary": 1}},
+            "fields": [
+                {
+                    "name": "bad",
+                    "page_type": "missing",
+                    "kind": "text",
+                    "box": [0, 0, 1, 1],
+                    "generator": {"type": "blank"},
+                }
+            ],
+        },
+    )
+
+    with pytest.raises(ValueError, match="Unknown page_type"):
+        load_config(path)

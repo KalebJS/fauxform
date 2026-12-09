@@ -6,13 +6,12 @@ import json
 from pathlib import Path
 
 import cv2
-import numpy as np
 import pymupdf
 import yaml
 
-from formmask.cli import main as cli_main
-from formmask.registration import register_reference_to_target
-from formmask.render import page_to_numpy
+from formmask_cli import main as cli_main
+from formmask_core import page_to_numpy
+from formmask_registration import register_reference_to_target
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "tmpcheck/form_scan.pdf"
@@ -65,7 +64,7 @@ def _output_angle(pdf: Path) -> float:
     """How rotated is this page relative to the reference? 0 means upright."""
     ref = pymupdf.open(str(SRC))[0]
     tgt = pymupdf.open(str(pdf))[0]
-    reg = register_reference_to_target(ref, tgt, DPI, "check")
+    reg = register_reference_to_target(ref, tgt, DPI)
     return reg.angle_deg
 
 

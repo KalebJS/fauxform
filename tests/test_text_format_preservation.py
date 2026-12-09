@@ -7,10 +7,9 @@ import re
 from pathlib import Path
 
 import pymupdf
-import pytest
 import yaml
 
-from formmask.cli import main as cli_main
+from formmask_cli import main as cli_main
 
 
 def _format_config(samples: Path, tmp_path: Path) -> Path:

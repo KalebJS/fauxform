@@ -1,0 +1,25 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "formmask-api"
+version = "0.2.0"
+description = "FastAPI workbench and batch API for formmask"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "formmask-core",
+  "formmask-pipeline",
+  "fastapi>=0.110",
+  "pillow>=10",
+  "pymupdf>=1.24",
+  "pyyaml>=6",
+  "uvicorn>=0.29",
+]
+
+[project.scripts]
+formmask-api = "formmask_api.__main__:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/formmask_api"]
