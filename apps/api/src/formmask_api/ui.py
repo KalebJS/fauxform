@@ -1,7 +1,8 @@
 """Inline workbench UI served at ``/``.
 
-Kept as one string so the workbench has no build step, CDN, or static
-asset directory. The future React frontend will replace this module.
+Kept as one string so the workbench has no build step, CDN, or static asset
+directory. The alpha React frontend lives in ``apps/web``; this module remains
+the inline fallback and still pins the no-build workbench tests.
 """
 
 from __future__ import annotations

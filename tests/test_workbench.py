@@ -55,6 +55,112 @@ def test_api_pdfs_excludes_masked(tmp_path: Path) -> None:
     assert all(not p["name"].endswith(".masked.pdf") for p in data)
 
 
+def test_api_pdfinfo_reports_page_geometry(tmp_path: Path) -> None:
+    pdf = tmp_path / "page.pdf"
+    _make_text_pdf(pdf)
+
+    client = TestClient(create_app(None))
+    r = client.get("/api/pdfinfo", params={"pdf": str(pdf)})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["page_count"] == 1
+    page = body["pages"][0]
+    assert page["page"] == 1
+    assert page["width_pt"] == 612.0
+    assert page["height_pt"] == 792.0
+
+    missing = client.get("/api/pdfinfo", params={"pdf": str(tmp_path / "nope.pdf")})
+    assert missing.status_code == 400
+    assert missing.json()["ok"] is False
+
+    broken = tmp_path / "broken.pdf"
+    broken.write_text("not a pdf", encoding="utf-8")
+    bad = client.get("/api/pdfinfo", params={"pdf": str(broken)})
+    assert bad.status_code == 400
+    assert bad.json()["ok"] is False
+
+
+def test_api_config_can_switch_active_path(tmp_path: Path) -> None:
+    pdf = tmp_path / "form.pdf"
+    _make_text_pdf(pdf)
+
+    def write_config(name: str) -> Path:
+        path = tmp_path / f"{name}.yaml"
+        path.write_text(
+            yaml.safe_dump(
+                {
+                    "version": 1,
+                    "name": name,
+                    "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                    "defaults": {},
+                    "fields": [],
+                },
+                sort_keys=False,
+            ),
+            encoding="utf-8",
+        )
+        return path
+
+    first = write_config("first")
+    second = write_config("second")
+    client = TestClient(create_app(first))
+
+    body = client.get("/api/config").json()
+    assert body["name"] == "first"
+    assert body["valid"] is True
+
+    r = client.get("/api/config", params={"path": str(second)})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["name"] == "second"
+    assert body["path"] == str(second)
+    assert body["valid"] is True
+
+    # The switched config stays active for routes that do not pass a path.
+    assert client.get("/api/config").json()["name"] == "second"
+
+    missing = client.get("/api/config", params={"path": str(tmp_path / "missing.yaml")})
+    assert missing.status_code == 400
+    assert missing.json()["ok"] is False
+
+
+def test_api_config_reports_validation_errors(tmp_path: Path) -> None:
+    pdf = tmp_path / "form.pdf"
+    _make_text_pdf(pdf)
+    path = tmp_path / "bad.yaml"
+    path.write_text(
+        yaml.safe_dump(
+            {
+                "version": 1,
+                "name": "bad",
+                "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                "fields": [
+                    {
+                        "name": "broken",
+                        "page": 1,
+                        "kind": "nonsense",
+                        "box": [0, 0, 10, 10],
+                    }
+                ],
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+
+    body = TestClient(create_app(path)).get("/api/config").json()
+    assert body["valid"] is False
+    assert "kind" in body["validation_error"]
+
+    malformed = tmp_path / "malformed.yaml"
+    malformed.write_text("fields: [", encoding="utf-8")
+    bad = TestClient(create_app(None)).get(
+        "/api/config", params={"path": str(malformed)}
+    )
+    assert bad.status_code == 400
+    assert bad.json()["ok"] is False
+
+
 def test_api_page_returns_png_scaled_by_dpi(tmp_path: Path) -> None:
     pdf = tmp_path / "page.pdf"
     _make_text_pdf(pdf)

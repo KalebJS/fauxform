@@ -87,7 +87,7 @@ def create_app(config_path: Path | None = None) -> FastAPI:
     app.state.config_dir = config_path.parent if config_path else Path.cwd()
     app.state.jobs: dict[str, Job] = {}
 
-    # The future React dev server runs on Vite's default port. The API still
+    # The alpha React dev server runs on Vite's default port. The API still
     # binds 127.0.0.1 only; these origins are local development conveniences.
     app.add_middleware(
         CORSMiddleware,
@@ -157,10 +157,73 @@ def create_app(config_path: Path | None = None) -> FastAPI:
         finally:
             doc.close()
 
+    @app.get("/api/pdfinfo")
+    def pdfinfo(pdf: str = Query(...)) -> Response:
+        path = Path(pdf)
+        if not path.exists() or not path.is_file():
+            return JSONResponse(
+                status_code=400,
+                content={"ok": False, "error": f"PDF not found: {pdf}"},
+            )
+        try:
+            doc = pymupdf.open(str(path))
+        except Exception as exc:  # noqa: BLE001 - report unreadable PDFs to the UI
+            return JSONResponse(
+                status_code=400,
+                content={"ok": False, "error": f"Could not open PDF: {exc}"},
+            )
+        try:
+            pages = [
+                {
+                    "page": index + 1,
+                    "width_pt": round(page.rect.width, 2),
+                    "height_pt": round(page.rect.height, 2),
+                    "rotation": int(page.rotation),
+                    "label": page.get_label() or "",
+                }
+                for index, page in enumerate(doc)
+            ]
+            return JSONResponse(
+                content={
+                    "path": str(path.resolve()),
+                    "page_count": doc.page_count,
+                    "pages": pages,
+                }
+            )
+        finally:
+            doc.close()
+
     @app.get("/api/config")
-    def get_config() -> dict[str, Any]:
-        raw = _load_config_for_app(app.state.config_path)
-        return {"path": str(app.state.config_path) if app.state.config_path else None, **raw}
+    def get_config(path: str | None = Query(None)) -> JSONResponse:
+        target = Path(path) if path else app.state.config_path
+        if path:
+            if not target.exists() or not target.is_file():
+                return JSONResponse(
+                    status_code=400,
+                    content={"ok": False, "error": f"config not found: {path}"},
+                )
+            app.state.config_path = target
+            app.state.config_dir = target.parent
+        try:
+            raw = _load_config_for_app(target)
+        except Exception as exc:  # noqa: BLE001 - malformed YAML is a client error
+            return JSONResponse(
+                status_code=400,
+                content={"ok": False, "error": f"Could not load config: {exc}"},
+            )
+        valid = True
+        validation_error: str | None = None
+        if target is not None:
+            try:
+                load_config(target)
+            except Exception as exc:  # noqa: BLE001 - report config problems to the UI
+                valid = False
+                validation_error = f"{type(exc).__name__}: {exc}"
+        payload: dict[str, Any] = dict(raw)
+        payload["path"] = str(target) if target else None
+        payload["valid"] = valid
+        payload["validation_error"] = validation_error
+        return JSONResponse(content=payload)
 
     @app.post("/api/config")
     def post_config(

@@ -9,10 +9,16 @@ python -m formmask_api --config examples/form4471c.yaml
 ```
 
 The API binds `127.0.0.1` only. `app.py` contains the routes, `ui.py` holds the
-temporary inline workbench HTML, `pipeline_ui.py` holds the multi-page inspector
-served at `/pipeline`, and `jobs.py` holds background job state. The future
-React SPA in `apps/web` will consume the same `/api/*` routes and replace the
-inline pages; CORS is preconfigured for Vite on port 5173.
+inline workbench fallback, `pipeline_ui.py` holds the multi-page inspector
+served at `/pipeline`, and `jobs.py` holds background job state. The alpha React
+SPA in `apps/web` consumes the same `/api/*` routes; CORS is preconfigured for
+Vite on port 5173.
+
+Alpha additions:
+
+- `GET /api/pdfinfo?pdf=` — page count, page sizes, rotation and labels.
+- `GET /api/config?path=` — load and activate a specific config; the response
+  includes `valid` and `validation_error`.
 
 PII routes:
 
