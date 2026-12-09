@@ -180,9 +180,9 @@ remain in reference-page PDF points. A v2 field without `page` applies to every
 target page recognized as its `page_type`; an explicit `page` pins it to that
 target page.
 
-v1 configs default `preprocess.crop` to `off` so existing layouts keep their
-page geometry; v2 configs default to `content`. Set `preprocess.crop` explicitly
-to override either default. Orientation and raster deskew are still applied.
+v1 configs default `preprocess.crop` to `off` so existing layouts are not
+trimmed; v2 configs default to `content`. Set `preprocess.crop` explicitly to
+override either default. Orientation and raster deskew are still applied.
 
 `crop` and `deskew` coerce common spellings: booleans (`false` disables,
 `true` selects the default), `auto`, and case-insensitive names. `defaults.crop`
