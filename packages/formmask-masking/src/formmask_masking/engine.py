@@ -16,6 +16,7 @@ from formmask_core import DESKEW_MIN_DEG, PageTransform
 from formmask_core.config import Config, FieldConfig
 from formmask_core.render import (
     apply_page_geometry,
+    box_intersects_image,
     page_has_text_layer,
     page_is_image_backed,
     page_to_numpy,
@@ -935,6 +936,8 @@ def process_field_text_layer(
     """
     display_box = [float(value) for value in box]
     text_box = _display_box_to_text_frame(page, display_box)
+    local_image_backed = image_backed or box_intersects_image(page, text_box)
+    image_backed = local_image_backed
 
     def base_row() -> dict[str, Any]:
         return {

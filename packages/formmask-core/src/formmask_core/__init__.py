@@ -21,6 +21,8 @@ from formmask_core.perspective import order_quad
 from formmask_core.render import (
     IMAGE_BACKED_MIN_COVERAGE,
     apply_page_geometry,
+    box_image_overlap,
+    box_intersects_image,
     numpy_to_pil,
     page_has_text_layer,
     page_image_coverage,
@@ -70,6 +72,8 @@ __all__ = [
     "StageResult",
     "__version__",
     "apply_page_geometry",
+    "box_image_overlap",
+    "box_intersects_image",
     "load_config",
     "numpy_to_pil",
     "order_quad",

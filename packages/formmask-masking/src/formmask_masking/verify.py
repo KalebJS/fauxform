@@ -10,7 +10,12 @@ import numpy as np
 import pymupdf
 
 from formmask_core import DESKEW_MIN_DEG, PageTransform
-from formmask_core.render import page_is_image_backed, page_to_numpy, pt_to_px
+from formmask_core.render import (
+    box_intersects_image,
+    page_is_image_backed,
+    page_to_numpy,
+    pt_to_px,
+)
 from formmask_preprocess import apply_transform_to_image, rotate_about_center
 
 from .geometry import (
@@ -344,7 +349,20 @@ def verify_document(
                             "old form widget value remains in the output field box"
                         )
 
-                if _needs_visible_ink_check(row, image_backed):
+                box_has_image = False
+                if input_page is not None and box:
+                    source_box = (
+                        transform.unmap_box(box)
+                        if transform is not None
+                        and not transform.is_identity
+                        else list(box)
+                    )
+                    box_has_image = box_intersects_image(
+                        input_page,
+                        display_box_to_text_frame(input_page, source_box),
+                    )
+
+                if _needs_visible_ink_check(row, image_backed or box_has_image):
                     if page_pair is not None and box:
                         changed = _old_ink_changed_fraction(
                             page_pair[0],

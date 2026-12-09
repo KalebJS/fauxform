@@ -55,6 +55,35 @@ def page_is_image_backed(
     return page_image_coverage(page) >= min_coverage
 
 
+def box_image_overlap(page: pymupdf.Page, box: list[float]) -> float:
+    """Return the fraction of ``box`` covered by displayed images.
+
+    ``box`` uses the page's unrotated text frame, matching
+    ``page.get_image_info()`` bboxes.  Overlapping placements can over-count;
+    the result is clamped to 1.
+    """
+    if len(box) != 4:
+        return 0.0
+    rect = pymupdf.Rect(box)
+    area = rect.get_area()
+    if area <= 0:
+        return 0.0
+    covered = 0.0
+    for info in page.get_image_info():
+        bbox = info.get("bbox")
+        if bbox is None:
+            continue
+        intersection = pymupdf.Rect(bbox) & rect
+        if not intersection.is_empty:
+            covered += intersection.get_area()
+    return min(1.0, covered / area)
+
+
+def box_intersects_image(page: pymupdf.Page, box: list[float]) -> bool:
+    """Return ``True`` when any displayed image intersects ``box``."""
+    return box_image_overlap(page, box) > 0.0
+
+
 def pixmap_to_numpy(pix: pymupdf.Pixmap) -> np.ndarray:
     img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
     return np.array(img)

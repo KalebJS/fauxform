@@ -40,6 +40,28 @@ def _make_hybrid_pdf(path: Path, *, region: bool = False) -> None:
     doc.close()
 
 
+def _make_small_image_hybrid_pdf(path: Path) -> None:
+    """A text page with a small sticker/photo holding the visible PII.
+
+    The image covers well under the 25% page-wide threshold, so only a
+    box-local overlap check can notice that visible ink needs masking.
+    """
+    image = Image.new("RGB", (220, 90), (255, 240, 240))
+    draw = ImageDraw.Draw(image)
+    draw.text((10, 30), VISIBLE_TEXT, fill=(0, 0, 0))
+
+    doc = pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((50, 50), "Hybrid form", fontsize=12)
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    page.insert_image(pymupdf.Rect(80, 80, 300, 170), stream=buffer.getvalue())
+    # Invisible OCR text over the sticker.
+    page.insert_text(OCR_TEXT_OFFSET, VISIBLE_TEXT, fontsize=12, render_mode=3)
+    doc.save(str(path))
+    doc.close()
+
+
 def _write_config(tmp_path: Path, pdf: Path, kind: str) -> Path:
     field = {
         "name": "signature" if kind == "region" else "secret",
@@ -217,4 +239,68 @@ def test_verify_fails_when_region_ink_is_unchanged(tmp_path: Path) -> None:
     report = verify_document(pdf, output, masked, 1)
     assert report.ok is False
     assert report.pages[1]["fields_failed"] == 1
+    assert any("visible ink" in warning for warning in report.warnings)
+
+
+def test_small_image_in_field_box_gets_local_patch(tmp_path: Path) -> None:
+    pdf = tmp_path / "small_sticker.pdf"
+    _make_small_image_hybrid_pdf(pdf)
+    config = _write_config(tmp_path, pdf, "text")
+    out = tmp_path / "out"
+
+    assert (
+        cli_main(
+            ["run", "--config", str(config), "--input", str(pdf), "--out", str(out), "--seed", "3"]
+        )
+        == 0
+    )
+
+    before = _render(pdf)
+    after = _render(out / "small_sticker.masked.pdf")
+    assert _old_ink_changed(before, after) > 0.5
+    record = json.loads(
+        (out / "manifest.jsonl").read_text(encoding="utf-8").splitlines()[0]
+    )
+    assert record["fields"][0]["image_backed"] is True
+    assert record["fields"][0]["visible_patch"] is True
+    assert record["verify"]["ok"] is True
+
+
+def test_verify_checks_image_overlap_below_page_threshold(tmp_path: Path) -> None:
+    pdf = tmp_path / "small_sticker_in.pdf"
+    _make_small_image_hybrid_pdf(pdf)
+    bad = tmp_path / "small_sticker_bad.pdf"
+
+    doc = pymupdf.open(str(pdf))
+    try:
+        page = doc[0]
+        for block in page.get_text("dict")["blocks"]:
+            for line in block.get("lines", []):
+                for span in line.get("spans", []):
+                    page.add_redact_annot(pymupdf.Rect(span["bbox"]), fill=False)
+        # Remove only the invisible OCR text, leaving visible sticker ink.
+        page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE)
+        doc.save(str(bad))
+    finally:
+        doc.close()
+
+    masked = MaskedDocument()
+    masked.page_results[0] = PageMaskResult(
+        page=1,
+        fields=[
+            {
+                "name": "secret",
+                "kind": "text",
+                "box_target": list(BOX),
+                "old_text": VISIBLE_TEXT,
+                "new_text": "Replacement Name",
+                "status": "replaced",
+                "verify": True,
+            }
+        ],
+    )
+
+    report = verify_document(pdf, bad, masked, 1)
+    assert report.ok is False
+    assert report.pages[1]["status"] == "verification-failed"
     assert any("visible ink" in warning for warning in report.warnings)
