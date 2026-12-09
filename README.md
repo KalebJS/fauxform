@@ -114,8 +114,9 @@ still apply.
    be matched are recorded in the manifest and left untouched.
 3. **Preprocessing** — each page gets a `PageTransform`:
    clockwise quarter-turn orientation (native text direction, or optional
-   Tesseract OSD for image-only pages), optional perspective correction
-   (auto-detected page quad, or explicit `perspective_quad` corners), content
+   Tesseract OSD for image-only pages), opt-in perspective correction
+   (auto-detected page quad for camera/photo scans, or explicit
+   `perspective_quad` corners), content
    crop with `margin_pt`, and raster deskew. Reference pages stay raw; field
    boxes and anchor patches are still authored in reference-page points. Text
    pages are never rasterized: orientation and crop are applied with PDF
@@ -177,7 +178,7 @@ preprocess:
   auto_rotate: true         # native text direction + optional Tesseract OSD
   crop: content             # content | off
   deskew: straighten        # straighten | rotate-back | off
-  perspective: false        # auto-detect page corners on raster pages
+  perspective: false        # opt-in auto-detect for camera/photo scans
   # perspective_quad: [x0, y0, x1, y1, x2, y2, x3, y3]  # manual override
   margin_pt: 6
 fields:

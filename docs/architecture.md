@@ -156,7 +156,7 @@ preprocess:
   auto_rotate: true
   crop: content
   deskew: straighten
-  perspective: true          # auto-detect page corners on raster pages
+  perspective: true          # opt-in auto-detect for camera/photo scans
   # perspective_quad: [80, 60, 520, 100, 560, 740, 40, 700]  # manual override
   margin_pt: 6
 

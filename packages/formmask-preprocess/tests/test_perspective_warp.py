@@ -98,6 +98,21 @@ def test_auto_detection_enters_the_transform(tmp_path: Path) -> None:
     assert result.transform.perspective_quad == result.perspective.quad
 
 
+def test_auto_detection_is_off_by_default(tmp_path: Path) -> None:
+    doc = _raster_pdf(tmp_path / "scan.pdf", _page_image())
+    try:
+        result = preprocess_page(
+            doc[0],
+            PreprocessConfig(auto_rotate=False, crop="off", deskew="off"),
+            dpi=100,
+        )
+    finally:
+        doc.close()
+
+    assert result.perspective.method == "off"
+    assert result.transform.perspective_quad is None
+
+
 def test_text_pages_skip_perspective(tmp_path: Path) -> None:
     path = tmp_path / "text.pdf"
     doc = pymupdf.open()
