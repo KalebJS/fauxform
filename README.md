@@ -201,6 +201,12 @@ fields:
     generator: {type: digits, groups: [4, 4, 4], separator: auto}
 ```
 
+`preprocess.crop` and `preprocess.deskew` accept booleans (`false` disables,
+`true` selects the default behaviour), `auto`, and case-insensitive names such
+as `Straighten` or `OFF`. `defaults.crop` / `defaults.deskew` act as config-wide
+fallbacks when the `preprocess` keys are absent or null; the `preprocess` block
+wins. v1 configs default crop to `off`; v2 configs default to `content`.
+
 ### Multi-page config (v2)
 
 ```yaml

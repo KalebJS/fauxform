@@ -368,6 +368,58 @@ def _parse_pii(raw: dict[str, Any]) -> PiiConfig:
     )
 
 
+_CROP_ALIASES = {
+    "content": "content",
+    "auto": "content",
+    "true": "content",
+    "yes": "content",
+    "on": "content",
+    "1": "content",
+    "off": "off",
+    "none": "off",
+    "false": "off",
+    "no": "off",
+    "0": "off",
+}
+
+_DESKEW_ALIASES = {
+    "straighten": "straighten",
+    "straight": "straighten",
+    "auto": "straighten",
+    "true": "straighten",
+    "yes": "straighten",
+    "on": "straighten",
+    "1": "straighten",
+    "rotate-back": "rotate-back",
+    "rotateback": "rotate-back",
+    "off": "off",
+    "none": "off",
+    "false": "off",
+    "no": "off",
+    "0": "off",
+}
+
+
+def _coerce_choice(
+    key: str,
+    value: Any,
+    default: str,
+    aliases: dict[str, str],
+    allowed: str,
+) -> str:
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        value = "true" if value else "false"
+    text = str(value).strip().lower().replace("_", "-").replace(" ", "-")
+    if text in aliases:
+        return aliases[text]
+    raise ValueError(
+        f"{key} must be {allowed} (booleans, auto and case-insensitive names "
+        f"are accepted), got {value!r}"
+    )
+
+
 def _parse_preprocess(
     raw: dict[str, Any],
     defaults: dict[str, Any],
@@ -384,10 +436,28 @@ def _parse_preprocess(
                 "preprocess.perspective_quad must be a list of 8 numbers"
             )
         perspective_quad = [float(value) for value in perspective_quad]
+    crop_raw = raw.get("crop")
+    if crop_raw is None:
+        crop_raw = defaults.get("crop")
+    deskew_raw = raw.get("deskew")
+    if deskew_raw is None:
+        deskew_raw = defaults.get("deskew")
     return PreprocessConfig(
         auto_rotate=bool(raw.get("auto_rotate", True)),
-        crop=str(raw.get("crop", default_crop)),
-        deskew=str(raw.get("deskew", defaults.get("deskew", "straighten"))),
+        crop=_coerce_choice(
+            "preprocess.crop",
+            crop_raw,
+            default_crop,
+            _CROP_ALIASES,
+            "content/off",
+        ),
+        deskew=_coerce_choice(
+            "preprocess.deskew",
+            deskew_raw,
+            "straighten",
+            _DESKEW_ALIASES,
+            "straighten/rotate-back/off",
+        ),
         perspective=bool(raw.get("perspective", False)),
         perspective_quad=perspective_quad,
         margin_pt=float(raw.get("margin_pt", 6.0)),

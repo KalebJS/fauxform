@@ -261,6 +261,110 @@ def test_default_crop_depends_on_config_version(tmp_path: Path) -> None:
     assert v2.preprocess.crop == "content"
 
 
+def _preprocess_config(
+    tmp_path: Path,
+    *,
+    defaults: dict | None = None,
+    preprocess: dict | None = None,
+    version: int = 1,
+) -> Path:
+    payload: dict = {
+        "version": version,
+        "name": "preprocess",
+        "reference": (
+            {"pdf": "x.pdf", "pages": {"page_1": 1}}
+            if version >= 2
+            else {"pdf": "x.pdf", "page": 1}
+        ),
+        "fields": [],
+    }
+    if defaults is not None:
+        payload["defaults"] = defaults
+    if preprocess is not None:
+        payload["preprocess"] = preprocess
+    return _write(tmp_path, payload)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (False, "off"),
+        (True, "straighten"),
+        (None, "straighten"),
+        ("false", "off"),
+        ("TRUE", "straighten"),
+        ("AUTO", "straighten"),
+        ("Straighten", "straighten"),
+        ("rotate_back", "rotate-back"),
+        ("OFF", "off"),
+    ],
+)
+def test_deskew_values_are_coerced(
+    tmp_path: Path,
+    value: object,
+    expected: str,
+) -> None:
+    config = load_config(
+        _preprocess_config(tmp_path, defaults={"deskew": value})
+    )
+    assert config.preprocess.deskew == expected
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (False, "off"),
+        (True, "content"),
+        (None, "off"),
+        ("false", "off"),
+        ("TRUE", "content"),
+        ("AUTO", "content"),
+        ("Content", "content"),
+        ("OFF", "off"),
+    ],
+)
+def test_crop_values_are_coerced(
+    tmp_path: Path,
+    value: object,
+    expected: str,
+) -> None:
+    config = load_config(
+        _preprocess_config(tmp_path, defaults={"crop": value})
+    )
+    assert config.preprocess.crop == expected
+
+
+def test_preprocess_values_override_defaults(tmp_path: Path) -> None:
+    config = load_config(
+        _preprocess_config(
+            tmp_path,
+            defaults={"crop": "off", "deskew": "off"},
+            preprocess={"crop": "content", "deskew": "rotate-back"},
+        )
+    )
+    assert config.preprocess.crop == "content"
+    assert config.preprocess.deskew == "rotate-back"
+
+
+def test_null_preprocess_value_falls_back_to_defaults(tmp_path: Path) -> None:
+    config = load_config(
+        _preprocess_config(
+            tmp_path,
+            defaults={"crop": "content", "deskew": "off"},
+            preprocess={"crop": None, "deskew": None},
+        )
+    )
+    assert config.preprocess.crop == "content"
+    assert config.preprocess.deskew == "off"
+
+
+@pytest.mark.parametrize("key", ["crop", "deskew"])
+def test_invalid_preprocess_values_are_rejected(tmp_path: Path, key: str) -> None:
+    path = _preprocess_config(tmp_path, preprocess={key: "sideways"})
+    with pytest.raises(ValueError, match=f"preprocess.{key}"):
+        load_config(path)
+
+
 def test_v2_example_parses() -> None:
     path = Path(__file__).resolve().parents[1] / "examples" / "v2" / "multipage.example.yaml"
 
