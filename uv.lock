@@ -797,6 +797,9 @@ dependencies = [
     { name = "formmask-pii" },
     { name = "formmask-preprocess" },
     { name = "formmask-registration" },
+    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pillow", version = "12.3.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "pillow", version = "13.0.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "pymupdf", version = "1.28.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
@@ -812,6 +815,7 @@ requires-dist = [
     { name = "formmask-pii", editable = "packages/formmask-pii" },
     { name = "formmask-preprocess", editable = "packages/formmask-preprocess" },
     { name = "formmask-registration", editable = "packages/formmask-registration" },
+    { name = "numpy", specifier = ">=1.24" },
     { name = "pillow", specifier = ">=10" },
     { name = "pymupdf", specifier = ">=1.24" },
 ]

@@ -16,6 +16,7 @@ dependencies = [
   "formmask-pii",
   "formmask-preprocess",
   "formmask-registration",
+  "numpy>=1.24",
   "pillow>=10",
   "pymupdf>=1.24",
 ]
