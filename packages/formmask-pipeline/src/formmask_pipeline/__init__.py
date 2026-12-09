@@ -7,18 +7,18 @@ from formmask_pipeline.context import build_context
 from formmask_pipeline.document import (
     DocumentPipeline,
     DocumentResult,
-    ObservedPage,
     PageOutcome,
-    PreparedPage,
-    build_layout_scorer,
-    mask_page_stage,
-    observe_page,
-    prepare_page,
-    recognize_path,
-    verify_stage,
 )
+from formmask_pipeline.document_stages import mask_page_stage, verify_stage
 from formmask_pipeline.eval import aggregate_manifests, aggregate_stage_reports
+from formmask_pipeline.observe import (
+    ObservedPage,
+    build_layout_scorer,
+    observe_page,
+    recognize_path,
+)
 from formmask_pipeline.pii import accept_candidates, candidate_to_field, target_box_to_reference
+from formmask_pipeline.prepare import PreparedPage, prepare_page
 from formmask_pipeline.registry import STAGES, describe_stages, run_stage
 from formmask_pipeline.review import generate_review
 from formmask_pipeline.routing import (

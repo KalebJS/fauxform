@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from formmask_core import PipelineContext, StageResult
-from formmask_pipeline.document import mask_page_stage, verify_stage
+from formmask_pipeline.document_stages import mask_page_stage, verify_stage
 
 
 def stage_mask(context: PipelineContext, **options: Any) -> StageResult:
