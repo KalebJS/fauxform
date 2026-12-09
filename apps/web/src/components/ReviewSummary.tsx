@@ -36,12 +36,14 @@ export function ReviewSummary({ records }: ReviewSummaryProps) {
       const pageRows = pageRecords(record);
       pages += pageRows.length;
       fields += allFields(record).length;
-      warnings += (record.warnings?.length ?? 0);
+      // Manifest v2 stores the deduped union at the document level while
+      // pages keep their own copies. Count unique strings per document.
+      const recordWarnings = new Set<string>(record.warnings ?? []);
+      for (const page of pageRows) {
+        for (const warning of page.warnings ?? []) recordWarnings.add(warning);
+      }
+      warnings += recordWarnings.size;
       unmatched += pageRows.filter((page) => !page.page_type).length;
-      warnings += pageRows.reduce(
-        (total, page) => total + (page.warnings?.length ?? 0),
-        0,
-      );
 
       const verified = recordVerified(record);
       if (verified === true) verifyOk += 1;

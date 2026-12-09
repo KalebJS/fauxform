@@ -50,7 +50,7 @@ const records: ManifestRecord[] = [
       },
     ],
     verify: { ok: false },
-    warnings: ["document warning"],
+    warnings: ["document warning", "page type could not be determined"],
   },
   {
     input: "c.pdf",
