@@ -4,7 +4,7 @@ import { toast } from "sonner";
 
 import { api } from "@/api/client";
 import type { PiiCandidate } from "@/api/types";
-import { Badge, Button, Checkbox, EmptyState, Select, Spinner } from "@/components/ui";
+import { Badge, Button, Checkbox, EmptyState, Spinner } from "@/components/ui";
 import { cropUrl } from "@/lib/urls";
 
 type PiiPanelProps = {
@@ -12,7 +12,6 @@ type PiiPanelProps = {
   pdf: string;
   page: number;
   pageType?: string;
-  defaultDetector?: string;
   dirty?: boolean;
   onAccepted: () => Promise<void> | void;
 };
@@ -22,11 +21,9 @@ export function PiiPanel({
   pdf,
   page,
   pageType,
-  defaultDetector,
   dirty = false,
   onAccepted,
 }: PiiPanelProps) {
-  const [detector, setDetector] = useState(defaultDetector || "regex");
   const [candidates, setCandidates] = useState<PiiCandidate[]>([]);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [scanning, setScanning] = useState(false);
@@ -34,16 +31,12 @@ export function PiiPanel({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setDetector(defaultDetector || "regex");
-  }, [defaultDetector]);
-
-  useEffect(() => {
     // Candidates are page-scoped; never carry them across a different PDF,
     // page, page type or config.
     setCandidates([]);
     setSelected(new Set());
     setError(null);
-  }, [configPath, pdf, page, pageType, detector]);
+  }, [configPath, pdf, page, pageType]);
 
   const scan = async () => {
     if (!pdf) {
@@ -58,7 +51,6 @@ export function PiiPanel({
         pdf,
         page,
         page_type: pageType,
-        detector,
       });
       const found = result.data.candidates ?? [];
       setCandidates(found);
@@ -127,14 +119,6 @@ export function PiiPanel({
       </div>
 
       <div className="flex gap-1.5">
-        <Select
-          aria-label="PII detector"
-          value={detector}
-          onChange={(event) => setDetector(event.target.value)}
-        >
-          <option value="regex">regex</option>
-          <option value="presidio">presidio (optional extra)</option>
-        </Select>
         <Button size="sm" variant="primary" onClick={() => void scan()} loading={scanning}>
           <ScanSearch className="h-3.5 w-3.5" />
           Scan

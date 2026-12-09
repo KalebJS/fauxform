@@ -25,10 +25,7 @@ from formmask_core import PipelineContext, __version__
 from formmask_core.config import load_config, save_config
 from formmask_core.manifest import read_manifest, write_manifest
 from formmask_pipeline import (
-    STAGES,
     accept_candidates,
-    build_context,
-    describe_stages,
     run_batch,
     run_stage,
 )
@@ -129,7 +126,6 @@ def create_app(config_path: Path | None = None) -> FastAPI:
         description="Local-first PDF masking workbench and batch API.",
     )
     app.state.config_path = config_path
-    app.state.config_dir = config_path.parent if config_path else Path.cwd()
     app.state.jobs: dict[str, Job] = {}
 
     # The alpha React dev server runs on Vite's default port. The API still
@@ -310,88 +306,7 @@ def create_app(config_path: Path | None = None) -> FastAPI:
             return JSONResponse(status_code=400, content={"ok": False, "error": str(exc)})
 
         app.state.config_path = target.resolve()
-        app.state.config_dir = target.resolve().parent
         return JSONResponse(content={"ok": True, "path": str(target.resolve())})
-
-    @app.get("/api/stages")
-    def stages() -> JSONResponse:
-        return JSONResponse(content=describe_stages())
-
-    @app.post("/api/stage/{stage}")
-    def run_single_stage(stage: str, body: dict[str, Any] | None = None) -> JSONResponse:
-        if stage not in STAGES:
-            return JSONResponse(
-                status_code=404,
-                content={"ok": False, "error": f"unknown stage {stage!r}"},
-            )
-        payload = body or {}
-        config_path = payload.get("config") or app.state.config_path
-        config_path = Path(str(config_path)) if config_path else None
-        if config_path is not None and not config_path.exists():
-            return JSONResponse(
-                status_code=400,
-                content={"ok": False, "error": f"config not found: {config_path}"},
-            )
-
-        pdf = payload.get("pdf")
-        if not pdf and config_path is not None:
-            try:
-                pdf = str(load_config(config_path).reference_pdf.resolve())
-            except Exception as exc:  # noqa: BLE001 - malformed config is a client error
-                return JSONResponse(
-                    status_code=400,
-                    content={"ok": False, "error": f"Could not load config: {exc}"},
-                )
-        if not pdf:
-            return JSONResponse(
-                status_code=400,
-                content={"ok": False, "error": "no PDF and no loaded reference"},
-            )
-        input_path = Path(str(pdf))
-        if not input_path.exists():
-            return JSONResponse(
-                status_code=400,
-                content={"ok": False, "error": f"PDF not found: {input_path}"},
-            )
-
-        try:
-            page = int(payload["page"]) if payload.get("page") is not None else None
-        except (TypeError, ValueError):
-            return JSONResponse(
-                status_code=400,
-                content={"ok": False, "error": "page must be an integer"},
-            )
-        out_dir = Path(str(payload.get("out") or Path("out") / "stages" / stage))
-        try:
-            context = build_context(
-                input_path=input_path,
-                out_dir=out_dir,
-                config_path=config_path,
-                seed=payload.get("seed", 1),
-                page=page,
-                debug_dir=out_dir if payload.get("debug") else None,
-            )
-        except Exception as exc:  # noqa: BLE001 - surface YAML/dependency errors
-            return JSONResponse(
-                status_code=400,
-                content={"ok": False, "error": f"{type(exc).__name__}: {exc}"},
-            )
-
-        result = run_stage(
-            stage,
-            context,
-            page_type=payload.get("page_type"),
-            output=payload.get("output"),
-            detector=payload.get("detector"),
-            language=payload.get("language"),
-            model=payload.get("model"),
-            min_confidence=payload.get("min_confidence"),
-            page_numbers=payload.get("page_numbers"),
-        )
-        return JSONResponse(
-            status_code=200 if result.ok else 400,
-            content=result.to_dict(),
-        )
 
     @app.post("/api/pii")
     def pii_scan(body: dict[str, Any]) -> JSONResponse:

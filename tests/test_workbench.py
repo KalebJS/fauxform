@@ -321,6 +321,14 @@ def test_api_run_batch_masks_pdf(tmp_path: Path) -> None:
     assert "Alice Smith" not in text
 
 
+def test_removed_pipeline_and_stage_routes_are_gone() -> None:
+    client = TestClient(create_app(None))
+    assert client.get("/pipeline").status_code == 404
+    assert client.get("/api/stages").status_code == 404
+    assert client.post("/api/stage/inspect", json={}).status_code == 404
+    assert 'href="/pipeline"' not in client.get("/").text
+
+
 def test_coordinate_conversion_round_trips_within_half_point() -> None:
     """Verify the JS coordinate formula by reproducing it in Python.
 

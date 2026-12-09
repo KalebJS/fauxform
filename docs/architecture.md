@@ -92,9 +92,7 @@ formmask stage pii        --input doc.pdf --page 1
 formmask pii              --config form.yaml --input doc.pdf --page 1 --accept 1
 ```
 
-Every stage can write `<stage>_report.json` into the output directory. The same
-registry backs `GET /api/stages` and `POST /api/stage/{stage}` in the FastAPI
-app.
+Every stage can write `<stage>_report.json` into the output directory.
 
 ## Alpha React UI
 

@@ -20,9 +20,8 @@ This is a single-user local tool, not a multi-tenant service. Any client that
 can reach the loopback port can read or write any path the API process can
 access: `GET`/`POST /api/config?path=`, `GET /api/pdfinfo?pdf=`,
 `GET /api/page`/`/api/crop?pdf=`, the `config`/`out` fields on `/api/pii` and
-`/api/stage/{stage}`, `/api/pii/accept`, `/api/pii/queue?out=`, and the
-`config`/`inputs`/`out` fields on `/api/run`. There is no authentication and no
-filesystem allowlist.
+`/api/pii/accept`, `/api/pii/queue?out=`, and the `config`/`inputs`/`out` fields
+on `/api/run`. There is no authentication and no filesystem allowlist.
 
 Do not bind the API to a non-loopback interface or put it behind a proxy that
 exposes it to other users. If stronger isolation is needed, run it as a
@@ -54,13 +53,5 @@ PII routes:
   which is where a run with `pii.scan_on_run: true` writes the queue.
 
 The workbench PII tab uses these routes, including loading a run's queue;
-candidates are never auto-accepted.
-
-Stage routes call the same `formmask_pipeline.registry` as the CLI:
-
-- `GET /api/stages` — stage names, descriptions and which stages are optional.
-- `POST /api/stage/{stage}` — `{pdf?, config?, out?, page?, page_type?,
-  output?, detector?, seed?, debug?}` runs one stage and returns its
-  `StageResult` envelope. `pdf` falls back to the config reference; `config`
-  falls back to the active config; `debug` writes `<stage>_report.json` into
-  `out`. Unknown stages return 404, bad inputs return 400.
+candidates are never auto-accepted. The CLI `formmask stage` command runs the
+same `formmask_pipeline.registry` stages locally.

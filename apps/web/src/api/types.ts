@@ -278,7 +278,6 @@ export type PiiRequest = {
   pdf?: string;
   page?: number;
   page_type?: string;
-  detector?: string;
 };
 
 export type PiiAcceptResponse = {

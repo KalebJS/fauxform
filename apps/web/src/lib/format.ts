@@ -11,10 +11,6 @@ export function dirname(path: string | null | undefined): string {
   return index > 0 ? normalized.slice(0, index) : ".";
 }
 
-export function leaf(path: string | null | undefined): string {
-  return basename(path);
-}
-
 export function joinPath(dir: string | null | undefined, name: string | null | undefined): string {
   if (!name) return "";
   if (name.startsWith("/")) return name;
