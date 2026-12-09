@@ -34,6 +34,10 @@ export function PiiPanel({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    setDetector(defaultDetector || "regex");
+  }, [defaultDetector]);
+
+  useEffect(() => {
     // Candidates are page-scoped; never carry them across a different PDF,
     // page, page type or config.
     setCandidates([]);

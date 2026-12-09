@@ -86,6 +86,31 @@ describe("PiiPanel", () => {
     );
   });
 
+  it("follows config detector changes", () => {
+    const { rerender } = render(
+      <PiiPanel
+        configPath="/tmp/config.yaml"
+        pdf="/tmp/form.pdf"
+        page={1}
+        defaultDetector="presidio"
+        onAccepted={vi.fn()}
+      />,
+    );
+    expect(screen.getByLabelText("PII detector")).toHaveValue("presidio");
+
+    rerender(
+      <PiiPanel
+        configPath="/tmp/other.yaml"
+        pdf="/tmp/form.pdf"
+        page={1}
+        defaultDetector="regex"
+        onAccepted={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByLabelText("PII detector")).toHaveValue("regex");
+  });
+
   it("clears candidates when the page changes", async () => {
     const { rerender } = render(
       <PiiPanel
