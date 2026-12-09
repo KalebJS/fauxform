@@ -14,7 +14,7 @@ detection is available, and explicitly accepted candidates become config fields.
 ## Package map
 
 ```
-formmask-core          config, rendering, geometry, cache, manifest, stage contracts
+formmask-core          config, rendering, geometry, manifest, stage contracts
 formmask-generators    deterministic values and signatures
 formmask-registration  ORB registration + anchor search
 formmask-preprocess    orientation, perspective, content crop, deskew, transforms

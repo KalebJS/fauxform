@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "formmask-core"
 version = "0.2.0"
-description = "Configuration, PDF rendering, geometry, cache and manifest primitives for formmask"
+description = "Configuration, PDF rendering, geometry, manifest and stage primitives for formmask"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [

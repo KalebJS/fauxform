@@ -17,7 +17,7 @@ apps/
   api/                      formmask-api     FastAPI backend + inline workbench fallback
   web/                      formmask-web     alpha React/Vite SPA
 packages/
-  formmask-core/            config, PDF rendering, geometry, cache, manifest, stage contracts
+  formmask-core/            config, PDF rendering, geometry, manifest, stage contracts
   formmask-generators/      deterministic fake values and signatures
   formmask-registration/    ORB registration + anchor search
   formmask-preprocess/      orientation, content crop, deskew, PageTransform

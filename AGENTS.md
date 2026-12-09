@@ -40,7 +40,7 @@ uv sync        # creates .venv, installs every workspace package plus dev tools
 
 ## Code map
 
-- `packages/formmask-core/src/formmask_core/` — config parsing (v1 + v2), PDF rendering, point/pixel geometry, cache, manifest writing, shared `schemas.py` and `stages.py` contracts.
+- `packages/formmask-core/src/formmask_core/` — config parsing (v1 + v2), PDF rendering, point/pixel geometry, manifest writing, shared `schemas.py` and `stages.py` contracts.
 - `packages/formmask-generators/src/formmask_generators/values.py` — deterministic values, `ValueCache`, `seed_for`, procedural signatures.
 - `packages/formmask-registration/src/formmask_registration/registration.py` — ORB features, matching and RANSAC similarity (also used for layout scoring); `anchors.py` — NCC anchor search.
 - `packages/formmask-preprocess/` — orientation (native text direction + optional Tesseract OSD), content crop, projection deskew, and `PageTransform` mapping/application to PDF pages and rasters.
