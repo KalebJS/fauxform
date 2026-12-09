@@ -1386,6 +1386,9 @@ def mask_document(
     """Apply prepared page jobs and save the masked document."""
     doc = pymupdf.open(str(input_path))
     result = MaskedDocument()
+    # Widgets are removed either while masking their field box or later by
+    # sanitize; count the input up front so the report covers both paths.
+    initial_widgets = sum(len(list(page.widgets())) for page in doc)
     pending_images: list[
         tuple[int, Image.Image, tuple[float, float] | None, list[dict[str, Any]]]
     ] = []
@@ -1430,7 +1433,12 @@ def mask_document(
                 doc, page_index, image, page_size, links
             )
 
-        result.sanitize = _sanitize_document(doc)
+        widgets_remaining = sum(len(list(page.widgets())) for page in doc)
+        result.sanitize = _sanitize_document(
+            doc,
+            widgets_removed_earlier=initial_widgets - widgets_remaining,
+            links_restored=restored_links,
+        )
         result.sanitize["raster_links_restored"] = restored_links
         doc.save(str(output_path), garbage=4, deflate=True)
     finally:

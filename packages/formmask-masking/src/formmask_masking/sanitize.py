@@ -7,11 +7,22 @@ from typing import Any
 import pymupdf
 
 
-def sanitize_document(doc: pymupdf.Document) -> dict[str, Any]:
+def sanitize_document(
+    doc: pymupdf.Document,
+    *,
+    widgets_removed_earlier: int = 0,
+    links_restored: int = 0,
+) -> dict[str, Any]:
     """Strip share-time leakage surfaces from the masked output.
 
     Links are navigation, not content, so they survive; every other annotation
     and all widgets are removed.  Metadata, XMP and embedded files are cleared.
+
+    ``widgets_removed_earlier`` counts widgets deleted while masking field
+    boxes (and on raster pages that were replaced), so the report describes
+    the whole run.  ``links_restored`` counts links re-inserted onto raster
+    replacement pages; those are reported separately as
+    ``raster_links_restored`` rather than as links preserved in place.
     """
     meta = doc.metadata or {}
     report: dict[str, Any] = {
@@ -22,7 +33,7 @@ def sanitize_document(doc: pymupdf.Document) -> dict[str, Any]:
         "xmp_removed": False,
         "attachments_removed": [],
         "annotations_removed": 0,
-        "widgets_removed": 0,
+        "widgets_removed": widgets_removed_earlier,
         "links_preserved": 0,
     }
 
@@ -39,8 +50,9 @@ def sanitize_document(doc: pymupdf.Document) -> dict[str, Any]:
         doc.embfile_del(name)
         report["attachments_removed"].append(name)
 
+    total_links = 0
     for page in doc:
-        report["links_preserved"] += len(page.get_links())
+        total_links += len(page.get_links())
         for widget in list(page.widgets()):
             page.delete_widget(widget)
             report["widgets_removed"] += 1
@@ -52,6 +64,7 @@ def sanitize_document(doc: pymupdf.Document) -> dict[str, Any]:
             else:
                 page.delete_annot(annot)
                 report["annotations_removed"] += 1
+    report["links_preserved"] = max(0, total_links - links_restored)
 
     # Deleting the last widget usually drops /AcroForm; clear any orphaned
     # field tree so values cannot be extracted from the catalog.

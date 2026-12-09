@@ -154,7 +154,7 @@ def test_text_output_strips_metadata_attachments_and_notes(
     assert sanitize["xmp_removed"] is True
     assert sanitize["attachments_removed"] == ["secret.txt"]
     assert sanitize["annotations_removed"] == 1
-    assert sanitize["widgets_removed"] == 1
+    assert sanitize["widgets_removed"] == 2  # one in the field box, one outside
     assert sanitize["links_preserved"] == 1
     assert record["verify"]["ok"] is True
 
@@ -177,6 +177,9 @@ def test_raster_replacement_keeps_links_and_page_labels(tmp_path: Path) -> None:
     finally:
         doc.close()
 
+    # The restored link is reported as a raster restore, not as an in-place
+    # preserved link, so the two counters never overlap.
+    assert record["sanitize"]["links_preserved"] == 0
     assert record["sanitize"]["raster_links_restored"] == 1
     assert record["verify"]["ok"] is True
 
