@@ -68,6 +68,7 @@ class PipelineContext:
     seed: int | str = 1
     debug_dir: Path | None = None
     page: int | None = None
+    output_stem: str | None = None
 
     def resolve_page(self, default: int = 1) -> int:
         page = self.page if self.page is not None else default

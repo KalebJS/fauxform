@@ -5,6 +5,7 @@ from __future__ import annotations
 import glob as stdlib_glob
 import json
 import time
+from collections import Counter
 from pathlib import Path
 from typing import Any, Callable
 
@@ -92,6 +93,8 @@ def run_batch(
     """Process a list of PDFs and return one manifest record per input."""
     out_dir.mkdir(parents=True, exist_ok=True)
     records: list[dict[str, Any]] = []
+    stem_counts = Counter(input_path.stem.casefold() for input_path in inputs)
+    stem_used: Counter[str] = Counter()
 
     for i, input_path in enumerate(inputs):
         if is_cancelled is not None and is_cancelled():
@@ -120,12 +123,17 @@ def run_batch(
 
         start = time.time()
         try:
+            stem = input_path.stem
+            if stem_counts[stem.casefold()] > 1:
+                stem_used[stem.casefold()] += 1
+                stem = f"{stem}-{stem_used[stem.casefold()]}"
             context = PipelineContext(
                 input_path=input_path,
                 out_dir=out_dir,
                 config=config,
                 config_dir=config_dir,
                 seed=seed,
+                output_stem=stem,
             )
             result = DocumentPipeline(context).run()
             record = result.record

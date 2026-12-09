@@ -377,7 +377,8 @@ class DocumentPipeline:
         started = time.perf_counter()
         config_dir = context.config_dir or Path(".")
         context.out_dir.mkdir(parents=True, exist_ok=True)
-        output_path = context.out_dir / f"{context.input_path.stem}.masked.pdf"
+        stem = context.output_stem or context.input_path.stem
+        output_path = context.out_dir / f"{stem}.masked.pdf"
         sha_in = hashlib.sha256(context.input_path.read_bytes()).hexdigest()
 
         prepared_pages: list[PreparedPage] = []

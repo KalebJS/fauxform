@@ -600,10 +600,19 @@ def create_app(config_path: Path | None = None) -> FastAPI:
                     started=started,
                     is_cancelled=lambda: job.cancel_event.is_set(),
                 )
-                by_name = {pp.name: str(pp.resolve()) for pp in input_paths}
                 config_label = str(config_path.resolve())
-                for rec in records:
-                    rec["input_path"] = by_name.get(rec["input"], str(Path(rec["input"]).resolve()))
+                for index, rec in enumerate(records):
+                    # Records are returned in input order; do not key by
+                    # basename, which collapses same-named inputs from
+                    # different directories onto one path.
+                    if index < len(input_paths):
+                        rec["input_path"] = str(input_paths[index].resolve())
+                    else:
+                        rec["input_path"] = str(
+                            Path(
+                                str(rec.get("input_path") or rec.get("input"))
+                            ).resolve()
+                        )
                     rec["run_id"] = job_id
                     rec["config"] = config_label
                 write_manifest(records, run_dir)
@@ -626,7 +635,10 @@ def create_app(config_path: Path | None = None) -> FastAPI:
                     history_records.append(history)
                 write_manifest(history_records, out_root, append=True)
 
-                cancelled = job.cancel_event.is_set() or any(
+                # Only records that actually stopped early make the job
+                # cancelled. A Cancel that lands after the last record has
+                # finished must not rewrite a completed job.
+                cancelled = any(
                     rec.get("status") == "cancelled" for rec in records
                 )
                 job.state = "cancelled" if cancelled else "done"

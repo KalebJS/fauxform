@@ -209,6 +209,101 @@ def test_cancelled_job_reports_cancelled_documents(
     assert [doc["status"] for doc in body["docs"]] == ["cancelled", "cancelled"]
 
 
+def test_run_job_keeps_same_named_inputs_distinct(tmp_path: Path) -> None:
+    first_dir = tmp_path / "first"
+    second_dir = tmp_path / "second"
+    first_dir.mkdir()
+    second_dir.mkdir()
+    first_pdf = first_dir / "form.pdf"
+    second_pdf = second_dir / "form.pdf"
+    _make_pdf(first_pdf, "Alice Smith")
+    _make_pdf(second_pdf, "Bob Jones")
+    config = _write_config(tmp_path, first_pdf, "duplicate-names")
+    out = tmp_path / "out"
+
+    client = TestClient(create_app(config))
+    response = client.post(
+        "/api/run",
+        json={
+            "inputs": [str(first_pdf), str(second_pdf)],
+            "seed": 1,
+            "out": str(out),
+        },
+    )
+    assert response.status_code == 200, response.text
+    body = _wait_for_job(client, response.json()["job_id"])
+    assert body["state"] == "done", body.get("error")
+
+    run_dir = Path(body["run_dir"])
+    records = [
+        json.loads(line)
+        for line in (run_dir / "manifest.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert [Path(record["input_path"]) for record in records] == [
+        first_pdf.resolve(),
+        second_pdf.resolve(),
+    ]
+    outputs = [record["output"] for record in records]
+    assert len(set(outputs)) == 2
+    assert all((run_dir / output).exists() for output in outputs)
+
+
+def test_a_late_cancel_does_not_rewrite_a_finished_job(
+    tmp_path: Path, monkeypatch
+) -> None:
+    pdf = tmp_path / "form.pdf"
+    _make_pdf(pdf)
+    config = _write_config(tmp_path, pdf, "late-cancel")
+    import formmask_api.app as app_module
+
+    def fake_run_batch(config, config_dir, input_paths, out_dir, seed, **kwargs):
+        records = []
+        for index, input_path in enumerate(input_paths):
+            record = {
+                "manifest_version": 2,
+                "input": input_path.name,
+                "input_path": str(input_path.resolve()),
+                "output": "",
+                "page_count": 0,
+                "pages": [],
+                "status": "done",
+                "fields": [],
+                "warnings": [],
+                "elapsed_s": 0.0,
+            }
+            records.append(record)
+            progress = kwargs.get("progress")
+            if progress is not None:
+                progress(
+                    {"index": index, "total": len(input_paths), "record": record}
+                )
+        return records
+
+    monkeypatch.setattr(app_module, "run_batch", fake_run_batch)
+    client = TestClient(create_app(config))
+    original_write = app_module.write_manifest
+
+    def late_cancel(records, out_dir, *, append=False):
+        # Simulate Cancel landing after every record has finished but before
+        # the worker assigns the final job state.
+        for job in client.app.state.jobs.values():
+            job.cancel_event.set()
+        return original_write(records, out_dir, append=append)
+
+    monkeypatch.setattr(app_module, "write_manifest", late_cancel)
+
+    response = client.post(
+        "/api/run",
+        json={"inputs": [str(pdf)], "seed": 1, "out": str(tmp_path / "out")},
+    )
+    assert response.status_code == 200, response.text
+    body = _wait_for_job(client, response.json()["job_id"])
+
+    assert body["state"] == "done", body
+    assert [doc["status"] for doc in body["docs"]] == ["done"]
+
+
 def test_pdf_list_can_follow_a_non_active_config(tmp_path: Path) -> None:
     active_dir = tmp_path / "active"
     requested_dir = tmp_path / "requested"
