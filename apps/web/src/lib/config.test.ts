@@ -107,6 +107,26 @@ describe("config helpers", () => {
     expect(payload.fields[0].page_type).toBe("summary");
   });
 
+  it("drops recognition rules without a condition when saving", () => {
+    const payload = buildSavePayload(
+      {
+        ...v2,
+        recognition: {
+          ...v2.recognition,
+          rules: [
+            { page_type: "summary", text_any: ["Summary"] },
+            { page_type: "detail", text_any: [], text_all: [] },
+          ],
+        },
+      },
+      v2.fields,
+    );
+
+    expect(payload.recognition?.rules).toEqual([
+      { page_type: "summary", text_any: ["Summary"] },
+    ]);
+  });
+
   it("pins the annotator to the reference page for both versions", () => {
     expect(annotatorPageFor(v1, "page_1", 2)).toBe(1);
     expect(annotatorPageFor({ ...v1, reference: { ...v1.reference, page: 2 } }, "page_1", 1)).toBe(

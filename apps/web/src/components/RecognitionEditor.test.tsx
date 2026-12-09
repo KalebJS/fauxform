@@ -62,7 +62,7 @@ describe("RecognitionEditor", () => {
     );
   });
 
-  it("adds and removes rules and sequence steps", () => {
+  it("only creates a rule after a condition is entered", () => {
     const onChange = vi.fn();
     render(
       <RecognitionEditor
@@ -73,12 +73,47 @@ describe("RecognitionEditor", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Add rule" }));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByText("new rule")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("New rule Any text"), {
+      target: { value: "Balance due" },
+    });
     expect(onChange).toHaveBeenLastCalledWith({
       rules: [
         { page_type: "summary", text_any: ["Statement"] },
-        { page_type: "summary", text_any: [], text_all: [] },
+        { page_type: "summary", text_any: ["Balance due"] },
       ],
     });
+    expect(screen.queryByText("new rule")).not.toBeInTheDocument();
+  });
+
+  it("removes a rule when its last condition is cleared", () => {
+    const onChange = vi.fn();
+    render(
+      <RecognitionEditor
+        recognition={recognition()}
+        pageTypes={pageTypes}
+        onChange={onChange}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText("Rule 1 Any text"), {
+      target: { value: "" },
+    });
+
+    expect(onChange).toHaveBeenLastCalledWith({ rules: [] });
+  });
+
+  it("adds and removes sequence steps", () => {
+    const onChange = vi.fn();
+    render(
+      <RecognitionEditor
+        recognition={recognition()}
+        pageTypes={pageTypes}
+        onChange={onChange}
+      />,
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Add step" }));
     expect(onChange).toHaveBeenLastCalledWith({

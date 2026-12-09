@@ -5,6 +5,7 @@ import type {
   Generator,
   ReferenceConfig,
 } from "@/api/types";
+import { ruleHasCondition } from "@/lib/template";
 
 export function isV2Config(config: ConfigRaw | null | undefined): boolean {
   if (!config) return false;
@@ -183,6 +184,13 @@ export function buildSavePayload(
 ): ConfigRaw {
   const payload = cleanValue(raw) as ConfigRaw;
   payload.fields = fields.map(cleanField);
+  const rules = payload.recognition?.rules;
+  if (Array.isArray(rules)) {
+    payload.recognition = {
+      ...payload.recognition,
+      rules: rules.filter(ruleHasCondition),
+    };
+  }
   delete (payload as unknown as { path?: unknown }).path;
   delete (payload as unknown as { valid?: unknown }).valid;
   delete (payload as unknown as { validation_error?: unknown }).validation_error;

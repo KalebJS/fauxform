@@ -17,6 +17,7 @@ import {
   pageMapEntries,
   pageMapObject,
   parseLines,
+  ruleHasCondition,
   sequenceEntry,
   sequenceRow,
 } from "@/lib/template";
@@ -130,16 +131,28 @@ export function RecognitionEditor({
   const pageTypeNames = pageTypes.map(([name]) => name);
   const fallbackPageType = pageTypeNames[0] ?? "page_1";
   const mapRows = pageMapEntries(pageMap);
+  const [draftPageType, setDraftPageType] = useState<string | null>(null);
 
   const updateRule = (index: number, key: RuleKey, values: string[]) => {
-    const next = rules.map((rule, candidate) => {
-      if (candidate !== index) return rule;
-      const copy = { ...rule };
-      if (values.length) copy[key] = values;
-      else delete copy[key];
-      return copy;
-    });
+    const next = rules
+      .map((rule, candidate) => {
+        if (candidate !== index) return rule;
+        const copy = { ...rule };
+        if (values.length) copy[key] = values;
+        else delete copy[key];
+        return copy;
+      })
+      // Clearing the last condition would leave a rule that can never match.
+      .filter(ruleHasCondition);
     onChange({ rules: next });
+  };
+
+  const commitDraftRule = (key: RuleKey, values: string[]) => {
+    if (!values.length || draftPageType === null) return;
+    onChange({
+      rules: [...rules, { page_type: draftPageType, [key]: values }],
+    });
+    setDraftPageType(null);
   };
 
   const updateSequence = (
@@ -231,14 +244,8 @@ export function RecognitionEditor({
             <Button
               size="xs"
               variant="ghost"
-              onClick={() =>
-                onChange({
-                  rules: [
-                    ...rules,
-                    { page_type: fallbackPageType, text_any: [], text_all: [] },
-                  ],
-                })
-              }
+              disabled={draftPageType !== null}
+              onClick={() => setDraftPageType(fallbackPageType)}
             >
               <Plus className="h-3 w-3" />
               Add rule
@@ -302,6 +309,47 @@ export function RecognitionEditor({
           ) : (
             <div className="text-[11px] text-muted">No text rules.</div>
           )}
+          {draftPageType !== null ? (
+            <div className="mt-2 rounded-md border border-dashed border-line bg-slate-50/60 p-2.5">
+              <div className="mb-2 flex items-center gap-2">
+                <Badge tone="info">new rule</Badge>
+                <Select
+                  aria-label="New rule page type"
+                  className="w-44"
+                  value={draftPageType}
+                  onChange={(event) => setDraftPageType(event.target.value)}
+                >
+                  {pageTypeNames.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </Select>
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  className="ml-auto text-bad hover:bg-bad-soft"
+                  aria-label="Cancel new rule"
+                  onClick={() => setDraftPageType(null)}
+                >
+                  <Trash2 className="h-3 w-3" />
+                </Button>
+              </div>
+              <p className="text-[11px] text-muted">
+                Enter at least one condition to create the rule.
+              </p>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                {RULE_KEYS.map(([key, label]) => (
+                  <LinesEditor
+                    key={key}
+                    label={`New rule ${label}`}
+                    values={[]}
+                    onChange={(values) => commitDraftRule(key, values)}
+                  />
+                ))}
+              </div>
+            </div>
+          ) : null}
         </div>
 
         <div>

@@ -1,5 +1,22 @@
 export type SequenceEntry = string | Record<string, unknown>;
 
+export const RULE_CONDITION_KEYS = [
+  "text_any",
+  "text_all",
+  "text_none",
+  "regex",
+] as const;
+
+/** A recognition rule with no text/regex condition can never match anything. */
+export function ruleHasCondition(rule: unknown): boolean {
+  if (!rule || typeof rule !== "object") return false;
+  const record = rule as Record<string, unknown>;
+  return RULE_CONDITION_KEYS.some((key) => {
+    const value = record[key];
+    return Array.isArray(value) && value.length > 0;
+  });
+}
+
 export type SequenceRow = {
   pageType: string;
   repeat: boolean;
