@@ -27,6 +27,7 @@ def _config(tmp_path: Path, pdf: Path) -> Path:
                 "name": "stage_test",
                 "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
                 "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
+                "preprocess": {"crop": "content"},
                 "fields": [
                     {
                         "name": "holder_name",

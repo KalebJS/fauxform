@@ -233,6 +233,34 @@ def test_v1_config_gets_a_single_page_template_and_keeps_defaults(tmp_path: Path
     assert config.recognition.sequence == []
 
 
+def test_default_crop_depends_on_config_version(tmp_path: Path) -> None:
+    v1 = load_config(
+        _write(
+            tmp_path,
+            {
+                "version": 1,
+                "name": "legacy",
+                "reference": {"pdf": "legacy.pdf", "page": 1, "dpi": 150},
+                "fields": [],
+            },
+        )
+    )
+    assert v1.preprocess.crop == "off"
+
+    v2 = load_config(
+        _write(
+            tmp_path,
+            {
+                "version": 2,
+                "name": "statement",
+                "reference": {"pdf": "statement.pdf", "pages": {"summary": 1}},
+                "fields": [],
+            },
+        )
+    )
+    assert v2.preprocess.crop == "content"
+
+
 def test_v2_example_parses() -> None:
     path = Path(__file__).resolve().parents[1] / "examples" / "v2" / "multipage.example.yaml"
 

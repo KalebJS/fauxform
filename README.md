@@ -93,9 +93,10 @@ uv run formmask run --config ~/docs/acct/acct.yaml \
 ```
 
 Output: `<name>.masked.pdf` per input, `manifest.jsonl`, `review.html`.
-Pages are normalized by default (orientation, optional perspective correction,
-content crop, raster deskew); `preprocess.crop: off` / `deskew: off` keeps the
-original geometry.
+Version 2 configs normalize pages by default (orientation, optional perspective
+correction, content crop, raster deskew). Version 1 configs preserve the page
+geometry unless `preprocess.crop: content` is set; orientation and raster deskew
+still apply.
 
 ## How it works
 

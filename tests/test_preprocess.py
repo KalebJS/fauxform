@@ -62,6 +62,7 @@ def _page_config(reference: Path, field_box: list[float], kind: str = "text") ->
         "name": "preprocess-test",
         "reference": {"pdf": str(reference), "page": 1, "dpi": 150},
         "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
+        "preprocess": {"crop": "content"},
         "fields": [
             {
                 "name": "holder_name",

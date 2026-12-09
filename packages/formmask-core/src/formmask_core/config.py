@@ -368,7 +368,15 @@ def _parse_pii(raw: dict[str, Any]) -> PiiConfig:
     )
 
 
-def _parse_preprocess(raw: dict[str, Any], defaults: dict[str, Any]) -> PreprocessConfig:
+def _parse_preprocess(
+    raw: dict[str, Any],
+    defaults: dict[str, Any],
+    version: int,
+) -> PreprocessConfig:
+    # Version 1 configs are the backward-compatible shape: preserve the page
+    # geometry unless preprocessing is explicitly requested.  Version 2 opts
+    # into document normalization (content crop) by default.
+    default_crop = "content" if version >= 2 else "off"
     perspective_quad = raw.get("perspective_quad")
     if perspective_quad is not None:
         if not isinstance(perspective_quad, (list, tuple)):
@@ -378,7 +386,7 @@ def _parse_preprocess(raw: dict[str, Any], defaults: dict[str, Any]) -> Preproce
         perspective_quad = [float(value) for value in perspective_quad]
     return PreprocessConfig(
         auto_rotate=bool(raw.get("auto_rotate", True)),
-        crop=str(raw.get("crop", "content")),
+        crop=str(raw.get("crop", default_crop)),
         deskew=str(raw.get("deskew", defaults.get("deskew", "straighten"))),
         perspective=bool(raw.get("perspective", False)),
         perspective_quad=perspective_quad,
@@ -395,16 +403,17 @@ def load_config(path: Path | str) -> Config:
 
     reference = raw.get("reference", {})
     defaults = raw.get("defaults", {})
+    version = int(raw.get("version", 1))
     page_templates = _parse_page_templates(reference)
     page_types = {template.page_type: template.reference_page for template in page_templates}
 
     fields = [_parse_field(fd, page_types) for fd in raw.get("fields", [])]
     recognition = _parse_recognition(raw.get("recognition", {}), page_types)
-    preprocess = _parse_preprocess(raw.get("preprocess", {}), defaults)
+    preprocess = _parse_preprocess(raw.get("preprocess", {}), defaults, version)
     pii = _parse_pii(raw.get("pii", {}))
 
     return Config(
-        version=int(raw.get("version", 1)),
+        version=version,
         name=raw.get("name", "untitled"),
         reference=reference,
         defaults=defaults,
