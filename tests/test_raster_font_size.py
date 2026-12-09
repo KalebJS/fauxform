@@ -13,7 +13,7 @@ from PIL import Image
 
 from formmask_cli import main as cli_main
 from formmask_core import pt_to_px
-from formmask_masking.engine import _raster_box_patch
+from formmask_masking.raster_layer import _raster_box_patch
 
 
 def _font_size_config(samples: Path, tmp_path: Path) -> Path:

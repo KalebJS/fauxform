@@ -1,0 +1,369 @@
+"""Per-field masking for text-layer and raster pages."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pymupdf
+
+from formmask_core.config import FieldConfig
+from formmask_core.render import box_intersects_image, page_has_text_layer, pt_to_px
+from formmask_generators import ValueCache, generate_value
+from formmask_masking.geometry import (
+    box_has_page_area as _box_has_page_area,
+)
+from formmask_masking.geometry import (
+    box_is_degenerate as _box_is_degenerate,
+)
+from formmask_masking.geometry import (
+    display_box_to_text_frame as _display_box_to_text_frame,
+)
+from formmask_masking.geometry import (
+    widgets_in_box as _widgets_in_box,
+)
+from formmask_masking.raster_layer import (
+    _composite_png,
+    _image_file_for_text_frame,
+    _insert_patch_image,
+    _paste_overlay_image,
+    _png_bytes_for_text_frame,
+    _raster_inpaint_and_draw,
+    _signature_png,
+)
+from formmask_masking.text_layer import (
+    _mask_text_path,
+    _redact_region_bands,
+    _redact_spans_in_box,
+)
+
+
+def _box_has_image_area(
+    box: list[float] | None,
+    page_img: np.ndarray,
+    dpi: int,
+) -> bool:
+    if _box_is_degenerate(box) or page_img is None or page_img.size == 0:
+        return False
+    height, width = page_img.shape[:2]
+    x0 = max(0, int(pt_to_px(float(box[0]), dpi)))
+    y0 = max(0, int(pt_to_px(float(box[1]), dpi)))
+    x1 = min(width, int(pt_to_px(float(box[2]), dpi)))
+    y1 = min(height, int(pt_to_px(float(box[3]), dpi)))
+    return x1 > x0 and y1 > y0
+
+
+def _remove_widgets_in_box(page: pymupdf.Page, box: list[float]) -> list[dict[str, str]]:
+    """Delete form widgets intersecting ``box`` and return their old values."""
+    widgets = _widgets_in_box(page, box)
+    values: list[dict[str, str]] = []
+    for widget in widgets:
+        try:
+            name = str(widget.field_name or "")
+        except Exception:  # noqa: BLE001 - malformed widgets should not abort masking
+            name = ""
+        try:
+            value = str(widget.field_value or "")
+        except Exception:  # noqa: BLE001
+            value = ""
+        values.append({"name": name, "value": value})
+        page.delete_widget(widget)
+    return values
+
+
+def process_field(
+    field: FieldConfig,
+    box: list[float],
+    cache: ValueCache,
+    page_img: np.ndarray | None,
+    page: pymupdf.Page,
+    dpi: int = 300,
+) -> dict[str, Any]:
+    """Apply masking for one field; return field manifest row."""
+    def base_row() -> dict[str, Any]:
+        return {
+            "name": field.name,
+            "page": field.page,
+            "kind": field.kind,
+            "box_ref": field.box,
+            "box_target": box,
+            "old_text": "",
+            "new_text": "",
+            "generator": field.generator.get("type", "blank"),
+            "status": "unknown",
+            "verify": field.verify,
+            "image_backed": True,
+            "visible_patch": False,
+            "old_widget_values": [],
+        }
+
+    if _box_is_degenerate(box):
+        row = base_row()
+        row["status"] = "degenerate-box"
+        return row, page_img
+    if not _box_has_image_area(box, page_img, dpi):
+        row = base_row()
+        row["status"] = "outside-page"
+        return row, page_img
+
+    old_text = page.get_textbox(pymupdf.Rect(box)).strip()
+    value = generate_value(field.name, field.generator, cache, old_text=old_text)
+    status = "unknown"
+    visible_patch = True
+
+    if field.kind == "blank":
+        ok = False
+        if page_has_text_layer(page) and old_text:
+            ok = _mask_text_path(page, box, old_text, "")
+            status = "erased" if ok else "erased-raster"
+        if not ok or not page_has_text_layer(page):
+            page_img = _raster_inpaint_and_draw(page_img, box, "", dpi=dpi, font_size_pt=field.font_size_pt)
+            status = "erased-raster"
+        new_text = ""
+    elif field.kind == "text":
+        if page_has_text_layer(page) and old_text:
+            ok = _mask_text_path(page, box, old_text, value)
+            if ok:
+                status = "replaced"
+                new_text = value
+            else:
+                page_img = _raster_inpaint_and_draw(page_img, box, value, dpi=dpi, font_size_pt=field.font_size_pt)
+                status = "replaced-raster"
+                new_text = value
+        else:
+            page_img = _raster_inpaint_and_draw(page_img, box, value, dpi=dpi, font_size_pt=field.font_size_pt)
+            status = "replaced-raster"
+            new_text = value
+    elif field.kind == "region":
+        page_img = _raster_inpaint_and_draw(
+            page_img, box, "", dpi=dpi, font_size_pt=field.font_size_pt
+        )
+        png = _signature_png(field, cache, box, dpi=dpi)
+        if png:
+            page_img = _composite_png(page_img, box, png, dpi=dpi)
+            status = "replaced-signature"
+        else:
+            status = "erased"
+        new_text = ""
+    elif field.kind == "overlay_image":
+        image_path = Path(field.generator.get("image", ""))
+        if image_path.exists():
+            page_img = _paste_overlay_image(page_img, box, image_path, dpi=dpi)
+            status = "overlay"
+            new_text = value
+        else:
+            status = "overlay-missing"
+            new_text = value
+            visible_patch = False
+
+    row = base_row()
+    row.update(
+        {
+            "old_text": old_text,
+            "new_text": new_text,
+            "status": status,
+            "visible_patch": visible_patch,
+        }
+    )
+    return row, page_img
+
+
+def process_field_text_layer(
+    field: FieldConfig,
+    box: list[float],
+    cache: ValueCache,
+    page: pymupdf.Page,
+    warnings: list[str],
+    dpi: int = 300,
+    image_backed: bool = False,
+) -> dict[str, Any]:
+    """Apply masking for one field on a text-layer page; return manifest row.
+
+    ``box`` is in the page's displayed frame.  PyMuPDF text and redaction APIs
+    expect the unrotated text frame, so boxes are converted before text
+    lookups and mapped back for patches.  Image-backed pages additionally get
+    a local inpainted patch so visible scan ink cannot survive an invisible OCR
+    text layer.
+    """
+    display_box = [float(value) for value in box]
+    text_box = _display_box_to_text_frame(page, display_box)
+    local_image_backed = image_backed or box_intersects_image(page, text_box)
+    image_backed = local_image_backed
+
+    def base_row() -> dict[str, Any]:
+        return {
+            "name": field.name,
+            "page": field.page,
+            "kind": field.kind,
+            "box_ref": field.box,
+            "box_target": display_box,
+            "old_text": "",
+            "new_text": "",
+            "generator": field.generator.get("type", "blank"),
+            "status": "unknown",
+            "raster_fallback": False,
+            "verify": field.verify,
+            "image_backed": image_backed,
+            "visible_patch": False,
+            "old_widget_values": [],
+        }
+
+    if _box_is_degenerate(display_box):
+        row = base_row()
+        row["status"] = "degenerate-box"
+        return row
+    if not _box_has_page_area(display_box, page):
+        row = base_row()
+        row["status"] = "outside-page"
+        return row
+
+    old_text = page.get_textbox(pymupdf.Rect(text_box)).strip()
+    widget_values = _remove_widgets_in_box(page, text_box)
+    value = generate_value(field.name, field.generator, cache, old_text=old_text)
+    status = "unknown"
+    new_text = ""
+    raster_fallback = False
+    visible_patch = False
+
+    if field.kind == "text":
+        ok = False
+        if old_text:
+            ok = _mask_text_path(
+                page,
+                text_box,
+                old_text,
+                value,
+                render_mode=3 if image_backed else 0,
+            )
+        if image_backed:
+            if old_text and not ok:
+                _redact_spans_in_box(page, text_box)
+            _insert_patch_image(
+                page,
+                display_box,
+                text_box,
+                value,
+                dpi=dpi,
+                font_size_pt=field.font_size_pt,
+            )
+            status = "replaced-raster"
+            new_text = value
+            raster_fallback = True
+            visible_patch = True
+        elif ok:
+            status = "replaced"
+            new_text = value
+        else:
+            if old_text:
+                _redact_spans_in_box(page, text_box)
+            _insert_patch_image(
+                page,
+                display_box,
+                text_box,
+                value,
+                dpi=dpi,
+                font_size_pt=field.font_size_pt,
+            )
+            status = "replaced-raster"
+            new_text = value
+            raster_fallback = True
+            visible_patch = True
+            warnings.append(f"field {field.name} fell back to raster patch on text page")
+    elif field.kind == "blank":
+        ok = False
+        if old_text:
+            ok = _mask_text_path(page, text_box, old_text, "")
+        if not ok:
+            ok = _redact_spans_in_box(page, text_box)
+        if image_backed:
+            _insert_patch_image(
+                page,
+                display_box,
+                text_box,
+                "",
+                dpi=dpi,
+                font_size_pt=field.font_size_pt,
+            )
+            status = "erased-raster"
+            new_text = ""
+            raster_fallback = True
+            visible_patch = True
+        elif ok:
+            status = "erased"
+            new_text = ""
+        else:
+            _insert_patch_image(
+                page,
+                display_box,
+                text_box,
+                "",
+                dpi=dpi,
+                font_size_pt=field.font_size_pt,
+            )
+            status = "erased-raster"
+            new_text = ""
+            raster_fallback = True
+            visible_patch = True
+            warnings.append(f"field {field.name} fell back to raster patch on text page")
+    elif field.kind == "region":
+        _redact_region_bands(
+            page,
+            text_box,
+            field.erase_graphics,
+            dpi=dpi,
+            font_size_pt=field.font_size_pt,
+            render_box=display_box,
+        )
+        png = _signature_png(field, cache, display_box, dpi=dpi)
+        if png:
+            page.insert_image(
+                pymupdf.Rect(text_box),
+                stream=_png_bytes_for_text_frame(page, png),
+            )
+            status = "replaced-signature"
+        else:
+            status = "erased"
+        new_text = ""
+        visible_patch = True
+    elif field.kind == "overlay_image":
+        image_path = Path(field.generator.get("image", ""))
+        if image_path.exists():
+            if old_text:
+                _redact_spans_in_box(page, text_box)
+            if image_backed:
+                _insert_patch_image(
+                    page,
+                    display_box,
+                    text_box,
+                    "",
+                    dpi=dpi,
+                    font_size_pt=field.font_size_pt,
+                )
+                visible_patch = True
+            page.insert_image(
+                pymupdf.Rect(text_box),
+                stream=_image_file_for_text_frame(page, image_path),
+            )
+            status = "overlay"
+            new_text = value
+        else:
+            status = "overlay-missing"
+            new_text = value
+            warnings.append(
+                f"field {field.name} overlay image is missing: "
+                f"{field.generator.get('image', '')}"
+            )
+
+    row = base_row()
+    row.update(
+        {
+            "old_text": old_text,
+            "new_text": new_text,
+            "status": status,
+            "raster_fallback": raster_fallback,
+            "visible_patch": visible_patch,
+            "old_widget_values": widget_values,
+        }
+    )
+    return row
