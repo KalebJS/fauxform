@@ -41,6 +41,8 @@ def test_workbench_exposes_pii_review_controls() -> None:
         'id="tab-pii"',
         'id="piidetector"',
         'id="piiscan"',
+        'id="piiqueue"',
+        'id="piiloadqueue"',
         'id="piitable"',
         'id="piiaccept"',
     ):

@@ -302,7 +302,8 @@ python -m spacy download en_core_web_lg
 ```
 
 The workbench PII tab and `POST /api/pii` / `POST /api/pii/accept` expose the
-same scan and explicit-accept flow.
+same scan and explicit-accept flow. The tab can also load a run's
+`pii_queue.jsonl`, matching the SPA review tab and the CLI `--queue` path.
 
 ## CLI
 
@@ -385,8 +386,9 @@ served inline (no CDN, no build step, no static directory). It covers:
   by document.
 - **Review** — full-width table of before/after crops with per-field checkboxes
   and a reviewed counter.
-- **PII** — scan the current page with regex or optional Presidio, inspect
-  candidate crops, and explicitly accept selected candidates into the config.
+- **PII** — scan the current page with regex or optional Presidio, or load a
+  run's `pii_queue.jsonl`; inspect candidate crops and explicitly accept
+  selected candidates into the config.
 
 ### Alpha React UI
 

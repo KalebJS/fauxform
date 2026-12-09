@@ -67,6 +67,7 @@ body.reviewmode #reviewtable img { max-height: 110px; }
 #piitable { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 8px; }
 #piitable th, #piitable td { border: 1px solid #ccc; padding: 4px; text-align: left; vertical-align: top; }
 #piitable img { max-height: 60px; max-width: 100%; display: block; }
+#piiqueue { width: 100%; padding: 4px 6px; margin-top: 2px; }
 #lightbox { position: fixed; inset: 0; background: rgba(0,0,0,0.85); display: none; align-items: center; justify-content: center; z-index: 200; flex-direction: column; padding: 20px; }
 #lightbox img { max-width: 90%; max-height: 70%; background: #fff; }
 #lightbox pre { background: #fff; padding: 10px; max-width: 80%; max-height: 25%; overflow: auto; font-size: 11px; margin-top: 10px; }
@@ -146,6 +147,9 @@ body.reviewmode #reviewtable img { max-height: 110px; }
           <option value="presidio">presidio (optional extra)</option>
         </select>
         <button class="secbtn" id="piiscan">Scan current page for PII</button>
+        <label style="font-size:12px;display:block;margin-top:8px">Or load a run queue</label>
+        <input id="piiqueue" placeholder="run output directory">
+        <button class="secbtn" id="piiloadqueue">Load pii_queue.jsonl</button>
         <div id="piisummary" style="font-size:12px;margin:8px 0"></div>
         <table id="piitable"></table>
         <button class="secbtn" id="piiaccept" disabled>Accept selected as fields</button>
@@ -177,6 +181,7 @@ const state = {
   job: null,
   lastOut: localStorage.getItem('formmask.lastOut') || './out',
   piiCandidates: [],
+  piiSource: 'scan',
 };
 const gens = ['person_name','first_name','last_name','email','phone','digits','date','address','company','pick','constant','blank','signature_scribble'];
 
@@ -666,21 +671,26 @@ function updatePiiAccept() {
 }
 function renderPii(result) {
   const candidates = state.piiCandidates;
+  const queued = state.piiSource === 'queue';
   const table = $('piitable');
   if (!candidates.length) {
     table.innerHTML = '';
-    $('piisummary').textContent = result ? 'No PII candidates on this page.' : 'PII scan failed.';
+    $('piisummary').textContent = result
+      ? (queued ? 'No queued PII candidates.' : 'No PII candidates on this page.')
+      : (queued ? 'Could not load the PII queue.' : 'PII scan failed.');
     $('piiaccept').disabled = true;
     return;
   }
   const page = (result && result.data && result.data.page) || state.page;
   const ready = candidates.filter(c => (c.box_ref || []).length === 4).length;
-  $('piisummary').textContent = `${candidates.length} candidate(s), ${ready} field-ready`;
+  $('piisummary').textContent = `${candidates.length} ${queued ? 'queued ' : ''}candidate(s), ${ready} field-ready`;
   let html = '<thead><tr><th></th><th>type</th><th>score</th><th>text</th><th>crop</th></tr></thead><tbody>';
   candidates.forEach((c, i) => {
-    const box = (c.box_source && c.box_source.length === 4 ? c.box_source : c.box).join(',');
-    const crop = box
-      ? `<img src="/api/crop?pdf=${enc(state.reference.pdf)}&page=${c.page || page}&box=${enc(box)}&dpi=200&pad=4">`
+    const rawBox = c.box_source && c.box_source.length === 4 ? c.box_source : c.box;
+    const box = rawBox && rawBox.length === 4 ? rawBox.join(',') : '';
+    const pdf = c.input_path || state.reference.pdf;
+    const crop = box && pdf
+      ? `<img src="/api/crop?pdf=${enc(pdf)}&page=${c.page || page}&box=${enc(box)}&dpi=200&pad=4">`
       : '';
     const mapped = (c.box_ref || []).length === 4;
     html += `<tr><td><input type="checkbox" class="piicb" data-index="${i}" ${mapped ? '' : 'disabled'}></td>` +
@@ -705,14 +715,36 @@ async function scanPii() {
       body: JSON.stringify({config: state.configPath || undefined, pdf, page: state.page, detector: $('piidetector').value}),
     });
     const result = await r.json();
+    state.piiSource = 'scan';
     state.piiCandidates = (result.data && result.data.candidates) || [];
     renderPii(result);
     result.warnings.forEach(toast);
   } catch (e) {
+    state.piiSource = 'scan';
     state.piiCandidates = [];
     renderPii(null);
   } finally {
     $('piiscan').disabled = false;
+  }
+}
+async function loadPiiQueue() {
+  const out = $('piiqueue').value.trim();
+  if (!out) { toast('enter a run output directory'); return; }
+  $('piiloadqueue').disabled = true;
+  $('piisummary').textContent = 'loading queue…';
+  try {
+    const r = await api('/api/pii/queue?out=' + enc(out));
+    const rows = await r.json();
+    if (!Array.isArray(rows)) throw new Error(rows.error || 'invalid queue');
+    state.piiSource = 'queue';
+    state.piiCandidates = rows;
+    renderPii({data: {page: state.page}});
+  } catch (e) {
+    state.piiSource = 'queue';
+    state.piiCandidates = [];
+    renderPii(null);
+  } finally {
+    $('piiloadqueue').disabled = false;
   }
 }
 async function acceptPii() {
@@ -730,11 +762,18 @@ async function acceptPii() {
     const skipped = (result.skipped || []).length;
     toast(`accepted ${added} field(s)` + (skipped ? `, ${skipped} duplicate(s) skipped` : ''));
     await loadConfig();
-    await scanPii();
+    if (state.piiSource === 'queue') {
+      state.piiCandidates = state.piiCandidates.filter(c => !selected.includes(c));
+      renderPii({data: {page: state.page}});
+    } else {
+      await scanPii();
+    }
   } catch (e) {}
 }
 function setupPii() {
+  $('piiqueue').value = state.lastOut;
   $('piiscan').onclick = scanPii;
+  $('piiloadqueue').onclick = loadPiiQueue;
   $('piiaccept').onclick = acceptPii;
 }
 
