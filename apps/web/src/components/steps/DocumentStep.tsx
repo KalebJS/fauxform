@@ -79,6 +79,11 @@ export function DocumentStep() {
       return;
     }
     config.updateReference(changeReferencePdf(config.raw, configPdf));
+    if (config.isV2 && config.fields.some((field) => Boolean(field.page_type))) {
+      toast.warning(
+        "Page-type reference pages were kept; verify each mapping for the new PDF before running.",
+      );
+    }
     void navigate({
       to: "/document",
       search: { ...search, pdf: configPdf, page: 1 },

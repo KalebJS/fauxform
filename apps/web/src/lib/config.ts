@@ -36,17 +36,17 @@ export function referencePageFor(config: ConfigRaw, pageType: string): number {
 /**
  * Patch that swaps the reference PDF.
  *
- * Page-type reference indices describe the old document, so drop them when the
- * PDF changes. Keeping them would route v2 fields to unrelated pages.
+ * v2 page-type reference indices are kept: dropping `reference.pages` while
+ * fields still carry `page_type` makes the next save fail with an unknown
+ * page type. The caller must verify the page mapping for the new PDF (and can
+ * remap page types in the template step); fields keep routing until then.
  */
 export function changeReferencePdf(
-  config: ConfigRaw,
+  _config: ConfigRaw,
   pdf: string,
   page = 1,
 ): Partial<ReferenceConfig> {
-  const patch: Partial<ReferenceConfig> = { pdf, page };
-  if (config.reference?.pdf !== pdf) patch.pages = undefined;
-  return patch;
+  return { pdf, page };
 }
 
 /**

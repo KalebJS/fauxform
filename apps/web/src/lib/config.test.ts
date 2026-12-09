@@ -82,15 +82,29 @@ describe("config helpers", () => {
     expect(fieldPage(field)).toBe(3);
   });
 
-  it("drops page-type references when the reference PDF changes", () => {
+  it("keeps page-type references when the reference PDF changes", () => {
     const same = changeReferencePdf(v2, "statement.pdf");
     expect("pages" in same).toBe(false);
 
     const changed = changeReferencePdf(v2, "replacement.pdf");
     expect(changed.pdf).toBe("replacement.pdf");
     expect(changed.page).toBe(1);
-    expect(changed.pages).toBeUndefined();
-    expect("pages" in changed).toBe(true);
+    expect("pages" in changed).toBe(false);
+
+    // Merging the patch must leave page types and field routing intact so the
+    // next save still validates.
+    const next = {
+      ...v2,
+      reference: { ...v2.reference, ...changed },
+    };
+    expect(isV2Config(next)).toBe(true);
+    expect(pageTypes(next)).toEqual([
+      ["summary", 1],
+      ["detail", 2],
+    ]);
+    const payload = buildSavePayload(next, next.fields);
+    expect(payload.reference.pages).toEqual({ summary: 1, detail: 2 });
+    expect(payload.fields[0].page_type).toBe("summary");
   });
 
   it("pins the v1 annotator to the reference page", () => {
