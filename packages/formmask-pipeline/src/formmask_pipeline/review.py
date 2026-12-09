@@ -52,8 +52,20 @@ def generate_review(out_dir: Path, input_dir: Path | None = None) -> Path:
     for rec in records:
         input_name = rec["input"]
         output_name = rec["output"]
+        # API runs keep before-crops in the original input file, which often
+        # lives outside the output root. Prefer the manifest's absolute
+        # input_path; fall back to the historical out-dir lookup.
         in_pdf = (input_dir or out_dir) / input_name
-        out_pdf = out_dir / output_name
+        recorded_input = rec.get("input_path")
+        if recorded_input:
+            candidate = Path(str(recorded_input))
+            if not candidate.is_absolute():
+                candidate = out_dir / candidate
+            if candidate.exists():
+                in_pdf = candidate
+        out_pdf = Path(output_name)
+        if not out_pdf.is_absolute():
+            out_pdf = out_dir / out_pdf
         input_is_output = not in_pdf.exists()
         if input_is_output:
             in_pdf = out_pdf

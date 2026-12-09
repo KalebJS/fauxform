@@ -123,3 +123,57 @@ def test_review_escapes_manifest_and_config_values(samples: Path, tmp_path: Path
     assert '&lt;script&gt;alert("field")&lt;/script&gt;' in html
     assert '<svg onload=alert(2)>' not in html
     assert '&lt;svg onload=alert(2)&gt;' in html
+
+
+def test_review_uses_manifest_input_path_outside_out_dir(tmp_path: Path) -> None:
+    """API-style output keeps the source PDF elsewhere; before/after must differ."""
+    import base64
+
+    import pymupdf
+
+    source = tmp_path / "incoming" / "form.pdf"
+    source.parent.mkdir()
+    doc = pymupdf.open()
+    page = doc.new_page(width=400, height=500)
+    page.insert_text((100, 100), "ALICE ORIGINAL", fontsize=14)
+    doc.save(str(source))
+    doc.close()
+
+    out = tmp_path / "out"
+    run_dir = out / "abc123"
+    run_dir.mkdir(parents=True)
+    masked = run_dir / "form.masked.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page(width=400, height=500)
+    page.insert_text((100, 100), "REPLACED VALUE", fontsize=14)
+    doc.save(str(masked))
+    doc.close()
+
+    record = {
+        "input": "form.pdf",
+        "input_path": str(source.resolve()),
+        "output": "abc123/form.masked.pdf",
+        "page_count": 1,
+        "fields": [
+            {
+                "name": "holder_name",
+                "page": 1,
+                "kind": "text",
+                "box_ref": [85, 80, 250, 115],
+                "box_target": [85, 80, 250, 115],
+                "box_source": [85, 80, 250, 115],
+                "old_text": "ALICE ORIGINAL",
+                "new_text": "REPLACED VALUE",
+                "status": "replaced",
+                "generator": "person_name",
+            }
+        ],
+        "verify": {"ok": True},
+    }
+    (out / "manifest.jsonl").write_text(json.dumps(record) + "\n", encoding="utf-8")
+
+    generate_review(out)
+    html = (out / "review.html").read_text(encoding="utf-8")
+    images = re.findall(r'<img class="crop" src="data:image/png;base64,([^"]+)"', html)
+    assert len(images) == 2
+    assert base64.b64decode(images[0]) != base64.b64decode(images[1])
