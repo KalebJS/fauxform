@@ -304,8 +304,10 @@ formmask pii --config form.yaml --queue out/pii_queue.jsonl
 formmask pii --config form.yaml --queue out/pii_queue.jsonl --accept 1,3
 ```
 
-`GET /api/pii/queue?out=DIR` returns the same rows for the workbench/SPA, and
-`POST /api/pii/accept` accepts selected rows as fields.
+The CLI writes the queue directly under `--out`. API runs write each job to
+`<out>/<job_id>/`, so their queue is `<out>/<job_id>/pii_queue.jsonl`; pass that
+job directory as `?out=DIR`. `GET /api/pii/queue?out=DIR` returns the rows for
+the workbench/SPA, and `POST /api/pii/accept` accepts selected rows as fields.
 
 Candidates carry three boxes in PDF points: `box_source` (raw input),
 `box_target` (normalized page) and `box_ref` (reference page). Only `box_ref`
@@ -323,7 +325,8 @@ python -m spacy download en_core_web_lg
 
 The workbench PII tab and `POST /api/pii` / `POST /api/pii/accept` expose the
 same scan and explicit-accept flow. The tab can also load a run's
-`pii_queue.jsonl`, matching the SPA review tab and the CLI `--queue` path.
+`pii_queue.jsonl` (for API jobs, from `<out>/<job_id>/`), matching the SPA review
+tab and the CLI `--queue` path.
 
 ## CLI
 
@@ -414,8 +417,8 @@ served inline (no CDN, no build step, no static directory). It covers:
 - **Review** — full-width table of before/after crops with per-field checkboxes
   and a reviewed counter.
 - **PII** — scan the current page with regex or optional Presidio, or load a
-  run's `pii_queue.jsonl`; inspect candidate crops and explicitly accept
-  selected candidates into the config.
+  run's `pii_queue.jsonl` (API jobs keep it in `<out>/<job_id>/`); inspect
+  candidate crops and explicitly accept selected candidates into the config.
 
 ### Alpha React UI
 

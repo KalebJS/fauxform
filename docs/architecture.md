@@ -347,8 +347,9 @@ is never auto-applied during a batch run.
 With `pii.scan_on_run: true`, `run` scans each page after recognition and
 writes candidates to `<out>/pii_queue.jsonl` and the manifest. The queue is
 advisory: `formmask pii --queue <out>/pii_queue.jsonl --accept ...` applies
-selected rows without rescanning, and `GET /api/pii/queue?out=` returns them
-to the workbench/SPA.
+selected rows without rescanning. API runs write each job under
+`<out>/<job_id>/`, so their queue is `<out>/<job_id>/pii_queue.jsonl`;
+`GET /api/pii/queue?out=<out>/<job_id>` returns it to the workbench/SPA.
 
 ## Feature roadmap
 
