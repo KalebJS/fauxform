@@ -95,6 +95,8 @@ Everything else uses the existing `/api/config`, `/api/pdfs`, `/api/page`,
 - The UI does not silently normalize anchors or generator options; edits are
   local until Save. Unsaved drafts survive step navigation and warn on unload;
   Run is blocked while the draft is dirty.
+- There is no Save As: Save writes the config path that was loaded. Copy a
+  sample config before opening it when you want to keep the original.
 
 ## Constraints
 
@@ -122,8 +124,8 @@ Manual alpha checklist:
 1. Load a v1 config, add or edit a field, save, run one input, review crops and
    the page inspector.
 2. Scan PII on the reference page and accept a field-ready candidate.
-3. Load `examples/v2/multipage.sample.yaml`, annotate a page type, save a copy,
-   run and review.
+3. Copy `examples/v2/multipage.sample.yaml` to a scratch path, load the copy,
+   annotate a page type, save, run and review.
 
 ## Deferred
 
