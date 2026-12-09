@@ -234,6 +234,12 @@ export function ReviewStep() {
                   manifest.refetch(),
                   piiQueue.refetch(),
                   queryClient.invalidateQueries({ queryKey: ["manifest"] }),
+                  // Accepted candidates were written to the config on disk.
+                  // Reload so a later Save cannot overwrite them with stale
+                  // in-memory fields. A dirty config is blocked earlier when
+                  // the target is the active config, and an unrelated target
+                  // leaves these unsaved edits alone.
+                  ...(config.dirty ? [] : [config.reload()]),
                 ]);
               }}
             />
