@@ -139,3 +139,63 @@ def test_run_without_scan_writes_no_queue(tmp_path: Path) -> None:
     record = json.loads((out / "manifest.jsonl").read_text(encoding="utf-8").splitlines()[0])
     assert record["pii_candidates"] == []
     assert not (out / "pii_queue.jsonl").exists()
+
+
+def test_run_scans_pii_on_page_without_configured_fields(tmp_path: Path) -> None:
+    pdf = tmp_path / "form.pdf"
+    _pdf(pdf)
+    config = tmp_path / "no_fields.yaml"
+    config.write_text(
+        yaml.safe_dump(
+            {
+                "version": 1,
+                "name": "pii_no_fields",
+                "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
+                "preprocess": {"auto_rotate": False, "crop": "off", "deskew": "off"},
+                "pii": {"scan_on_run": True, "detector": "regex"},
+                "fields": [],
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+    out = tmp_path / "out"
+
+    assert _run(config, pdf, out) == 0
+
+    record = json.loads(
+        (out / "manifest.jsonl").read_text(encoding="utf-8").splitlines()[0]
+    )
+    assert record["fields"] == []
+    assert record["pages"][0]["registration"] is not None
+    candidates = record["pii_candidates"]
+    assert candidates
+    assert all(len(item["box_ref"]) == 4 for item in candidates)
+
+    queue = [
+        json.loads(line)
+        for line in (out / "pii_queue.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert queue
+    assert all(len(item["box_ref"]) == 4 for item in queue)
+
+    assert (
+        cli_main(
+            [
+                "pii",
+                "--config",
+                str(config),
+                "--queue",
+                str(out / "pii_queue.jsonl"),
+                "--accept",
+                "all",
+            ]
+        )
+        == 0
+    )
+    updated = load_config(config)
+    accepted = [field for field in updated.fields if field.source == "auto_pii"]
+    assert accepted
+    assert all(len(field.box) == 4 for field in accepted)

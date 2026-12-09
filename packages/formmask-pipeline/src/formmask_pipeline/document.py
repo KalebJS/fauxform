@@ -292,12 +292,10 @@ def prepare_page(
         )
 
     prepared.reference_page = template.reference_page
-    fields = fields_for_target_page(config, page_number, match.page_type)
-    if not fields:
-        prepared.status = "no-fields"
-        return prepared
-
     reference_page = reference_doc[template.reference_page - 1]
+    fields = fields_for_target_page(config, page_number, match.page_type)
+    # Register every recognized page, even when it has no configured fields:
+    # PII discovery and previews need the reference mapping too.
     registration, resolved, field_warnings = _register_and_resolve(
         config,
         reference_page,
@@ -311,6 +309,10 @@ def prepare_page(
     )
     prepared.registration = registration
     prepared.warnings.extend(field_warnings)
+
+    if not fields:
+        prepared.status = "no-fields"
+        return prepared
 
     # A content crop must never cut through a configured field.  If it does,
     # retry once without cropping rather than silently mask the wrong region.
