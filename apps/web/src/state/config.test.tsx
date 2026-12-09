@@ -54,6 +54,31 @@ function response(name: string, path: string): ConfigResponse {
   };
 }
 
+function v2Response(path: string): ConfigResponse {
+  return {
+    version: 2,
+    name: "statement",
+    reference: {
+      pdf: "/tmp/statement.pdf",
+      dpi: 150,
+      pages: { summary: 1, detail: 2 },
+    },
+    recognition: { rules: [] },
+    fields: [
+      {
+        name: "holder_name",
+        page_type: "summary",
+        kind: "text",
+        box: [10, 20, 30, 40],
+        generator: { type: "person_name" },
+      },
+    ],
+    path,
+    valid: true,
+    validation_error: null,
+  };
+}
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((resolver) => {
@@ -82,6 +107,11 @@ function Probe() {
         preprocess
       </button>
       <button onClick={() => config.updatePii({ scan_on_run: true })}>pii</button>
+      <button
+        onClick={() => config.updateReference({ pdf: "/tmp/new.pdf", page: 1 })}
+      >
+        reference
+      </button>
       <button onClick={() => void config.reload()}>reload</button>
       <button onClick={() => void config.save()}>save</button>
     </div>
@@ -240,5 +270,28 @@ describe("ConfigProvider", () => {
     await waitFor(() =>
       expect(screen.getByTestId("path")).toHaveTextContent("/work/configs/form.yaml"),
     );
+  });
+
+  it("keeps v2 page types when the reference PDF changes before save", async () => {
+    routerState.config = "v2.yaml";
+    mockedConfig.mockResolvedValueOnce(v2Response("v2.yaml"));
+    mockedSave.mockResolvedValueOnce({ ok: true, path: "v2.yaml" });
+
+    render(
+      <ConfigProvider>
+        <Probe />
+      </ConfigProvider>,
+    );
+    await screen.findByText("statement");
+
+    fireEvent.click(screen.getByRole("button", { name: "reference" }));
+    fireEvent.click(screen.getByRole("button", { name: "save" }));
+    await waitFor(() => expect(mockedSave).toHaveBeenCalledTimes(1));
+
+    const [, payload] = mockedSave.mock.calls[0];
+    expect(payload.version).toBe(2);
+    expect(payload.reference.pdf).toBe("/tmp/new.pdf");
+    expect(payload.reference.pages).toEqual({ summary: 1, detail: 2 });
+    expect(payload.fields[0].page_type).toBe("summary");
   });
 });

@@ -519,6 +519,63 @@ def test_api_config_post_preserves_v2_keys(tmp_path: Path) -> None:
     assert saved["fields"][0]["font_size_pt"] == 11.5
 
 
+def test_v2_reference_change_saves_and_validates(tmp_path: Path) -> None:
+    pdf = tmp_path / "statement.pdf"
+    replacement = tmp_path / "replacement.pdf"
+    for path in (pdf, replacement):
+        doc = pymupdf.open()
+        doc.new_page(width=612, height=792)
+        doc.new_page(width=612, height=792)
+        doc.save(str(path))
+        doc.close()
+
+    config_path = tmp_path / "v2.yaml"
+    config_path.write_text(
+        yaml.safe_dump(
+            {
+                "version": 2,
+                "name": "statement",
+                "reference": {
+                    "pdf": str(pdf),
+                    "dpi": 150,
+                    "pages": {"summary": 1, "detail": 2},
+                },
+                "recognition": {"ocr": "never", "rules": []},
+                "preprocess": {"deskew": "off", "crop": "off"},
+                "fields": [
+                    {
+                        "name": "holder",
+                        "page_type": "summary",
+                        "kind": "text",
+                        "box": [10, 10, 100, 30],
+                        "generator": {"type": "person_name"},
+                    }
+                ],
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+
+    client = TestClient(create_app(config_path))
+    body = client.get("/api/config").json()
+    assert body["valid"] is True
+
+    # What DocumentStep does through changeReferencePdf: swap the PDF and keep
+    # the page-type reference map.
+    body["reference"]["pdf"] = str(replacement)
+    body["reference"]["page"] = 1
+    response = client.post("/api/config", json=body)
+    assert response.status_code == 200, response.text
+
+    loaded = client.get("/api/config").json()
+    assert loaded["valid"] is True, loaded.get("validation_error")
+    assert loaded["validation_error"] is None
+    assert loaded["reference"]["pdf"] == str(replacement)
+    assert loaded["reference"]["pages"] == {"summary": 1, "detail": 2}
+    assert loaded["fields"][0]["page_type"] == "summary"
+
+
 def test_inline_pii_accept_guards_unsaved_config() -> None:
     html = TestClient(create_app(None)).get("/").text
     assert "save or discard config changes before accepting PII" in html
