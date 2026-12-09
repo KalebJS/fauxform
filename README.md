@@ -259,6 +259,22 @@ JS UI served inline (no CDN, no build step, no static directory). It covers:
   by document.
 - **Review** — full-width table of before/after crops with per-field checkboxes
   and a reviewed counter.
+- **Pipeline inspector** at `/pipeline` — run one input through the multi-page
+  `DocumentPipeline`, browse its manifest page records, see recognition and
+  per-page registration metrics, and overlay masked field boxes on before/after
+  pages.
+
+To exercise the v2 routing immediately (from the repo root):
+
+```bash
+python samples/make_samples.py
+uv run formmask serve --config examples/v2/multipage.sample.yaml --port 8765
+# open http://127.0.0.1:8765/pipeline
+```
+
+The inspector also loads any existing output directory that contains a
+`manifest.jsonl`, so `formmask run --review` output can be inspected after the
+fact.
 
 API routes: `/api/config`, `/api/pdfs`, `/api/page`, `/api/crop`, `/api/run`,
 `/api/run/{job_id}`, `/api/job/{job_id}/cancel`, `/api/manifest`.

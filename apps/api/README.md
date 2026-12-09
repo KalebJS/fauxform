@@ -9,6 +9,15 @@ python -m formmask_api --config examples/form4471c.yaml
 ```
 
 The API binds `127.0.0.1` only. `app.py` contains the routes, `ui.py` holds the
-temporary inline workbench HTML, and `jobs.py` holds background job state.
-The future React SPA in `apps/web` will consume the same `/api/*` routes and
-replace `ui.py`; CORS is preconfigured for Vite on port 5173.
+temporary inline workbench HTML, `pipeline_ui.py` holds the multi-page inspector
+served at `/pipeline`, and `jobs.py` holds background job state. The future
+React SPA in `apps/web` will consume the same `/api/*` routes and replace the
+inline pages; CORS is preconfigured for Vite on port 5173.
+
+For the live pipeline inspector:
+
+```bash
+python samples/make_samples.py
+formmask-api --config examples/v2/multipage.sample.yaml --port 8765
+# open /pipeline
+```

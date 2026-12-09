@@ -542,6 +542,39 @@ def test_explicit_v2_page_pins_field_to_one_target_page(
     assert record["fields"][0]["page"] == 3
 
 
+def test_runnable_v2_sample_config(tmp_path: Path, multipage_pdf: Path) -> None:
+    root = Path(__file__).resolve().parents[1]
+    config_path = root / "examples" / "v2" / "multipage.sample.yaml"
+    config = load_config(config_path)
+    assert set(config.reference_pages) == {"summary", "transactions", "signature"}
+
+    out = tmp_path / "out"
+    assert (
+        cli_main(
+            [
+                "run",
+                "--config",
+                str(config_path),
+                "--input",
+                str(multipage_pdf),
+                "--out",
+                str(out),
+                "--seed",
+                "7",
+            ]
+        )
+        == 0
+    )
+    record = _read_manifest(out)
+    assert [page["page_type"] for page in record["pages"]] == [
+        "summary",
+        "transactions",
+        "transactions",
+        "signature",
+    ]
+    assert record["verify"]["old_removed"] is True
+
+
 def test_v2_anchors_and_doctor_use_page_type_reference_pages(
     tmp_path: Path,
     multipage_pdf: Path,

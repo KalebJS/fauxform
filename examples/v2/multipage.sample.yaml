@@ -1,0 +1,81 @@
+# Runnable multi-page sample for the local pipeline inspector.
+#
+# Generate the fixture first (from the repo root):
+#   python samples/make_samples.py
+#
+# Then:
+#   formmask serve --config examples/v2/multipage.sample.yaml
+#   open http://127.0.0.1:8765/pipeline
+#
+# reference.pdf resolves against the process cwd, so run from the repo root.
+version: 2
+name: multipage-sample
+reference:
+  pdf: samples/multipage_statement.pdf
+  dpi: 150
+  pages:
+    summary: 1
+    transactions: 2
+    signature: 4
+
+recognition:
+  rules:
+    - page_type: summary
+      text_any: ["Account summary"]
+      text_none: ["Transactions"]
+    - page_type: transactions
+      text_any: ["Transactions"]
+    - page_type: signature
+      text_any: ["Authorized signer"]
+  sequence:
+    - page_type: summary
+    - page_type: transactions
+      repeat: true
+    - page_type: signature
+  min_confidence: 0.6
+
+preprocess:
+  deskew: straighten
+
+fields:
+  - name: holder_name
+    page_type: summary
+    kind: text
+    box: [230, 177, 300, 195]
+    generator: {type: person_name, key: holder}
+  - name: account_number
+    page_type: summary
+    kind: text
+    box: [230, 207, 320, 225]
+    generator: {type: digits, groups: [4, 4, 4]}
+  - name: current_balance
+    page_type: summary
+    kind: text
+    box: [230, 237, 320, 255]
+    generator: {type: constant, value: "$7,777.77"}
+  - name: beginning_balance
+    page_type: transactions
+    kind: text
+    box: [230, 147, 300, 165]
+    generator: {type: constant, value: "$9,999.99"}
+  - name: merchant
+    page_type: transactions
+    kind: text
+    box: [230, 177, 320, 195]
+    generator: {type: company}
+  - name: signer_name
+    page_type: signature
+    kind: text
+    box: [230, 147, 305, 165]
+    generator: {type: person_name, key: holder}
+  - name: signature_date
+    page_type: signature
+    kind: text
+    box: [230, 177, 320, 195]
+    generator: {type: date, format: "%m/%d/%Y"}
+  - name: signature
+    page_type: signature
+    kind: region
+    box: [232, 310, 500, 340]
+    generator: {type: signature_scribble}
+    erase_graphics: bands

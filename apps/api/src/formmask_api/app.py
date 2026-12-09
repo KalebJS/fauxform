@@ -18,6 +18,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from PIL import Image
 
 from formmask_api.jobs import Job
+from formmask_api.pipeline_ui import HTML as PIPELINE_HTML
 from formmask_api.ui import HTML
 from formmask_core import __version__
 from formmask_core.config import load_config, save_config
@@ -102,6 +103,10 @@ def create_app(config_path: Path | None = None) -> FastAPI:
     @app.get("/", response_class=HTMLResponse)
     def index() -> str:
         return HTML
+
+    @app.get("/pipeline", response_class=HTMLResponse)
+    def pipeline_inspector() -> str:
+        return PIPELINE_HTML
 
     @app.get("/api/pdfs")
     def pdfs(dir_: str | None = Query(None, alias="dir")) -> list[dict[str, str]]:
