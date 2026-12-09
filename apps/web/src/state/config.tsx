@@ -81,8 +81,10 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     setError(null);
     try {
       const response = await api.config(path);
+      const loadedFields = Array.isArray(response.fields) ? response.fields : [];
       setRaw(stripResponse(response));
-      setFields(Array.isArray(response.fields) ? response.fields : []);
+      fieldsRef.current = loadedFields;
+      setFields(loadedFields);
       setConfigPath(response.path);
       setValid(response.valid !== false);
       setValidationError(response.validation_error ?? null);
@@ -119,21 +121,24 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   }, [dirty]);
 
   const updateField = useCallback((index: number, patch: Partial<FieldConfig>) => {
-    setFields((previous) =>
-      previous.map((field, candidate) =>
+    setFields((previous) => {
+      const next = previous.map((field, candidate) =>
         candidate === index ? { ...field, ...patch } : field,
-      ),
-    );
+      );
+      fieldsRef.current = next;
+      return next;
+    });
     setDirty(true);
   }, []);
 
   const updateReference = useCallback((patch: Partial<ReferenceConfig>) => {
     setRaw((previous) => {
       if (!previous) return previous;
-      return {
-        ...previous,
-        reference: { ...previous.reference, ...patch },
-      };
+      const reference = { ...previous.reference, ...patch };
+      for (const key of Object.keys(reference)) {
+        if (reference[key] === undefined) delete reference[key];
+      }
+      return { ...previous, reference };
     });
     setDirty(true);
   }, []);
@@ -147,7 +152,9 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const deleteField = useCallback((index: number) => {
-    setFields((previous) => previous.filter((_, candidate) => candidate !== index));
+    const next = fieldsRef.current.filter((_, candidate) => candidate !== index);
+    fieldsRef.current = next;
+    setFields(next);
     setSelected((previous) => {
       if (previous === index) return -1;
       if (previous > index) return previous - 1;
@@ -169,24 +176,27 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const clearFields = useCallback(() => {
+    fieldsRef.current = [];
     setFields([]);
     setSelected(-1);
     setDirty(true);
   }, []);
 
   const sortFields = useCallback(() => {
-    setFields((previous) => {
-      const next = [...previous];
-      next.sort((a, b) => {
-        const ay = Number(a.box?.[1] ?? 0);
-        const by = Number(b.box?.[1] ?? 0);
-        if (ay !== by) return ay - by;
-        return Number(a.box?.[0] ?? 0) - Number(b.box?.[0] ?? 0);
-      });
-      return next;
+    const previous = fieldsRef.current;
+    const selectedField = selected >= 0 ? previous[selected] : undefined;
+    const next = [...previous];
+    next.sort((a, b) => {
+      const ay = Number(a.box?.[1] ?? 0);
+      const by = Number(b.box?.[1] ?? 0);
+      if (ay !== by) return ay - by;
+      return Number(a.box?.[0] ?? 0) - Number(b.box?.[0] ?? 0);
     });
+    fieldsRef.current = next;
+    setFields(next);
+    setSelected(selectedField ? next.indexOf(selectedField) : -1);
     setDirty(true);
-  }, []);
+  }, [selected]);
 
   const save = useCallback(
     async (path?: string | null) => {

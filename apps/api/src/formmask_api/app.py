@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import shutil
 import threading
 import time
 import uuid
@@ -24,6 +26,14 @@ from formmask_core import PipelineContext, __version__
 from formmask_core.config import load_config, save_config
 from formmask_core.manifest import write_manifest
 from formmask_pipeline import accept_candidates, run_batch, run_stage
+
+
+def _config_relative(path: Path) -> str:
+    """Path as the config sees it: relative to the API process cwd."""
+    try:
+        return os.path.relpath(path.resolve(), Path.cwd())
+    except ValueError:  # different drive on Windows
+        return str(path.resolve())
 
 
 def _pdf_candidates(dir_: str | None, config_pdf: Path | None) -> list[dict[str, str]]:
@@ -50,7 +60,13 @@ def _pdf_candidates(dir_: str | None, config_pdf: Path | None) -> list[dict[str,
         key = str(p.resolve())
         if key not in seen and not p.name.lower().endswith(".masked.pdf"):
             seen.add(key)
-            out.append({"path": key, "name": p.name})
+            out.append(
+                {
+                    "path": key,
+                    "name": p.name,
+                    "relative": _config_relative(p),
+                }
+            )
     return out
 
 
@@ -109,12 +125,18 @@ def create_app(config_path: Path | None = None) -> FastAPI:
         return PIPELINE_HTML
 
     @app.get("/api/pdfs")
-    def pdfs(dir_: str | None = Query(None, alias="dir")) -> list[dict[str, str]]:
+    def pdfs(
+        dir_: str | None = Query(None, alias="dir"),
+        config: str | None = Query(None),
+    ) -> list[dict[str, str]]:
+        config_path = Path(config) if config else app.state.config_path
         config_pdf: Path | None = None
-        if app.state.config_path and app.state.config_path.exists():
+        if config_path and config_path.exists():
             try:
-                raw = _load_config_for_app(app.state.config_path)
-                config_pdf = Path(raw.get("reference", {}).get("pdf", "")).resolve()
+                raw = _load_config_for_app(config_path)
+                pdf = str(raw.get("reference", {}).get("pdf", "") or "")
+                if pdf:
+                    config_pdf = Path(pdf).resolve()
             except Exception:
                 config_pdf = None
         return _pdf_candidates(dir_, config_pdf)
@@ -195,6 +217,9 @@ def create_app(config_path: Path | None = None) -> FastAPI:
 
     @app.get("/api/config")
     def get_config(path: str | None = Query(None)) -> JSONResponse:
+        # Reading a config is side-effect free: opening a path in one tab must
+        # not repoint the active config for every other caller. Save (POST) is
+        # what changes the active path.
         target = Path(path) if path else app.state.config_path
         if path:
             if not target.exists() or not target.is_file():
@@ -202,8 +227,6 @@ def create_app(config_path: Path | None = None) -> FastAPI:
                     status_code=400,
                     content={"ok": False, "error": f"config not found: {path}"},
                 )
-            app.state.config_path = target
-            app.state.config_dir = target.parent
         try:
             raw = _load_config_for_app(target)
         except Exception as exc:  # noqa: BLE001 - malformed YAML is a client error
@@ -335,25 +358,45 @@ def create_app(config_path: Path | None = None) -> FastAPI:
     def run_job(
         body: dict[str, Any],
     ) -> JSONResponse:
-        if not app.state.config_path or not app.state.config_path.exists():
+        # Prefer the config named by the request so two tabs cannot silently
+        # run each other's config; fall back to the server's active config for
+        # older clients.
+        requested_config = body.get("config")
+        config_path = Path(str(requested_config)) if requested_config else app.state.config_path
+        if not config_path or not config_path.exists():
             return JSONResponse(status_code=400, content={"ok": False, "error": "no config loaded"})
-        config = load_config(app.state.config_path)
+        try:
+            config = load_config(config_path)
+        except Exception as exc:  # noqa: BLE001 - malformed config is a client error
+            return JSONResponse(
+                status_code=400,
+                content={"ok": False, "error": f"Could not load config: {exc}"},
+            )
         if not config.fields:
             return JSONResponse(status_code=400, content={"ok": False, "error": "no fields defined"})
         inputs = body.get("inputs", [])
         if not inputs:
             return JSONResponse(status_code=400, content={"ok": False, "error": "no inputs"})
         seed = body.get("seed", 1)
-        out = body.get("out", "./out")
-        out_dir = Path(out)
+        out = str(body.get("out") or "").strip() or "./out"
+        out_root = Path(out)
         input_paths = [Path(p) for p in inputs]
 
         job_id = str(uuid.uuid4())[:12]
+        run_dir = out_root / job_id
         docs = [
             {"input": p.name, "status": "queued", "fields": 0, "warnings": [], "elapsed_s": 0.0}
             for p in input_paths
         ]
-        job = Job(id=job_id, state="running", out=out, started=time.time(), docs=docs)
+        job = Job(
+            id=job_id,
+            state="running",
+            out=out,
+            started=time.time(),
+            docs=docs,
+            config=str(config_path.resolve()),
+            run_dir=str(run_dir),
+        )
         app.state.jobs[job_id] = job
 
         def worker() -> None:
@@ -370,28 +413,66 @@ def create_app(config_path: Path | None = None) -> FastAPI:
                     job.docs[i]["error"] = rec.get("error")
                     job.docs[i]["elapsed_s"] = rec.get("elapsed_s", 0.0)
 
+                # Each job writes to its own directory, so same-named inputs
+                # never overwrite an earlier run's masked PDFs or manifest.
                 records = run_batch(
                     config,
-                    app.state.config_dir,
+                    config_path.parent,
                     input_paths,
-                    out_dir,
+                    run_dir,
                     seed,
                     progress=progress,
                     started=started,
                     is_cancelled=lambda: job.cancel_event.is_set(),
                 )
                 by_name = {pp.name: str(pp.resolve()) for pp in input_paths}
+                config_label = str(config_path.resolve())
                 for rec in records:
                     rec["input_path"] = by_name.get(rec["input"], str(Path(rec["input"]).resolve()))
-                write_manifest(records, out_dir)
-                job.state = "done"
+                    rec["run_id"] = job_id
+                    rec["config"] = config_label
+                write_manifest(records, run_dir)
+
+                # Keep a first-run convenience copy in the requested output
+                # directory, but never overwrite it: the run directory is the
+                # authoritative output and history lives in the manifest.
+                history_records: list[dict[str, Any]] = []
+                for rec in records:
+                    history = dict(rec)
+                    output = str(rec.get("output") or "")
+                    if output:
+                        source = run_dir / output
+                        if source.exists():
+                            out_root.mkdir(parents=True, exist_ok=True)
+                            destination = out_root / source.name
+                            if not destination.exists():
+                                shutil.copy2(source, destination)
+                            history["output"] = f"{job_id}/{source.name}"
+                    history_records.append(history)
+                write_manifest(history_records, out_root, append=True)
+
+                cancelled = job.cancel_event.is_set() or any(
+                    rec.get("status") == "cancelled" for rec in records
+                )
+                job.state = "cancelled" if cancelled else "done"
             except Exception as exc:
+                for doc in job.docs:
+                    if doc["status"] in ("queued", "running"):
+                        doc["status"] = "error"
+                        doc["error"] = f"{type(exc).__name__}: {exc}"
                 job.state = "error"
                 job.error = f"{type(exc).__name__}: {exc}"
 
         job.thread = threading.Thread(target=worker, daemon=True)
         job.thread.start()
-        return JSONResponse(content={"job_id": job_id})
+        return JSONResponse(
+            content={
+                "job_id": job_id,
+                "out": out,
+                "run_dir": str(run_dir),
+                "config": str(config_path.resolve()),
+            }
+        )
 
     @app.get("/api/run/{job_id}")
     def get_job(job_id: str) -> JSONResponse:
@@ -400,8 +481,11 @@ def create_app(config_path: Path | None = None) -> FastAPI:
             return JSONResponse(status_code=404, content={"ok": False, "error": "job not found"})
         return JSONResponse(
             content={
+                "job_id": job.id,
                 "state": job.state,
                 "out": job.out,
+                "run_dir": job.run_dir,
+                "config": job.config,
                 "started": job.started,
                 "docs": job.docs,
                 "error": job.error,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import html
 import io
 import json
 from pathlib import Path
@@ -10,6 +11,16 @@ from typing import Any
 
 import pymupdf
 from PIL import Image
+
+
+def _esc(value: Any) -> str:
+    """Escape text that originates in input names, configs or manifests."""
+    return html.escape(str(value), quote=False)
+
+
+def _attr(value: Any) -> str:
+    """Escape a value used inside an HTML attribute."""
+    return html.escape(str(value), quote=True)
 
 
 def _crop_pdf_page(pdf_path: Path, page_index: int, box: list[float], dpi: int = 200) -> bytes:
@@ -64,13 +75,13 @@ def generate_review(out_dir: Path, input_dir: Path | None = None) -> Path:
                 display_fld["anchor_score"] = "—"
             gen_type = display_fld.get("generator", "")
             rows.append(
-                f"""<tr data-field="{fld['name']}">
-                <td><input type="checkbox" data-field="{fld['name']}"></td>
-                <td>{input_name}</td>
-                <td>{fld['name']} · {gen_type}</td>
+                f"""<tr data-field="{_attr(fld['name'])}">
+                <td><input type="checkbox" data-field="{_attr(fld['name'])}"></td>
+                <td>{_esc(input_name)}</td>
+                <td>{_esc(fld['name'])} · {_esc(gen_type)}</td>
                 <td><img class="crop" src="data:image/png;base64,{b64_before}" alt="before"></td>
                 <td><img class="crop" src="data:image/png;base64,{b64_after}" alt="after"></td>
-                <td><details><summary>manifest</summary><pre>{json.dumps(display_fld, indent=2, ensure_ascii=False)}</pre></details></td>
+                <td><details><summary>manifest</summary><pre>{_esc(json.dumps(display_fld, indent=2, ensure_ascii=False))}</pre></details></td>
                 </tr>"""
             )
 

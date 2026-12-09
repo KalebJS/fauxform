@@ -4,6 +4,7 @@ import type { ConfigRaw } from "@/api/types";
 import {
   annotatorPageFor,
   buildSavePayload,
+  changeReferencePdf,
   fieldPage,
   fieldsForView,
   isV2Config,
@@ -81,6 +82,17 @@ describe("config helpers", () => {
     expect(fieldPage(field)).toBe(3);
   });
 
+  it("drops page-type references when the reference PDF changes", () => {
+    const same = changeReferencePdf(v2, "statement.pdf");
+    expect("pages" in same).toBe(false);
+
+    const changed = changeReferencePdf(v2, "replacement.pdf");
+    expect(changed.pdf).toBe("replacement.pdf");
+    expect(changed.page).toBe(1);
+    expect(changed.pages).toBeUndefined();
+    expect("pages" in changed).toBe(true);
+  });
+
   it("pins the v1 annotator to the reference page", () => {
     expect(annotatorPageFor(v1, "page_1", 2)).toBe(1);
     expect(annotatorPageFor({ ...v1, reference: { ...v1.reference, page: 2 } }, "page_1", 1)).toBe(
@@ -138,6 +150,12 @@ describe("save payload", () => {
     expect((payload as unknown as { validation_error?: unknown }).validation_error).toBeUndefined();
     expect(raw.path).toBe("/tmp/statement.yaml");
     expect(payload.fields).not.toBe(raw.fields);
+  });
+
+  it("drops an empty page type", () => {
+    const payload = buildSavePayload(v2, [{ ...v2.fields[0], page_type: "" }]);
+    expect(payload.fields[0].page_type).toBeUndefined();
+    expect("page_type" in payload.fields[0]).toBe(false);
   });
 
   it("drops undefined generator options", () => {

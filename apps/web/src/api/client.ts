@@ -62,9 +62,12 @@ export const api = {
     );
   },
 
-  pdfs(dir?: string): Promise<PdfItem[]> {
-    const query = dir ? `?dir=${encodeURIComponent(dir)}` : "";
-    return request<PdfItem[]>(`/api/pdfs${query}`);
+  pdfs(dir?: string, config?: string): Promise<PdfItem[]> {
+    const params = new URLSearchParams();
+    if (dir) params.set("dir", dir);
+    if (config) params.set("config", config);
+    const query = params.toString();
+    return request<PdfItem[]>(`/api/pdfs${query ? `?${query}` : ""}`);
   },
 
   pdfInfo(pdf: string): Promise<PdfInfo> {

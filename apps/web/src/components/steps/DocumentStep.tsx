@@ -22,7 +22,7 @@ import {
   Spinner,
 } from "@/components/ui";
 import { basename, dirname } from "@/lib/format";
-import { pageTypeFor } from "@/lib/config";
+import { changeReferencePdf, pageTypeFor } from "@/lib/config";
 import { defaultSearch } from "@/lib/search";
 import { pageUrl } from "@/lib/urls";
 import { useConfig } from "@/state/config";
@@ -39,7 +39,7 @@ export function DocumentStep() {
     setConfigInput(config.configPath ?? "");
   }, [config.configPath]);
 
-  const pdfs = usePdfs(dir || undefined);
+  const pdfs = usePdfs(dir || undefined, config.configPath ?? undefined);
   const reference = search.pdf || String(config.raw?.reference?.pdf ?? "");
   const info = usePdfInfo(reference || undefined);
 
@@ -55,7 +55,10 @@ export function DocumentStep() {
 
   const selectValue = useMemo(() => {
     if (!reference) return "";
-    if (options.some((item) => item.path === reference)) return reference;
+    const exact = options.find(
+      (item) => item.path === reference || item.relative === reference,
+    );
+    if (exact) return exact.path;
     const byName = options.find((item) => item.name === basename(reference));
     return byName?.path ?? reference;
   }, [options, reference]);
@@ -65,18 +68,32 @@ export function DocumentStep() {
       toast.error("Open a config before choosing a reference PDF");
       return;
     }
-    config.updateReference({ pdf: path, page: 1 });
+    const option = options.find((item) => item.path === path);
+    // Prefer the cwd-relative path so saving does not turn a portable config
+    // into one tied to this machine's absolute layout.
+    const configPdf = option?.relative || path;
+    if (
+      config.raw.reference.pdf === path ||
+      config.raw.reference.pdf === configPdf
+    ) {
+      return;
+    }
+    config.updateReference(changeReferencePdf(config.raw, configPdf));
     void navigate({
       to: "/document",
-      search: { ...search, pdf: path, page: 1 },
+      search: { ...search, pdf: configPdf, page: 1 },
       replace: true,
     });
   };
 
-  const loadConfig = () => {
+  const loadConfig = async () => {
     const target = configInput.trim();
     if (!target) {
       toast.error("Enter a config path");
+      return;
+    }
+    if (config.configPath === target) {
+      await reload();
       return;
     }
     if (config.dirty && !window.confirm("Discard unsaved field changes?")) return;

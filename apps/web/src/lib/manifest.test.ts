@@ -87,6 +87,12 @@ describe("manifest helpers", () => {
     );
   });
 
+  it("includes the run id so a rerun is not pre-reviewed", () => {
+    expect(reviewKey("out", { ...record, run_id: "run-1" }, field)).toBe(
+      "formmask.web.reviewed.out.run-1.a.pdf.1.holder",
+    );
+  });
+
   it("prefers frame-specific boxes with fallbacks", () => {
     expect(fieldBox(field, "source")).toEqual([12, 12, 102, 22]);
     expect(fieldBox(field, "target")).toEqual([14, 14, 104, 24]);

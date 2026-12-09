@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
   AlertTriangle,
@@ -52,6 +52,34 @@ function Shell({ children }: { children: ReactNode }) {
       toast.error(error instanceof Error ? error.message : String(error));
     }
   };
+
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName ?? "";
+      const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        if (config.dirty && config.configPath) void save();
+        return;
+      }
+      if (pathname !== "/fields") return;
+      if (event.key === "Escape") {
+        config.select(-1);
+        return;
+      }
+      if (
+        (event.key === "Delete" || event.key === "Backspace") &&
+        config.selected >= 0 &&
+        !typing
+      ) {
+        event.preventDefault();
+        config.deleteField(config.selected);
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [config, pathname]);
 
   return (
     <div className="flex h-screen min-h-0 overflow-hidden bg-canvas text-ink">

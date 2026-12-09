@@ -130,6 +130,7 @@ export function PageCanvas({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const dragRef = useRef<DragState | null>(null);
   const tempRef = useRef<Box | null>(null);
+  const cancelledRef = useRef(false);
 
   const [natural, setNatural] = useState({ width: 0, height: 0 });
   const [zoom, setZoom] = useState<"fit" | number>("fit");
@@ -237,6 +238,7 @@ export function PageCanvas({
     if (event.button !== 0) return;
     const canvas = canvasRef.current;
     if (!canvas || !natural.width) return;
+    cancelledRef.current = false;
     event.preventDefault();
     const rect = canvas.getBoundingClientRect();
     const point = toPoint(event, canvas);
@@ -333,7 +335,7 @@ export function PageCanvas({
       canvas.releasePointerCapture(event.pointerId);
     }
     const finalBox = tempRef.current;
-    if (drag?.mode === "new" && finalBox) {
+    if (!cancelledRef.current && drag?.mode === "new" && finalBox) {
       if (
         Math.abs(finalBox[2] - finalBox[0]) > 2 &&
         Math.abs(finalBox[3] - finalBox[1]) > 2
@@ -341,6 +343,19 @@ export function PageCanvas({
         onCreate(finalBox);
       }
     }
+    cancelledRef.current = false;
+    tempRef.current = null;
+    setTemp(null);
+    onReadout(null);
+  };
+
+  const onPointerCancel = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (canvas?.hasPointerCapture(event.pointerId)) {
+      canvas.releasePointerCapture(event.pointerId);
+    }
+    cancelledRef.current = true;
+    dragRef.current = null;
     tempRef.current = null;
     setTemp(null);
     onReadout(null);
@@ -425,7 +440,7 @@ export function PageCanvas({
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
-              onPointerCancel={onPointerUp}
+              onPointerCancel={onPointerCancel}
               aria-label="Field annotation canvas"
             />
           </div>

@@ -44,7 +44,7 @@ export function RunStep() {
   const [jobId, setJobId] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
 
-  const pdfs = usePdfs(dir || undefined);
+  const pdfs = usePdfs(dir || undefined, config.configPath ?? undefined);
   const job = useJob(jobId);
 
   useEffect(() => {
@@ -65,7 +65,11 @@ export function RunStep() {
 
   useEffect(() => {
     if (!job.data) return;
-    if (job.data.state === "done" || job.data.state === "error") {
+    if (
+      job.data.state === "done" ||
+      job.data.state === "cancelled" ||
+      job.data.state === "error"
+    ) {
       rememberOut(job.data.out);
       void queryClient.invalidateQueries({ queryKey: ["manifest"] });
     }
@@ -92,7 +96,12 @@ export function RunStep() {
     setStarting(true);
     setJobId(null);
     try {
-      const response = await api.run({ inputs: paths, seed, out });
+      const response = await api.run({
+        config: config.configPath,
+        inputs: paths,
+        seed,
+        out,
+      });
       setJobId(response.job_id);
       rememberOut(out);
       void navigate({
@@ -129,7 +138,10 @@ export function RunStep() {
 
   const jobData = job.data;
   const running = jobData?.state === "running" || jobData?.state === "queued";
-  const finished = jobData?.state === "done" || jobData?.state === "error";
+  const finished =
+    jobData?.state === "done" ||
+    jobData?.state === "cancelled" ||
+    jobData?.state === "error";
   const doneCount = jobData?.docs.filter((doc) => doc.status === "done").length ?? 0;
   const warningCount =
     jobData?.docs.reduce((total, doc) => total + (doc.warnings?.length ?? 0), 0) ?? 0;

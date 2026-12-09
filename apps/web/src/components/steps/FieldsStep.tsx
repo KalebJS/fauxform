@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -78,33 +78,6 @@ export function FieldsStep() {
       toast.error(error instanceof Error ? error.message : String(error));
     }
   }, [config]);
-
-  useEffect(() => {
-    const handler = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      const tag = target?.tagName ?? "";
-      const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
-        event.preventDefault();
-        void save();
-        return;
-      }
-      if (event.key === "Escape") {
-        config.select(-1);
-        return;
-      }
-      if (
-        (event.key === "Delete" || event.key === "Backspace") &&
-        config.selected >= 0 &&
-        !typing
-      ) {
-        event.preventDefault();
-        config.deleteField(config.selected);
-      }
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [config, save]);
 
   if (!raw) {
     return (

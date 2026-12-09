@@ -3,10 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import type { Job, ManifestRecord } from "@/api/types";
 
-export function usePdfs(dir?: string) {
+export function usePdfs(dir?: string, config?: string) {
   return useQuery({
-    queryKey: ["pdfs", dir ?? ""],
-    queryFn: () => api.pdfs(dir),
+    queryKey: ["pdfs", dir ?? "", config ?? ""],
+    queryFn: () => api.pdfs(dir, config),
   });
 }
 

@@ -2,7 +2,12 @@ import { Copy, Trash2 } from "lucide-react";
 
 import type { ConfigRaw, FieldConfig, Generator } from "@/api/types";
 import { Badge, Button, Checkbox, Field, Input, Select } from "@/components/ui";
-import { generatorType, isV2Config, pageTypes } from "@/lib/config";
+import {
+  generatorType,
+  isV2Config,
+  pageTypes,
+  referencePageFor,
+} from "@/lib/config";
 
 type FieldEditorProps = {
   config: ConfigRaw;
@@ -63,6 +68,11 @@ export function FieldEditor({
   const v2 = isV2Config(config);
   const types = pageTypes(config);
   const pinned = field.page != null;
+  const pinPage =
+    Number(
+      field.page ??
+        referencePageFor(config, field.page_type || types[0]?.[0] || "page_1"),
+    ) || 1;
 
   const updateGenerator = (patch: Partial<Generator>) => {
     onChange({ generator: { ...generator, ...patch } });
@@ -158,7 +168,9 @@ export function FieldEditor({
             <Select
               aria-label="Page type"
               value={field.page_type ?? ""}
-              onChange={(event) => onChange({ page_type: event.target.value })}
+              onChange={(event) =>
+                onChange({ page_type: event.target.value || undefined })
+              }
             >
               <option value="">— choose a page type —</option>
               {types.map(([pageType]) => (
@@ -172,14 +184,16 @@ export function FieldEditor({
             <Checkbox
               label="Pin to one target page"
               checked={pinned}
-              onChange={(checked) => onChange({ page: checked ? Number(field.page ?? 1) : undefined })}
+              onChange={(checked) =>
+                onChange({ page: checked ? pinPage : undefined })
+              }
             />
             {pinned ? (
               <Input
                 type="number"
                 min={1}
                 className="w-20"
-                value={Number(field.page ?? 1)}
+                value={Number(field.page ?? pinPage)}
                 onChange={(event) => {
                   const page = Number(event.target.value);
                   if (Number.isFinite(page) && page >= 1) onChange({ page });

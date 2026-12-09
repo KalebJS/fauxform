@@ -1,4 +1,10 @@
-import type { Box, ConfigRaw, FieldConfig, Generator } from "@/api/types";
+import type {
+  Box,
+  ConfigRaw,
+  FieldConfig,
+  Generator,
+  ReferenceConfig,
+} from "@/api/types";
 
 export function isV2Config(config: ConfigRaw | null | undefined): boolean {
   if (!config) return false;
@@ -25,6 +31,22 @@ export function referencePageFor(config: ConfigRaw, pageType: string): number {
     if (page != null) return Number(page);
   }
   return Number(config.reference?.page ?? 1);
+}
+
+/**
+ * Patch that swaps the reference PDF.
+ *
+ * Page-type reference indices describe the old document, so drop them when the
+ * PDF changes. Keeping them would route v2 fields to unrelated pages.
+ */
+export function changeReferencePdf(
+  config: ConfigRaw,
+  pdf: string,
+  page = 1,
+): Partial<ReferenceConfig> {
+  const patch: Partial<ReferenceConfig> = { pdf, page };
+  if (config.reference?.pdf !== pdf) patch.pages = undefined;
+  return patch;
 }
 
 /**
@@ -144,7 +166,11 @@ function cleanValue(value: unknown): unknown {
 }
 
 export function cleanField(field: FieldConfig): FieldConfig {
-  return cleanValue(field) as FieldConfig;
+  const cleaned = cleanValue(field) as FieldConfig;
+  // The unselected page-type option must not be persisted as an empty string;
+  // the config validator treats it as an invalid page type.
+  if (cleaned.page_type === "") delete cleaned.page_type;
+  return cleaned;
 }
 
 /**

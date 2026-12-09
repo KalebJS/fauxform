@@ -216,7 +216,8 @@ async function api(path, opts) {
 
 async function loadConfig() {
   try {
-    const r = await api('/api/config');
+    const path = $('configpath').value || state.configPath;
+    const r = await api('/api/config' + (path ? `?path=${enc(path)}` : ''));
     const cfg = await r.json();
     const {path: cfgPath, valid: _valid, validation_error: _validationError, ...rawCfg} = cfg;
     state.rawConfig = rawCfg;
@@ -241,7 +242,11 @@ async function loadConfig() {
 }
 
 async function loadPdfs() {
-  const r = await api('/api/pdfs');
+  const ref = String(state.reference.pdf || '').split(String.fromCharCode(92)).join('/');
+  const slash = ref.lastIndexOf('/');
+  const dir = ref ? (slash > 0 ? ref.slice(0, slash) : '.') : '';
+  const query = dir ? `?dir=${enc(dir)}` : (state.configPath ? `?config=${enc(state.configPath)}` : '');
+  const r = await api('/api/pdfs' + query);
   state.pdfs = await r.json();
   const sel = $('pdfselect'); sel.innerHTML = '';
   state.pdfs.forEach(p => {
@@ -412,18 +417,18 @@ function generatorParamsHTML(f, i) {
   const t = f.generator.type || 'blank';
   let html = '';
   if (t === 'digits') {
-    html += `<label>separator</label><input value="${f.generator.separator||'auto'}" onchange="updateGen(${i},'separator',this.value)">`;
-    html += `<label>groups</label><input value="${(f.generator.groups||[]).join(' ')}" onchange="updateGen(${i},'groups',this.value.split(' ').filter(Boolean).map(Number))">`;
+    html += `<label>separator</label><input value="${escHtml(f.generator.separator||'auto')}" onchange="updateGen(${i},'separator',this.value)">`;
+    html += `<label>groups</label><input value="${escHtml((f.generator.groups||[]).join(' '))}" onchange="updateGen(${i},'groups',this.value.split(' ').filter(Boolean).map(Number))">`;
   } else if (t === 'date') {
-    html += `<label>format</label><input value="${f.generator.format||'auto'}" onchange="updateGen(${i},'format',this.value)">`;
-    html += `<label>min_age</label><input type=\"number\" value="${f.generator.min_age||18}" onchange="updateGen(${i},'min_age',Number(this.value))">`;
-    html += `<label>max_age</label><input type=\"number\" value="${f.generator.max_age||90}" onchange="updateGen(${i},'max_age',Number(this.value))">`;
+    html += `<label>format</label><input value="${escHtml(f.generator.format||'auto')}" onchange="updateGen(${i},'format',this.value)">`;
+    html += `<label>min_age</label><input type=\"number\" value="${escHtml(f.generator.min_age||18)}" onchange="updateGen(${i},'min_age',Number(this.value))">`;
+    html += `<label>max_age</label><input type=\"number\" value="${escHtml(f.generator.max_age||90)}" onchange="updateGen(${i},'max_age',Number(this.value))">`;
   } else if (t === 'pick') {
-    html += `<label>choices (comma separated)</label><input value="${(f.generator.choices||[]).join(', ')}" onchange="updateGen(${i},'choices',this.value.split(',').map(s=>s.trim()))">`;
+    html += `<label>choices (comma separated)</label><input value="${escHtml((f.generator.choices||[]).join(', '))}" onchange="updateGen(${i},'choices',this.value.split(',').map(s=>s.trim()))">`;
   } else if (t === 'constant') {
-    html += `<label>value</label><input value="${f.generator.value||''}" onchange="updateGen(${i},'value',this.value)">`;
+    html += `<label>value</label><input value="${escHtml(f.generator.value||'')}" onchange="updateGen(${i},'value',this.value)">`;
   } else if (t === 'overlay_image' || f.kind === 'overlay_image') {
-    html += `<label>image path</label><input value="${f.generator.image||''}" onchange="updateGen(${i},'image',this.value)">`;
+    html += `<label>image path</label><input value="${escHtml(f.generator.image||'')}" onchange="updateGen(${i},'image',this.value)">`;
   }
   if (f.kind === 'region') {
     html += `<label>erase_graphics</label><select onchange="updateField(${i},'erase_graphics',this.value)"><option value="bands" ${f.erase_graphics==='bands'?'selected':''}>bands</option><option value="touched" ${f.erase_graphics==='touched'?'selected':''}>touched</option><option value="none" ${f.erase_graphics==='none'?'selected':''}>none</option></select>`;
@@ -436,7 +441,7 @@ function renderFields() {
   c.innerHTML = '';
   state.fields.forEach((f, i) => {
     const d = document.createElement('div'); d.className = 'fieldcard' + (i===state.selected?' selected':'');
-    d.innerHTML = `<input value="${f.name}" onchange="updateField(${i},'name',this.value)">` +
+    d.innerHTML = `<input value="${escHtml(f.name)}" onchange="updateField(${i},'name',this.value)">` +
       `<label>kind</label><select onchange="updateField(${i},'kind',this.value); renderFields(); draw();">` +
       `<option value="text" ${f.kind==='text'?'selected':''}>text</option>` +
       `<option value="blank" ${f.kind==='blank'?'selected':''}>blank</option>` +
@@ -523,7 +528,7 @@ async function scanRunDir() {
     const lbl = document.createElement('label'); lbl.style.display = 'block';
     const ref = state.reference.pdf;
     const isRef = f.path === ref || (ref && f.name === ref.split('/').pop());
-    lbl.innerHTML = `<input type="checkbox" class="runfile" value="${enc(f.path)}" ${isRef?'checked':''}> ${f.name}`;
+    lbl.innerHTML = `<input type="checkbox" class="runfile" value="${escHtml(enc(f.path))}" ${isRef?'checked':''}> ${escHtml(f.name)}`;
     list.appendChild(lbl);
   });
 }
@@ -536,7 +541,7 @@ async function startRun() {
   const out = $('runout').value || './out';
   if (!inputs.length) { toast('no inputs selected'); return; }
   try {
-    const r = await api('/api/run', {method: 'POST', headers: {'content-type':'application/json'}, body: JSON.stringify({inputs, seed, out})});
+    const r = await api('/api/run', {method: 'POST', headers: {'content-type':'application/json'}, body: JSON.stringify({config: state.configPath || undefined, inputs, seed, out})});
     const j = await r.json();
     state.job = j.job_id; state.lastOut = out; localStorage.setItem('formmask.lastOut', out);
     $('cancelbtn').style.display = '';
@@ -558,9 +563,9 @@ async function pollRun() {
     const r = await api('/api/run/' + state.job);
     const j = await r.json();
     renderRunTable(j);
-    if (j.state === 'done' || j.state === 'error') {
+    if (j.state === 'done' || j.state === 'cancelled' || j.state === 'error') {
       clearInterval(pollTimer); pollTimer = null; $('cancelbtn').style.display = 'none';
-      setStatus(j.state === 'error' ? 'error' : 'ok');
+      setStatus(j.state === 'error' ? 'error' : (j.state === 'cancelled' ? 'unsaved' : 'ok'));
       const total = j.docs.length;
       const done = j.docs.filter(d => d.status === 'done').length;
       const warns = j.docs.reduce((a,d) => a + (d.warnings||[]).length, 0);
@@ -575,7 +580,7 @@ function renderRunTable(j) {
   j.docs.forEach((d, i) => {
     let row = t.rows[i + 1];
     if (!row) { row = t.insertRow(); }
-    row.innerHTML = `<td>${d.input}</td><td><span class="badge ${d.status}">${d.status}</span>${d.error?` <details><summary>error</summary>${d.error}</details>`:''}</td><td>${d.fields}</td><td>${(d.elapsed_s||0).toFixed(1)}s</td>`;
+    row.innerHTML = `<td>${escHtml(d.input)}</td><td><span class="badge ${escHtml(d.status)}">${escHtml(d.status)}</span>${d.error?` <details><summary>error</summary>${escHtml(d.error)}</details>`:''}</td><td>${escHtml(d.fields)}</td><td>${escHtml((d.elapsed_s||0).toFixed(1))}s</td>`;
   });
 }
 function switchTab(name) {
@@ -593,21 +598,26 @@ function setupRun() {
 }
 
 let reviewRecords = [];
-function reviewKey(out, doc, field) { return `formmask.reviewed.${out}.${doc}.${field}`; }
-function isReviewed(out, doc, field) { return localStorage.getItem(reviewKey(out, doc, field)) === '1'; }
-function setReviewed(out, doc, field, val) { localStorage.setItem(reviewKey(out, doc, field), val ? '1' : ''); updateReviewCounter(); filterReview(); }
+function reviewKey(out, rec, field) {
+  const run = rec && rec.run_id ? `${rec.run_id}.` : '';
+  return `formmask.reviewed.${out}.${run}${rec.input}.${field}`;
+}
+function isReviewed(key) { return localStorage.getItem(key) === '1'; }
+function setReviewed(key, val) { localStorage.setItem(key, val ? '1' : ''); updateReviewCounter(); filterReview(); }
 function updateReviewCounter() {
   const out = $('reviewout').value;
   let rev = 0;
-  reviewRecords.forEach(rec => rec.fields.forEach(f => { if (isReviewed(out, rec.input, f.name)) rev++; }));
-  $('reviewcounter').textContent = `${rev} / ${reviewRecords.reduce((a,r)=>a+r.fields.length,0)} reviewed`;
+  let total = 0;
+  reviewRecords.forEach(rec => (rec.fields || []).forEach(f => {
+    total++;
+    if (isReviewed(reviewKey(out, rec, f.name))) rev++;
+  }));
+  $('reviewcounter').textContent = `${rev} / ${total} reviewed`;
 }
 function filterReview() {
   const hide = $('hidereviewed').checked;
-  const out = $('reviewout').value;
   document.querySelectorAll('#reviewtable tbody tr').forEach(tr => {
-    const doc = tr.dataset.doc; const fld = tr.dataset.field;
-    tr.style.display = (hide && isReviewed(out, doc, fld)) ? 'none' : '';
+    tr.style.display = (hide && isReviewed(tr.dataset.key)) ? 'none' : '';
   });
   updateReviewCounter();
 }
@@ -620,14 +630,18 @@ async function loadReview() {
     const t = $('reviewtable');
     let html = '<thead><tr><th>ok</th><th>doc</th><th>field</th><th>before</th><th>after</th><th>old → new</th></tr></thead><tbody>';
     reviewRecords.forEach(rec => {
-      rec.fields.forEach(f => {
+      (rec.fields || []).forEach(f => {
         const box = (f.box_target || f.box_ref || []).join(',');
         const sourceBox = (f.box_source || f.box_target || f.box_ref || []).join(',');
         const before = `/api/crop?pdf=${enc(rec.input_path || '')}&page=${f.page}&box=${sourceBox}&dpi=200&pad=4`;
         const after = `/api/crop?pdf=${enc(out + '/' + rec.output)}&page=${f.page}&box=${box}&dpi=200&pad=4`;
-        const oldt = (f.old_text||'').replace(/</g,'&lt;');
-        const newt = (f.new_text||'').replace(/</g,'&lt;');
-        html += `<tr data-doc="${rec.input}" data-field="${f.name}"><td><input type="checkbox" ${isReviewed(out,rec.input,f.name)?'checked':''} onchange="setReviewed('${out}','${rec.input}','${f.name}',this.checked)"></td><td>${rec.input}</td><td>${f.name}</td><td><img src="${before}" onclick="showLightbox('${before}',${JSON.stringify(f).replace(/"/g,'&quot;')})"></td><td><img src="${after}" onclick="showLightbox('${after}',${JSON.stringify(f).replace(/"/g,'&quot;')})"></td><td>${oldt} → ${newt}</td></tr>`;
+        const key = reviewKey(out, rec, f.name);
+        const fieldJson = escHtml(JSON.stringify(f));
+        html += `<tr data-key="${escHtml(key)}"><td><input type="checkbox" ${isReviewed(key)?'checked':''} onchange="setReviewed(this.closest('tr').dataset.key,this.checked)"></td>` +
+          `<td>${escHtml(rec.input)}</td><td>${escHtml(f.name)}</td>` +
+          `<td><img src="${escHtml(before)}" data-field="${fieldJson}" onclick="showLightbox(this.src,JSON.parse(this.dataset.field))"></td>` +
+          `<td><img src="${escHtml(after)}" data-field="${fieldJson}" onclick="showLightbox(this.src,JSON.parse(this.dataset.field))"></td>` +
+          `<td>${escHtml(f.old_text || '')} → ${escHtml(f.new_text || '')}</td></tr>`;
       });
     });
     html += '</tbody>';
@@ -689,7 +703,7 @@ async function scanPii() {
     const r = await api('/api/pii', {
       method: 'POST',
       headers: {'content-type': 'application/json'},
-      body: JSON.stringify({pdf, page: state.page, detector: $('piidetector').value}),
+      body: JSON.stringify({config: state.configPath || undefined, pdf, page: state.page, detector: $('piidetector').value}),
     });
     const result = await r.json();
     state.piiCandidates = (result.data && result.data.candidates) || [];
@@ -710,7 +724,7 @@ async function acceptPii() {
     const r = await api('/api/pii/accept', {
       method: 'POST',
       headers: {'content-type': 'application/json'},
-      body: JSON.stringify({candidates: selected}),
+      body: JSON.stringify({config: state.configPath || undefined, candidates: selected}),
     });
     const result = await r.json();
     const added = (result.fields || []).length;

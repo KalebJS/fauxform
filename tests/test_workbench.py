@@ -80,7 +80,7 @@ def test_api_pdfinfo_reports_page_geometry(tmp_path: Path) -> None:
     assert bad.json()["ok"] is False
 
 
-def test_api_config_can_switch_active_path(tmp_path: Path) -> None:
+def test_api_config_read_does_not_switch_active_path(tmp_path: Path) -> None:
     pdf = tmp_path / "form.pdf"
     _make_text_pdf(pdf)
 
@@ -116,8 +116,9 @@ def test_api_config_can_switch_active_path(tmp_path: Path) -> None:
     assert body["path"] == str(second)
     assert body["valid"] is True
 
-    # The switched config stays active for routes that do not pass a path.
-    assert client.get("/api/config").json()["name"] == "second"
+    # Reading a config is side-effect free: one tab opening a path must not
+    # repoint the active config for every other caller.
+    assert client.get("/api/config").json()["name"] == "first"
 
     missing = client.get("/api/config", params={"path": str(tmp_path / "missing.yaml")})
     assert missing.status_code == 400

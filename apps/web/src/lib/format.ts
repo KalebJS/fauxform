@@ -60,7 +60,8 @@ export function statusTone(status: string | null | undefined): Tone {
     value === "not-masked" ||
     value === "no-located-fields" ||
     value === "warn" ||
-    value === "queued"
+    value === "queued" ||
+    value === "cancelled"
   ) {
     return "warn";
   }

@@ -44,25 +44,29 @@ def run_batch(
     records: list[dict[str, Any]] = []
 
     for i, input_path in enumerate(inputs):
+        if is_cancelled is not None and is_cancelled():
+            for offset, remaining in enumerate(inputs[i:]):
+                record = {
+                    "manifest_version": 2,
+                    "input": remaining.name,
+                    "input_path": str(remaining.resolve()),
+                    "output": "",
+                    "page_count": 0,
+                    "pages": [],
+                    "status": "cancelled",
+                    "fields": [],
+                    "warnings": ["cancelled"],
+                    "elapsed_s": 0.0,
+                }
+                records.append(record)
+                if progress is not None:
+                    progress(
+                        {"index": i + offset, "total": len(inputs), "record": record}
+                    )
+            break
+
         if started is not None:
             started(i, input_path)
-        if is_cancelled is not None and is_cancelled():
-            for remaining in inputs[i:]:
-                records.append(
-                    {
-                        "manifest_version": 2,
-                        "input": remaining.name,
-                        "input_path": str(remaining.resolve()),
-                        "output": "",
-                        "page_count": 0,
-                        "pages": [],
-                        "status": "cancelled",
-                        "fields": [],
-                        "warnings": ["cancelled"],
-                        "elapsed_s": 0.0,
-                    }
-                )
-            break
 
         start = time.time()
         try:

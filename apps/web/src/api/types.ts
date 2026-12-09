@@ -87,6 +87,8 @@ export type ConfigResponse = ConfigRaw & {
 export type PdfItem = {
   path: string;
   name: string;
+  /** Path relative to the API process cwd, suitable for the YAML config. */
+  relative?: string;
 };
 
 export type PdfPageInfo = {
@@ -113,8 +115,11 @@ export type JobDoc = {
 };
 
 export type Job = {
-  state: "queued" | "running" | "done" | "error" | string;
+  job_id?: string;
+  state: "queued" | "running" | "done" | "cancelled" | "error" | string;
   out: string;
+  run_dir?: string | null;
+  config?: string | null;
   started: number;
   docs: JobDoc[];
   error?: string | null;
@@ -188,6 +193,8 @@ export type ManifestPage = {
 
 export type ManifestRecord = {
   manifest_version?: number;
+  run_id?: string;
+  config?: string;
   input: string;
   input_path?: string;
   output?: string;
@@ -232,6 +239,7 @@ export type PiiData = {
 };
 
 export type RunRequest = {
+  config?: string;
   inputs: string[];
   seed: number;
   out: string;
@@ -239,6 +247,9 @@ export type RunRequest = {
 
 export type RunResponse = {
   job_id: string;
+  out?: string;
+  run_dir?: string;
+  config?: string;
 };
 
 export type PiiRequest = {

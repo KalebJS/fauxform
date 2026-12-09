@@ -14,6 +14,8 @@ class Job:
     out: str
     started: float
     docs: list[dict[str, Any]]
+    config: str | None = None
+    run_dir: str | None = None
     error: str | None = None
     cancel_event: threading.Event = field(default_factory=threading.Event)
     thread: threading.Thread | None = None
