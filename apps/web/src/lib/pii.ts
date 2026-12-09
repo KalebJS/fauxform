@@ -30,6 +30,40 @@ export function piiQueueConfig(records: ManifestRecord[]): string | null {
   return record?.config ?? null;
 }
 
+/**
+ * Normalize a config path for comparison.
+ *
+ * The API reports absolute paths, but manifests may contain paths written by
+ * an older server (relative, `./`-prefixed or with redundant separators).
+ * The browser cannot resolve symlinks or relative paths against the server
+ * cwd, so only lexical normalization is possible here.
+ */
+export function normalizeConfigPath(path: string | null | undefined): string | null {
+  if (!path) return null;
+  const normalized = path.replace(/\\/g, "/");
+  const absolute = normalized.startsWith("/");
+  const parts: string[] = [];
+  for (const part of normalized.split("/")) {
+    if (!part || part === ".") continue;
+    if (part === "..") {
+      if (parts.length && parts[parts.length - 1] !== "..") parts.pop();
+      else if (!absolute) parts.push("..");
+      continue;
+    }
+    parts.push(part);
+  }
+  return (absolute ? "/" : "") + parts.join("/");
+}
+
+export function sameConfigPath(
+  left: string | null | undefined,
+  right: string | null | undefined,
+): boolean {
+  const normalizedLeft = normalizeConfigPath(left);
+  const normalizedRight = normalizeConfigPath(right);
+  return normalizedLeft != null && normalizedLeft === normalizedRight;
+}
+
 export function piiQueueLabel(row: PiiQueueRow): string {
   return row.input || row.input_path || "document";
 }

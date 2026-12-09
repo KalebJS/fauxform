@@ -245,7 +245,7 @@ def create_app(config_path: Path | None = None) -> FastAPI:
                 valid = False
                 validation_error = f"{type(exc).__name__}: {exc}"
         payload: dict[str, Any] = dict(raw)
-        payload["path"] = str(target) if target else None
+        payload["path"] = str(target.resolve()) if target else None
         payload["valid"] = valid
         payload["validation_error"] = validation_error
         return JSONResponse(content=payload)
@@ -286,9 +286,9 @@ def create_app(config_path: Path | None = None) -> FastAPI:
                 tmp.unlink()
             return JSONResponse(status_code=400, content={"ok": False, "error": str(exc)})
 
-        app.state.config_path = target
-        app.state.config_dir = target.parent
-        return JSONResponse(content={"ok": True, "path": str(target)})
+        app.state.config_path = target.resolve()
+        app.state.config_dir = target.resolve().parent
+        return JSONResponse(content={"ok": True, "path": str(target.resolve())})
 
     @app.get("/api/stages")
     def stages() -> JSONResponse:
@@ -421,19 +421,20 @@ def create_app(config_path: Path | None = None) -> FastAPI:
                 content={"ok": False, "error": "no config loaded"},
             )
         candidates = body.get("candidates") or []
+        resolved = Path(str(path)).resolve()
         try:
-            accepted, skipped = accept_candidates(Path(str(path)), candidates)
+            accepted, skipped = accept_candidates(resolved, candidates)
         except Exception as exc:  # noqa: BLE001 - return the write/validation error
             return JSONResponse(
                 status_code=400,
                 content={"ok": False, "error": f"{type(exc).__name__}: {exc}"},
             )
-        app.state.config_path = Path(str(path))
-        app.state.config_dir = Path(str(path)).parent
+        app.state.config_path = resolved
+        app.state.config_dir = resolved.parent
         return JSONResponse(
             content={
                 "ok": True,
-                "path": str(path),
+                "path": str(resolved),
                 "fields": accepted,
                 "skipped": skipped,
             }

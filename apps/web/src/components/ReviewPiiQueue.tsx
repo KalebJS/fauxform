@@ -18,6 +18,7 @@ import {
   piiQueueKey,
   piiQueueLabel,
   piiQueuePdf,
+  sameConfigPath,
 } from "@/lib/pii";
 import { cropUrl } from "@/lib/urls";
 
@@ -49,7 +50,7 @@ export function ReviewPiiQueue({
   const [accepting, setAccepting] = useState(false);
 
   const targetConfig = piiQueueConfig(records) ?? activeConfigPath ?? null;
-  const blockedByDirty = dirty && targetConfig != null && targetConfig === activeConfigPath;
+  const blockedByDirty = dirty && sameConfigPath(targetConfig, activeConfigPath);
 
   const queue = useMemo(
     () => rows.filter((row) => !accepted.has(piiQueueKey(row))),

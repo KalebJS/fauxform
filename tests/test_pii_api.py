@@ -169,3 +169,31 @@ def test_api_pii_queue_falls_back_to_manifest_candidates(tmp_path: Path) -> None
     assert len(rows) == 1
     assert rows[0]["text"] == "alice@example.com"
     assert rows[0]["input"] == "form.pdf"
+
+
+def test_pii_accept_returns_an_absolute_config_path(
+    tmp_path: Path, samples: Path, monkeypatch
+) -> None:
+    pdf = samples / "form4471c.pdf"
+    config_path = _config(tmp_path, pdf)
+    client = TestClient(create_app(config_path))
+    monkeypatch.chdir(tmp_path)
+
+    response = client.post(
+        "/api/pii/accept",
+        json={
+            "config": "pii.yaml",
+            "candidates": [
+                {
+                    "page": 1,
+                    "text": "1234 5678 9012",
+                    "pii_type": "account",
+                    "confidence": 0.75,
+                    "box_ref": [222, 139, 294, 153],
+                }
+            ],
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["path"] == str(config_path.resolve())
+    assert client.get("/api/config").json()["path"] == str(config_path.resolve())

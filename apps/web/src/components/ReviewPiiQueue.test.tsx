@@ -152,4 +152,27 @@ describe("ReviewPiiQueue", () => {
       screen.getByText(/Field changes are unsaved/),
     ).toBeInTheDocument();
   });
+
+  it("normalizes config paths before applying the dirty guard", () => {
+    render(
+      <ReviewPiiQueue
+        records={[record]}
+        out="/tmp/out"
+        rows={[email]}
+        activeConfigPath="/tmp/./run.yaml"
+        dirty
+        onAccepted={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByLabelText("Select email candidate"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Accept selected as fields" }),
+    );
+
+    expect(mockedAccept).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(/Field changes are unsaved/),
+    ).toBeInTheDocument();
+  });
 });
