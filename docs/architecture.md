@@ -355,7 +355,7 @@ to the workbench/SPA.
    workflow in the CLI, API and workbench.
 6. **React UI** — ✅ alpha landed in `apps/web`: document/template/fields/run/review,
    v1+v2 field editing, PII acceptance, full-page before/after viewer and
-   field-crop review. Recognition/preprocess editing and production serving remain.
+   field-crop review. Production static serving is deferred.
 7. **Evaluation harness** — ✅ stage-report and run-manifest aggregation, plus
    labeled page-type and field/box accuracy via `formmask eval --labels`;
    broader labeled fixtures remain (see below).
