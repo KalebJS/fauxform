@@ -223,6 +223,12 @@ export type PiiCandidate = {
   source?: string;
 };
 
+export type PiiQueueRow = PiiCandidate & {
+  input?: string;
+  input_path?: string;
+  output?: string;
+};
+
 export type StageResult<T = Record<string, unknown>> = {
   stage: string;
   ok: boolean;

@@ -6,7 +6,7 @@ export const searchSchema = z.object({
   page: z.coerce.number().int().min(1).optional().catch(undefined),
   pageType: z.string().optional().catch(undefined),
   out: z.string().optional().catch(undefined),
-  mode: z.enum(["fields", "pages"]).optional().catch(undefined),
+  mode: z.enum(["fields", "pages", "pii"]).optional().catch(undefined),
   doc: z.coerce.number().int().min(0).optional().catch(undefined),
 });
 

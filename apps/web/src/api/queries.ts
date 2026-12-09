@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
-import type { Job, ManifestRecord } from "@/api/types";
+import type { Job, ManifestRecord, PiiQueueRow } from "@/api/types";
 
 export function usePdfs(dir?: string, config?: string) {
   return useQuery({
@@ -22,6 +22,14 @@ export function useManifest(out?: string) {
   return useQuery({
     queryKey: ["manifest", out ?? ""],
     queryFn: () => api.manifest(out as string),
+    enabled: Boolean(out),
+  });
+}
+
+export function usePiiQueue(out?: string) {
+  return useQuery<PiiQueueRow[]>({
+    queryKey: ["pii-queue", out ?? ""],
+    queryFn: () => api.piiQueue(out as string),
     enabled: Boolean(out),
   });
 }

@@ -6,6 +6,7 @@ import type {
   PdfInfo,
   PdfItem,
   PiiAcceptResponse,
+  PiiQueueRow,
   PiiRequest,
   RunRequest,
   RunResponse,
@@ -115,5 +116,9 @@ export const api = {
       headers: JSON_HEADERS,
       body: JSON.stringify(body),
     });
+  },
+
+  piiQueue(out: string): Promise<PiiQueueRow[]> {
+    return request<PiiQueueRow[]>(`/api/pii/queue?out=${encodeURIComponent(out)}`);
   },
 };

@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { FolderOpen, ListChecks, RefreshCw, ScanEye } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { FolderOpen, ListChecks, RefreshCw, ScanEye, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
-import { useManifest } from "@/api/queries";
+import { useManifest, usePiiQueue } from "@/api/queries";
 import { ReviewFields } from "@/components/ReviewFields";
 import { ReviewPages } from "@/components/ReviewPages";
+import { ReviewPiiQueue } from "@/components/ReviewPiiQueue";
 import {
   Badge,
   Button,
@@ -17,10 +19,13 @@ import {
 } from "@/components/ui";
 import { manifestRecords } from "@/lib/manifest";
 import { getLastOut, recentOuts, rememberOut } from "@/lib/storage";
+import { useConfig } from "@/state/config";
 
 export function ReviewStep() {
   const search = useSearch({ from: "/review" });
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const config = useConfig();
   const effectiveOut = search.out || getLastOut();
   const [outInput, setOutInput] = useState(effectiveOut);
   const [recent, setRecent] = useState<string[]>([]);
@@ -34,6 +39,7 @@ export function ReviewStep() {
   }, [effectiveOut]);
 
   const manifest = useManifest(effectiveOut || undefined);
+  const piiQueue = usePiiQueue(effectiveOut || undefined);
   const records = manifestRecords(manifest.data);
   const mode = search.mode ?? "fields";
   const docIndex = Math.max(0, Math.min(search.doc ?? 0, Math.max(0, records.length - 1)));
@@ -51,7 +57,7 @@ export function ReviewStep() {
     });
   };
 
-  const setMode = (next: "fields" | "pages") => {
+  const setMode = (next: "fields" | "pages" | "pii") => {
     void navigate({
       to: "/review",
       search: { ...search, mode: next },
@@ -187,10 +193,48 @@ export function ReviewStep() {
               <ScanEye className="h-3.5 w-3.5" />
               Page inspector
             </button>
+            <button
+              type="button"
+              onClick={() => setMode("pii")}
+              className={`inline-flex h-9 items-center gap-1.5 border-b-2 px-3 text-xs font-medium transition ${
+                mode === "pii"
+                  ? "border-accent text-accent"
+                  : "border-transparent text-muted hover:text-ink"
+              }`}
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              PII queue
+              {piiQueue.data?.length ? (
+                <Badge tone="warn">{piiQueue.data.length}</Badge>
+              ) : null}
+            </button>
           </div>
 
           {mode === "fields" ? (
             <ReviewFields records={records} out={effectiveOut} />
+          ) : mode === "pii" ? (
+            <ReviewPiiQueue
+              records={records}
+              out={effectiveOut}
+              rows={piiQueue.data ?? []}
+              loading={piiQueue.isLoading}
+              error={
+                piiQueue.error
+                  ? piiQueue.error instanceof Error
+                    ? piiQueue.error.message
+                    : String(piiQueue.error)
+                  : null
+              }
+              activeConfigPath={config.configPath}
+              dirty={config.dirty}
+              onAccepted={async () => {
+                await Promise.all([
+                  manifest.refetch(),
+                  piiQueue.refetch(),
+                  queryClient.invalidateQueries({ queryKey: ["manifest"] }),
+                ]);
+              }}
+            />
           ) : (
             <ReviewPages
               records={records}
