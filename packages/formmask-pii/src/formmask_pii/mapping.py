@@ -10,6 +10,8 @@ _GENERATORS: dict[str, dict[str, Any]] = {
     "phone": {"type": "phone"},
     "account": {"type": "digits", "groups": [4, 4, 4], "separator": " "},
     "date": {"type": "date", "format": "auto"},
+    "person": {"type": "person_name"},
+    "person_name": {"type": "person_name"},
 }
 
 

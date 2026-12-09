@@ -12,3 +12,8 @@ text layer when it has at least `ocr_min_chars` characters, otherwise it tries
 Tesseract, then RapidOCR, then falls back to native text with a warning.
 `get_engine`/`available_engines` expose the adapters. No engine downloads models
 at runtime; RapidOCR ships its models in the wheel.
+
+Word and line boxes are PDF points. Native boxes are in the raw page frame;
+external engines run on the normalized target raster and return normalized
+frame boxes. `formmask-pii.boxes.text_span_box` turns detector spans into the
+union of these word boxes.

@@ -1,0 +1,185 @@
+"""Turn accepted PII candidates into config fields."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any, Iterable, Sequence
+
+from formmask_core.config import Config, load_config, save_config
+from formmask_core.schemas import PiiCandidate
+from formmask_pii.mapping import generator_for_pii_type
+
+_CANDIDATE_KEYS = {
+    "page",
+    "text",
+    "pii_type",
+    "confidence",
+    "box",
+    "page_type",
+    "source",
+    "box_target",
+    "box_source",
+    "box_ref",
+}
+
+
+def _as_candidate(value: PiiCandidate | dict[str, Any]) -> PiiCandidate:
+    if isinstance(value, PiiCandidate):
+        return value
+    if not isinstance(value, dict):
+        raise ValueError("candidates must be PiiCandidate objects or mappings")
+    payload = {key: value[key] for key in _CANDIDATE_KEYS if key in value}
+    return PiiCandidate(**payload)
+
+
+def _slug(value: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "_", value.lower()).strip("_")
+    return slug or "pii_field"
+
+
+def _unique_name(base: str, used: set[str]) -> str:
+    name = base
+    index = 2
+    while name in used:
+        name = f"{base}_{index}"
+        index += 1
+    used.add(name)
+    return name
+
+
+def candidate_to_field(
+    candidate: PiiCandidate,
+    *,
+    name: str,
+    config: Config,
+) -> dict[str, Any]:
+    """Build one YAML field row from a candidate.
+
+    ``box_ref`` must be populated.  It is produced by running the PII stage
+    with a config so the target page can be registered to its reference page.
+    """
+    box = [float(value) for value in candidate.box_ref]
+    if len(box) != 4:
+        raise ValueError(
+            f"candidate {candidate.text!r} has no reference-page box; "
+            "run PII detection with --config against a registerable page"
+        )
+    row: dict[str, Any] = {
+        "name": name,
+        "kind": "text",
+        "box": box,
+        "generator": generator_for_pii_type(candidate.pii_type),
+        "source": "auto_pii",
+        "pii_type": candidate.pii_type,
+        "confidence": float(candidate.confidence),
+    }
+    if config.version >= 2:
+        if candidate.page_type is None:
+            raise ValueError(
+                "v2 configs need a recognized page_type before a PII candidate can "
+                "become a field"
+            )
+        if config.page_template(candidate.page_type) is None:
+            raise ValueError(
+                f"candidate page_type {candidate.page_type!r} is not in the config"
+            )
+        row["page_type"] = candidate.page_type
+    else:
+        row["page"] = int(candidate.page)
+    return row
+
+
+def _same_box(first: Sequence[float], second: Sequence[float], tolerance: float = 2.0) -> bool:
+    if len(first) != 4 or len(second) != 4:
+        return False
+    return all(abs(float(a) - float(b)) <= tolerance for a, b in zip(first, second))
+
+
+def _is_duplicate(
+    row: dict[str, Any],
+    existing: Sequence[dict[str, Any]],
+    config: Config,
+) -> bool:
+    for field in existing:
+        if str(field.get("pii_type")) != str(row.get("pii_type")):
+            continue
+        if str(field.get("source")) != str(row.get("source")):
+            continue
+        if config.version >= 2:
+            if field.get("page_type") != row.get("page_type"):
+                continue
+        elif int(field.get("page", 0)) != int(row.get("page", 0)):
+            continue
+        if _same_box(field.get("box", []), row.get("box", [])):
+            return True
+    return False
+
+
+def accept_candidates(
+    config_path: Path | str,
+    candidates: Iterable[PiiCandidate | dict[str, Any]],
+    *,
+    names: Sequence[str] | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Append accepted candidates to a config and save it atomically.
+
+    Returns ``(accepted_rows, skipped_rows)``.  Existing fields are matched by
+    PII type, route and reference box so re-accepting the same candidate is a
+    no-op instead of a duplicate.
+    """
+    path = Path(config_path)
+    config = load_config(path)
+    raw = dict(config.raw)
+    raw_fields = list(raw.get("fields") or [])
+
+    used_names = {
+        str(row.get("name"))
+        for row in raw_fields
+        if isinstance(row, dict) and row.get("name")
+    }
+    existing = [
+        {
+            "pii_type": field.pii_type,
+            "source": field.source,
+            "page_type": field.page_type,
+            "page": field.page,
+            "box": field.box,
+        }
+        for field in config.fields
+    ]
+
+    accepted: list[dict[str, Any]] = []
+    skipped: list[dict[str, Any]] = []
+    provided_names = list(names or [])
+    for index, value in enumerate(candidates):
+        candidate = _as_candidate(value)
+        if provided_names and index < len(provided_names):
+            name = _unique_name(_slug(provided_names[index]), used_names)
+        else:
+            name = _unique_name(_slug(f"pii_{candidate.pii_type}"), used_names)
+        row = candidate_to_field(candidate, name=name, config=config)
+        if _is_duplicate(row, existing, config):
+            skipped.append(row)
+            continue
+        existing.append(row)
+        raw_fields.append(row)
+        accepted.append(row)
+
+    if not accepted:
+        return accepted, skipped
+
+    raw["fields"] = raw_fields
+    tmp = path.parent / f".formmask-{path.name}.tmp"
+    try:
+        save_config(tmp, raw)
+        load_config(tmp)
+        tmp.replace(path)
+    except Exception:
+        if tmp.exists():
+            tmp.unlink()
+        raise
+    return accepted, skipped
+
+
+__all__ = ["accept_candidates", "candidate_to_field"]

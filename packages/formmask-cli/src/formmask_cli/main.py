@@ -21,6 +21,7 @@ from formmask_pages import recognize_document
 from formmask_pipeline import (
     STAGES,
     PipelineContext,
+    accept_candidates,
     build_layout_scorer,
     generate_review,
     observe_page,
@@ -263,9 +264,110 @@ def cmd_stage(args: argparse.Namespace) -> int:
         context,
         page_type=args.page_type,
         output=args.output,
+        detector=getattr(args, "detector", None),
     )
     print(json.dumps(result.to_dict(), indent=2, default=str))
     return 0 if result.ok else 1
+
+
+def _parse_accept(value: str, count: int) -> list[int]:
+    if value.strip().lower() == "all":
+        return list(range(count))
+    indices: list[int] = []
+    for part in value.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        index = int(part) - 1
+        if index < 0 or index >= count:
+            raise ValueError(f"candidate {part} is outside 1..{count}")
+        if index not in indices:
+            indices.append(index)
+    return indices
+
+
+def cmd_pii(args: argparse.Namespace) -> int:
+    config = load_config(args.config)
+    try:
+        config = _apply_page_map(config, getattr(args, "page_map", None))
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    config_path = Path(args.config)
+    context = PipelineContext(
+        input_path=Path(args.input),
+        out_dir=Path("out") / "pii",
+        config=config,
+        config_dir=config_path.parent,
+        seed=args.seed,
+        page=args.page,
+    )
+    result = run_stage(
+        "pii",
+        context,
+        detector=args.detector,
+        page_type=args.page_type,
+    )
+    if not result.ok:
+        print(f"error: {result.error}", file=sys.stderr)
+        for warning in result.warnings:
+            print(f"  warning: {warning}", file=sys.stderr)
+        return 1
+
+    candidates = list(result.data.get("candidates", []))
+    accepted: list[dict[str, Any]] = []
+    skipped: list[dict[str, Any]] = []
+    if args.accept:
+        try:
+            indices = _parse_accept(args.accept, len(candidates))
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        if not indices:
+            print("error: no candidates selected", file=sys.stderr)
+            return 2
+        selected = [candidates[index] for index in indices]
+        try:
+            accepted, skipped = accept_candidates(config_path, selected)
+        except Exception as exc:  # noqa: BLE001 - surface YAML/dependency errors
+            print(f"error: {type(exc).__name__}: {exc}", file=sys.stderr)
+            return 1
+
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    **result.to_dict(),
+                    "accepted_fields": accepted,
+                    "skipped_fields": skipped,
+                },
+                indent=2,
+                default=str,
+            )
+        )
+        return 0
+
+    page = result.data.get("page", args.page or 1)
+    print(
+        f"page {page}: {len(candidates)} candidate(s) "
+        f"[{result.data.get('detector', args.detector)}]"
+    )
+    for index, candidate in enumerate(candidates, start=1):
+        mapped = "ref" if candidate.get("box_ref") else "no-ref"
+        print(
+            f"  [{index}] {candidate['pii_type']} "
+            f"{candidate['confidence']:.2f} {candidate['text']!r} ({mapped})"
+        )
+    for warning in result.warnings:
+        print(f"  warning: {warning}")
+    if accepted:
+        print(
+            f"accepted {len(accepted)} field(s) -> {config_path}: "
+            + ", ".join(field["name"] for field in accepted)
+        )
+    for row in skipped:
+        print(f"  skipped duplicate: {row['name']}")
+    return 0
 
 
 def cmd_review(args: argparse.Namespace) -> int:
@@ -413,8 +515,42 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_stage.add_argument("--out")
     p_stage.add_argument("--output", help="masked PDF for stage verify")
+    p_stage.add_argument(
+        "--detector",
+        default="regex",
+        choices=("regex", "presidio"),
+        help="PII detector for stage pii",
+    )
     p_stage.add_argument("--seed", type=int, default=1)
     p_stage.set_defaults(func=cmd_stage)
+
+    p_pii = sub.add_parser(
+        "pii",
+        help="detect PII candidates and optionally accept them as fields",
+    )
+    p_pii.add_argument("--config", required=True)
+    p_pii.add_argument("--input", required=True)
+    p_pii.add_argument("--page", type=int, default=None)
+    p_pii.add_argument("--page-type")
+    p_pii.add_argument(
+        "--detector",
+        default="regex",
+        choices=("regex", "presidio"),
+    )
+    p_pii.add_argument(
+        "--accept",
+        metavar="N[,N]|all",
+        help="accept candidate numbers (as printed) into the config",
+    )
+    p_pii.add_argument("--json", action="store_true")
+    p_pii.add_argument("--seed", type=int, default=1)
+    p_pii.add_argument(
+        "--page-map",
+        action="append",
+        metavar="PAGE=TYPE",
+        help="force a page type for this run (repeatable, comma-separated)",
+    )
+    p_pii.set_defaults(func=cmd_pii)
 
     p_review = sub.add_parser("review", help="write review.html")
     p_review.add_argument("--out", required=True)

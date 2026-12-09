@@ -14,6 +14,15 @@ served at `/pipeline`, and `jobs.py` holds background job state. The future
 React SPA in `apps/web` will consume the same `/api/*` routes and replace the
 inline pages; CORS is preconfigured for Vite on port 5173.
 
+PII routes:
+
+- `POST /api/pii` — `{pdf, page, detector?, page_type?}` runs the `pii` stage
+  and returns candidates with `box_source`, `box_target` and `box_ref`.
+- `POST /api/pii/accept` — `{candidates: [...]}` appends explicitly selected
+  candidates to the loaded config and returns the new fields.
+
+The workbench PII tab uses these routes; candidates are never auto-accepted.
+
 For the live pipeline inspector:
 
 ```bash

@@ -1,0 +1,188 @@
+"""PII detection, box mapping and accepted-candidate workflow."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pymupdf
+import pytest
+import yaml
+
+from formmask_cli import main as cli_main
+from formmask_core import load_config
+from formmask_ocr import MissingDependency, get_engine
+from formmask_pipeline import accept_candidates, build_context, run_stage
+
+
+def _config(
+    tmp_path: Path,
+    pdf: Path,
+    *,
+    fields: list[dict] | None = None,
+    recognition: dict | None = None,
+) -> Path:
+    path = tmp_path / "pii.yaml"
+    path.write_text(
+        yaml.safe_dump(
+            {
+                "version": 1,
+                "name": "pii_stage",
+                "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
+                "recognition": recognition or {},
+                "preprocess": {
+                    "auto_rotate": False,
+                    "crop": "off",
+                    "deskew": "off",
+                },
+                "fields": fields or [],
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_pii_stage_maps_boxes_accepts_fields_and_masks(tmp_path: Path, samples: Path) -> None:
+    pdf = samples / "form4471c.pdf"
+    config_path = _config(tmp_path, pdf)
+    context = build_context(
+        input_path=pdf,
+        out_dir=tmp_path / "pii-out",
+        config_path=config_path,
+        page=1,
+    )
+
+    result = run_stage("pii", context, detector="regex")
+    assert result.ok
+    assert result.data["page_type"] == "page_1"
+    assert result.metrics["mapped_boxes"] >= 1
+
+    candidates = result.data["candidates"]
+    account = next(item for item in candidates if item["pii_type"] == "account")
+    assert account["text"] == "1234 5678 9012"
+    for key in ("box_source", "box_target", "box_ref"):
+        assert len(account[key]) == 4
+    # The reference PDF is the input, so the mapped boxes land on the value.
+    assert 200 < account["box_ref"][0] < 240
+    assert 120 < account["box_ref"][1] < 160
+    assert account["box_ref"][2] > account["box_ref"][0]
+    assert account["box_ref"][3] > account["box_ref"][1]
+
+    accepted, skipped = accept_candidates(config_path, [account])
+    assert skipped == []
+    assert accepted[0]["name"] == "pii_account"
+    assert accepted[0]["source"] == "auto_pii"
+    loaded = load_config(config_path)
+    assert loaded.fields[0].pii_type == "account"
+    assert loaded.fields[0].source == "auto_pii"
+
+    mask = run_stage(
+        "mask",
+        build_context(
+            input_path=pdf,
+            out_dir=tmp_path / "masked",
+            config_path=config_path,
+            page=1,
+        ),
+    )
+    assert mask.ok, mask.error
+    assert mask.data["fields"][0]["old_text"] == "1234 5678 9012"
+    output = Path(mask.data["output"])
+    doc = pymupdf.open(str(output))
+    try:
+        text = doc[0].get_text()
+    finally:
+        doc.close()
+    assert "1234 5678 9012" not in text
+
+
+def test_pii_stage_without_config_returns_source_boxes(tmp_path: Path, samples: Path) -> None:
+    pdf = samples / "form4471c.pdf"
+    context = build_context(
+        input_path=pdf,
+        out_dir=tmp_path / "pii-out",
+        page=1,
+    )
+
+    result = run_stage("pii", context, detector="regex")
+
+    assert result.ok
+    assert result.data["page_type"] is None
+    assert result.metrics["mapped_boxes"] == 0
+    account = next(
+        item for item in result.data["candidates"] if item["pii_type"] == "account"
+    )
+    assert account["box_source"] == account["box"]
+    assert len(account["box_source"]) == 4
+    assert account["box_ref"] == []
+
+
+def test_cli_pii_accepts_candidate_into_config(
+    tmp_path: Path,
+    samples: Path,
+    capsys,
+) -> None:
+    pdf = samples / "form4471c.pdf"
+    config_path = _config(tmp_path, pdf)
+
+    assert (
+        cli_main(
+            [
+                "pii",
+                "--config",
+                str(config_path),
+                "--input",
+                str(pdf),
+                "--page",
+                "1",
+                "--accept",
+                "1",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    payload = yaml.safe_load(capsys.readouterr().out)
+    assert payload["ok"] is True
+    assert payload["accepted_fields"][0]["pii_type"] == "account"
+    assert load_config(config_path).fields[0].source == "auto_pii"
+
+
+def _has_tesseract() -> bool:
+    try:
+        get_engine("tesseract")
+    except MissingDependency:
+        return False
+    return True
+
+
+@pytest.mark.skipif(not _has_tesseract(), reason="tesseract is not installed")
+def test_pii_stage_maps_external_ocr_boxes(tmp_path: Path, samples: Path) -> None:
+    pdf = samples / "form4471c_scan.pdf"
+    config_path = _config(
+        tmp_path,
+        pdf,
+        recognition={"ocr": "always", "ocr_engine": "tesseract"},
+    )
+    context = build_context(
+        input_path=pdf,
+        out_dir=tmp_path / "pii-out",
+        config_path=config_path,
+        page=1,
+    )
+
+    result = run_stage("pii", context, detector="regex")
+
+    assert result.ok, result.error
+    assert result.data["text_source"] == "tesseract"
+    account = next(
+        item for item in result.data["candidates"] if item["pii_type"] == "account"
+    )
+    assert len(account["box_source"]) == 4
+    assert len(account["box_target"]) == 4
+    assert len(account["box_ref"]) == 4
+    # The scan is registered against itself; the OCR box lands on the value.
+    assert account["box_ref"][0] < account["box_ref"][2]
+    assert account["box_ref"][1] < account["box_ref"][3]

@@ -63,6 +63,9 @@ body.reviewmode #reviewtable img { max-height: 110px; }
 #reviewtable { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 8px; }
 #reviewtable th, #reviewtable td { border: 1px solid #ccc; padding: 4px; text-align: left; vertical-align: top; }
 #reviewtable img { max-height: 90px; max-width: 100%; display: block; cursor: pointer; }
+#piitable { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 8px; }
+#piitable th, #piitable td { border: 1px solid #ccc; padding: 4px; text-align: left; vertical-align: top; }
+#piitable img { max-height: 60px; max-width: 100%; display: block; }
 #lightbox { position: fixed; inset: 0; background: rgba(0,0,0,0.85); display: none; align-items: center; justify-content: center; z-index: 200; flex-direction: column; padding: 20px; }
 #lightbox img { max-width: 90%; max-height: 70%; background: #fff; }
 #lightbox pre { background: #fff; padding: 10px; max-width: 80%; max-height: 25%; overflow: auto; font-size: 11px; margin-top: 10px; }
@@ -101,6 +104,7 @@ body.reviewmode #reviewtable img { max-height: 110px; }
         <div class="tab active" data-tab="fields" id="tab-fields">Fields</div>
         <div class="tab" data-tab="run" id="tab-run">Run</div>
         <div class="tab" data-tab="review" id="tab-review">Review</div>
+        <div class="tab" data-tab="pii" id="tab-pii">PII</div>
       </div>
       <div id="content-fields" class="tabcontent active">
         <div id="fields"></div>
@@ -134,6 +138,17 @@ body.reviewmode #reviewtable img { max-height: 110px; }
         <div id="reviewcounter" style="font-size:12px;margin:4px 0"></div>
         <table id="reviewtable"></table>
       </div>
+      <div id="content-pii" class="tabcontent">
+        <label style="font-size:12px">Detector</label>
+        <select id="piidetector">
+          <option value="regex">regex</option>
+          <option value="presidio">presidio (optional extra)</option>
+        </select>
+        <button class="secbtn" id="piiscan">Scan current page for PII</button>
+        <div id="piisummary" style="font-size:12px;margin:8px 0"></div>
+        <table id="piitable"></table>
+        <button class="secbtn" id="piiaccept" disabled>Accept selected as fields</button>
+      </div>
     </div>
   </div>
   <div id="toastarea"></div>
@@ -158,6 +173,7 @@ const state = {
   unsaved: false,
   job: null,
   lastOut: localStorage.getItem('formmask.lastOut') || './out',
+  piiCandidates: [],
 };
 const gens = ['person_name','first_name','last_name','email','phone','digits','date','address','company','pick','constant','blank','signature_scribble'];
 
@@ -177,6 +193,11 @@ function markUnsaved() { state.unsaved = true; setStatus('unsaved'); $('savebtn'
 function markSaved() { state.unsaved = false; setStatus('ok'); $('savebtn').disabled = true; }
 
 function enc(s) { return encodeURIComponent(s); }
+function escHtml(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
 
 async function api(path, opts) {
   const r = await fetch(path, opts);
@@ -610,6 +631,84 @@ function setupReview() {
   $('lightbox').onclick = e => { if (e.target.id === 'lightbox') $('lightbox').style.display = 'none'; };
 }
 
+function updatePiiAccept() {
+  const checked = document.querySelectorAll('.piicb:checked');
+  $('piiaccept').disabled = !checked.length;
+}
+function renderPii(result) {
+  const candidates = state.piiCandidates;
+  const table = $('piitable');
+  if (!candidates.length) {
+    table.innerHTML = '';
+    $('piisummary').textContent = result ? 'No PII candidates on this page.' : 'PII scan failed.';
+    $('piiaccept').disabled = true;
+    return;
+  }
+  const page = (result && result.data && result.data.page) || state.page;
+  const ready = candidates.filter(c => (c.box_ref || []).length === 4).length;
+  $('piisummary').textContent = `${candidates.length} candidate(s), ${ready} field-ready`;
+  let html = '<thead><tr><th></th><th>type</th><th>score</th><th>text</th><th>crop</th></tr></thead><tbody>';
+  candidates.forEach((c, i) => {
+    const box = (c.box_source && c.box_source.length === 4 ? c.box_source : c.box).join(',');
+    const crop = box
+      ? `<img src="/api/crop?pdf=${enc(state.reference.pdf)}&page=${c.page || page}&box=${enc(box)}&dpi=200&pad=4">`
+      : '';
+    const mapped = (c.box_ref || []).length === 4;
+    html += `<tr><td><input type="checkbox" class="piicb" data-index="${i}" ${mapped ? '' : 'disabled'}></td>` +
+      `<td>${escHtml(c.pii_type)}</td><td>${Number(c.confidence).toFixed(2)}</td>` +
+      `<td>${escHtml(c.text)}${mapped ? '' : ' <span class="hint">(no ref box)</span>'}</td>` +
+      `<td>${crop}</td></tr>`;
+  });
+  html += '</tbody>';
+  table.innerHTML = html;
+  document.querySelectorAll('.piicb').forEach(cb => cb.addEventListener('change', updatePiiAccept));
+  updatePiiAccept();
+}
+async function scanPii() {
+  const pdf = state.reference.pdf;
+  if (!pdf) { toast('no PDF selected'); return; }
+  $('piiscan').disabled = true;
+  $('piisummary').textContent = 'scanning…';
+  try {
+    const r = await api('/api/pii', {
+      method: 'POST',
+      headers: {'content-type': 'application/json'},
+      body: JSON.stringify({pdf, page: state.page, detector: $('piidetector').value}),
+    });
+    const result = await r.json();
+    state.piiCandidates = (result.data && result.data.candidates) || [];
+    renderPii(result);
+    result.warnings.forEach(toast);
+  } catch (e) {
+    state.piiCandidates = [];
+    renderPii(null);
+  } finally {
+    $('piiscan').disabled = false;
+  }
+}
+async function acceptPii() {
+  const selected = Array.from(document.querySelectorAll('.piicb:checked'))
+    .map(cb => state.piiCandidates[Number(cb.dataset.index)]);
+  if (!selected.length) { toast('select candidates first'); return; }
+  try {
+    const r = await api('/api/pii/accept', {
+      method: 'POST',
+      headers: {'content-type': 'application/json'},
+      body: JSON.stringify({candidates: selected}),
+    });
+    const result = await r.json();
+    const added = (result.fields || []).length;
+    const skipped = (result.skipped || []).length;
+    toast(`accepted ${added} field(s)` + (skipped ? `, ${skipped} duplicate(s) skipped` : ''));
+    await loadConfig();
+    await scanPii();
+  } catch (e) {}
+}
+function setupPii() {
+  $('piiscan').onclick = scanPii;
+  $('piiaccept').onclick = acceptPii;
+}
+
 $('img').onload = applyZoom;
 $('pageinput').onchange = e => { state.page = Number(e.target.value) || 1; state.reference.page = state.page; loadPage(); };
 $('pdfselect').onchange = e => { state.reference.pdf = e.target.value; loadPage(); };
@@ -629,7 +728,7 @@ window.addEventListener('resize', applyZoom);
   setupTabs(); setupKeyboard();
   await loadConfig();
   await loadPdfs();
-  setupRun(); setupReview();
+  setupRun(); setupReview(); setupPii();
   if (state.reference.pdf) loadPage();
 })();
 </script>

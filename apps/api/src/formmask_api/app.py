@@ -20,10 +20,10 @@ from PIL import Image
 from formmask_api.jobs import Job
 from formmask_api.pipeline_ui import HTML as PIPELINE_HTML
 from formmask_api.ui import HTML
-from formmask_core import __version__
+from formmask_core import PipelineContext, __version__
 from formmask_core.config import load_config, save_config
 from formmask_core.manifest import write_manifest
-from formmask_pipeline import run_batch
+from formmask_pipeline import accept_candidates, run_batch, run_stage
 
 
 def _pdf_candidates(dir_: str | None, config_pdf: Path | None) -> list[dict[str, str]]:
@@ -200,6 +200,72 @@ def create_app(config_path: Path | None = None) -> FastAPI:
         app.state.config_path = target
         app.state.config_dir = target.parent
         return JSONResponse(content={"ok": True, "path": str(target)})
+
+    @app.post("/api/pii")
+    def pii_scan(body: dict[str, Any]) -> JSONResponse:
+        config_path = app.state.config_path
+        if body.get("config"):
+            config_path = Path(str(body["config"]))
+        config = None
+        config_dir = None
+        if config_path and config_path.exists():
+            config = load_config(config_path)
+            config_dir = config_path.parent
+        pdf = body.get("pdf")
+        if not pdf and config is not None:
+            pdf = str(config.reference_pdf.resolve())
+        if not pdf:
+            return JSONResponse(
+                status_code=400,
+                content={"ok": False, "error": "no PDF and no loaded reference"},
+            )
+        context = PipelineContext(
+            input_path=Path(str(pdf)),
+            out_dir=Path(str(body.get("out") or "./out")),
+            config=config,
+            config_dir=config_dir,
+            seed=body.get("seed", 1),
+            page=int(body.get("page") or 1),
+        )
+        result = run_stage(
+            "pii",
+            context,
+            detector=body.get("detector") or "regex",
+            page_type=body.get("page_type"),
+        )
+        return JSONResponse(
+            status_code=200 if result.ok else 400,
+            content=result.to_dict(),
+        )
+
+    @app.post("/api/pii/accept")
+    def pii_accept(body: dict[str, Any]) -> JSONResponse:
+        path = body.get("config") or (
+            str(app.state.config_path) if app.state.config_path else None
+        )
+        if not path:
+            return JSONResponse(
+                status_code=400,
+                content={"ok": False, "error": "no config loaded"},
+            )
+        candidates = body.get("candidates") or []
+        try:
+            accepted, skipped = accept_candidates(Path(str(path)), candidates)
+        except Exception as exc:  # noqa: BLE001 - return the write/validation error
+            return JSONResponse(
+                status_code=400,
+                content={"ok": False, "error": f"{type(exc).__name__}: {exc}"},
+            )
+        app.state.config_path = Path(str(path))
+        app.state.config_dir = Path(str(path)).parent
+        return JSONResponse(
+            content={
+                "ok": True,
+                "path": str(path),
+                "fields": accepted,
+                "skipped": skipped,
+            }
+        )
 
     @app.post("/api/run")
     def run_job(

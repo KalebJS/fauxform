@@ -14,12 +14,13 @@ from formmask_core import (
     PipelineContext,
     StageError,
     StageResult,
+    page_to_numpy,
 )
 from formmask_core.config import PreprocessConfig, RecognitionConfig
 from formmask_masking import resolve_field_box
-from formmask_ocr import NativeTextEngine
+from formmask_ocr import NativeTextEngine, extract_text
 from formmask_pages import recognize_document, recognize_page
-from formmask_pii import RegexDetector
+from formmask_pii import get_detector
 from formmask_pipeline.document import (
     build_layout_scorer,
     mask_page_stage,
@@ -28,6 +29,7 @@ from formmask_pipeline.document import (
     recognize_path,
     verify_stage,
 )
+from formmask_pipeline.pii import target_box_to_reference
 from formmask_pipeline.routing import (
     fields_for_target_page,
     page_templates,
@@ -464,35 +466,222 @@ def stage_locate(context: PipelineContext, **options: Any) -> StageResult:
     )
 
 
+def _native_word_boxes(page: pymupdf.Page, words: list[Any]) -> list[tuple[str, list[float]]]:
+    """Return native word boxes in the displayed page frame."""
+    rotation = int(page.rotation) % 360
+    output: list[tuple[str, list[float]]] = []
+    for word in words:
+        box = [float(value) for value in word.box]
+        if rotation:
+            rect = pymupdf.Rect(box) * page.rotation_matrix
+            box = [float(rect.x0), float(rect.y0), float(rect.x1), float(rect.y1)]
+        output.append((word.text, box))
+    return output
+
+
 def stage_pii(context: PipelineContext, **options: Any) -> StageResult:
     config = context.config
     page_number = context.resolve_page(1)
+    detector_name = str(options.get("detector") or "regex")
     page_type = options.get("page_type")
     warnings: list[str] = []
-    with _open_page(context.input_path, page_number) as (_doc, page):
-        if config is None:
-            ocr = NativeTextEngine().extract(page)
-        else:
-            observed = observe_page(config, page, page_number)
+    registration = None
+    transform = None
+    words: list[tuple[str, list[float]]] = []
+
+    if config is None:
+        with _open_page(context.input_path, page_number) as (_doc, page):
+            native = NativeTextEngine().extract(page)
+            need_ocr = len(native.text.strip()) < 20
+            image = page_to_numpy(page, dpi=300) if need_ocr else None
+            extraction = extract_text(
+                page,
+                mode="auto",
+                engine="auto",
+                image=image,
+                dpi=300,
+                native=native,
+            )
+            ocr = extraction.ocr
+            warnings.extend(extraction.warnings)
+            if ocr.engine == "native":
+                words = _native_word_boxes(page, ocr.words)
+            else:
+                words = [(word.text, list(word.box)) for word in ocr.words]
+    else:
+        with _open_page(context.input_path, page_number) as (input_doc, page):
+            all_pages = bool(config.recognition.sequence)
+            numbers = (
+                list(range(1, input_doc.page_count + 1))
+                if all_pages
+                else [page_number]
+            )
+            observed_pages = [
+                observe_page(config, input_doc[number - 1], number)
+                for number in numbers
+            ]
+            for observed in observed_pages:
+                warnings.extend(observed.warnings)
+            observed = observed_pages[numbers.index(page_number)]
             ocr = observed.ocr
-            warnings.extend(observed.warnings)
-            if page_type is None:
-                page_type = config.recognition.page_map.get(page_number)
-    candidates = RegexDetector().detect(ocr.text, page=page_number, page_type=page_type)
+            transform = observed.preprocess.transform
+
+            reference_doc = None
+            try:
+                try:
+                    reference_doc = pymupdf.open(str(config.reference_pdf.resolve()))
+                except Exception as exc:  # noqa: BLE001 - diagnostics must continue
+                    warnings.append(
+                        f"reference PDF unavailable: {type(exc).__name__}: {exc}"
+                    )
+                layout_scorer = None
+                if reference_doc is not None:
+                    try:
+                        layout_scorer = build_layout_scorer(
+                            config,
+                            reference_doc,
+                            input_doc,
+                            observed_pages,
+                        )
+                    except Exception as exc:  # noqa: BLE001 - diagnostics must continue
+                        warnings.append(
+                            f"layout fallback unavailable: {type(exc).__name__}: {exc}"
+                        )
+
+                outcome = recognize_document(
+                    [observed.recognition_observation() for observed in observed_pages],
+                    page_templates(config),
+                    config.recognition,
+                    layout_scorer=layout_scorer,
+                )
+                warnings.extend(outcome.warnings)
+                if page_type is None:
+                    match = outcome.matches.get(page_number)
+                    page_type = match.page_type if match is not None else None
+
+                if page_type is not None:
+                    if config.page_template(page_type) is None:
+                        raise StageError(f"unknown page type {page_type!r}")
+                    if reference_doc is not None:
+                        try:
+                            reference_page = reference_page_for(config, page_type)
+                            target_image = normalized_target_image(
+                                page,
+                                observed.preprocess,
+                                config.reference_dpi,
+                            )
+                            registration = register_reference_to_target(
+                                reference_doc[reference_page - 1],
+                                page,
+                                config.reference_dpi,
+                                tgt_image=target_image,
+                            )
+                        except Exception as exc:  # noqa: BLE001 - box mapping is optional
+                            warnings.append(
+                                "reference registration failed; PII boxes cannot "
+                                f"become fields yet: {type(exc).__name__}: {exc}"
+                            )
+                        if registration is not None and registration.warning:
+                            warnings.append(registration.warning)
+                else:
+                    warnings.append(
+                        "page type could not be determined; PII candidates have no "
+                        "reference-page box and cannot be accepted as fields"
+                    )
+            finally:
+                if reference_doc is not None:
+                    reference_doc.close()
+
+            if ocr.engine == "native":
+                words = _native_word_boxes(page, ocr.words)
+            else:
+                words = [(word.text, list(word.box)) for word in ocr.words]
+
+    try:
+        detector = get_detector(detector_name)
+        candidates = detector.detect(
+            ocr.text,
+            page=page_number,
+            page_type=page_type,
+            words=words,
+        )
+    except Exception as exc:  # noqa: BLE001 - optional detectors fail in many ways
+        message = f"{detector_name} PII detection failed: {type(exc).__name__}: {exc}"
+        return StageResult(
+            stage="pii",
+            ok=False,
+            data={"page": page_number, "page_type": page_type, "candidates": []},
+            warnings=_dedupe(warnings + [message]),
+            error=message,
+        )
+
+    min_confidence = options.get("min_confidence")
+    if min_confidence is not None:
+        threshold = float(min_confidence)
+        candidates = [
+            candidate for candidate in candidates if candidate.confidence >= threshold
+        ]
+
+    mapped = 0
+    for candidate in candidates:
+        box_ocr = [float(value) for value in candidate.box]
+        if len(box_ocr) != 4:
+            continue
+        if ocr.engine == "native":
+            box_source = box_ocr
+            box_target = (
+                transform.map_box(box_ocr) if transform is not None else list(box_ocr)
+            )
+        else:
+            box_target = box_ocr
+            box_source = (
+                transform.unmap_box(box_ocr) if transform is not None else list(box_ocr)
+            )
+        candidate.box_source = box_source
+        candidate.box_target = box_target
+        candidate.box = box_source
+        if registration is not None and config is not None:
+            candidate.box_ref = target_box_to_reference(
+                box_target,
+                registration,
+                config.reference_dpi,
+            )
+            if candidate.box_ref:
+                mapped += 1
+
+    if candidates and mapped == 0:
+        warnings.append(
+            "PII candidates have no reference-page boxes; run with a config whose "
+            "reference PDF is available so the page can be registered before "
+            "accepting them as fields"
+        )
+
     counts: dict[str, int] = {}
     for candidate in candidates:
         counts[candidate.pii_type] = counts.get(candidate.pii_type, 0) + 1
-    if candidates:
-        warnings.append(
-            "PII boxes are page-level placeholders until OCR box mapping lands"
-        )
+
     return StageResult(
         stage="pii",
         ok=True,
-        data={"candidates": [candidate.to_dict() for candidate in candidates]},
-        metrics={"candidate_count": len(candidates), "by_type": counts},
+        data={
+            "page": page_number,
+            "page_type": page_type,
+            "detector": detector.name,
+            "text_source": ocr.engine,
+            "preprocess": transform.to_dict() if transform is not None else None,
+            "registration": registration.to_dict() if registration is not None else None,
+            "candidates": [candidate.to_dict() for candidate in candidates],
+        },
+        metrics={
+            "candidate_count": len(candidates),
+            "by_type": counts,
+            "mapped_boxes": mapped,
+            "text_chars": len(ocr.text.strip()),
+            "engine": ocr.engine,
+        },
         warnings=_dedupe(warnings),
     )
+
 
 
 def stage_mask(context: PipelineContext, **options: Any) -> StageResult:

@@ -93,6 +93,15 @@ class Registration:
         tx, ty = self.matrix @ pt
         return float(tx[0]), float(ty[0])
 
+    def unapply(self, x: float, y: float) -> tuple[float, float]:
+        """Map normalized target pixels back to reference pixels."""
+        if self.matrix is None:
+            return float(x), float(y)
+        inverse = cv2.invertAffineTransform(self.matrix)
+        pt = np.array([[x, y, 1.0]], dtype=np.float64).T
+        tx, ty = inverse @ pt
+        return float(tx[0]), float(ty[0])
+
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-safe registration summary.
 

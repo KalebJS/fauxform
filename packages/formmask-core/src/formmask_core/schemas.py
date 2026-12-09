@@ -269,7 +269,13 @@ class PageMatch:
 
 @dataclass
 class PiiCandidate:
-    """A reviewable PII detection that can become a field."""
+    """A reviewable PII detection that can become a field.
+
+    Boxes use PDF points.  ``box``/``box_source`` are in the raw input page
+    frame, ``box_target`` is in the normalized target frame and ``box_ref`` is
+    in reference-page points.  A candidate is only field-ready when
+    ``box_ref`` is populated, which requires detection with a loaded config.
+    """
 
     page: int
     text: str
@@ -278,6 +284,15 @@ class PiiCandidate:
     box: list[float] = field(default_factory=list)
     page_type: str | None = None
     source: str = "regex"
+    box_target: list[float] = field(default_factory=list)
+    box_source: list[float] = field(default_factory=list)
+    box_ref: list[float] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if not self.box_source and self.box:
+            self.box_source = [float(value) for value in self.box]
+        if not self.box and self.box_source:
+            self.box = [float(value) for value in self.box_source]
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -287,5 +302,8 @@ class PiiCandidate:
             "pii_type": self.pii_type,
             "confidence": self.confidence,
             "box": self.box,
+            "box_target": self.box_target,
+            "box_source": self.box_source,
+            "box_ref": self.box_ref,
             "source": self.source,
         }

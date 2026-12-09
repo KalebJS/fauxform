@@ -6,7 +6,8 @@ whole-document recognition pass (page-map override → rules → sequence alignm
 → ORB layout fallback → single-template), per-page registration against the
 recognized page type's reference page, page-level masking, all-page verification
 and manifest v2. Native PyMuPDF text is the default; Tesseract and RapidOCR are
-optional OCR adapters. PII remains a review scaffold.
+optional OCR adapters. PII candidates map to OCR word boxes, optional Presidio
+detection is available, and explicitly accepted candidates become config fields.
 
 ## Package map
 
@@ -17,7 +18,7 @@ formmask-registration  ORB registration + anchor search
 formmask-preprocess    orientation, content crop, deskew, page transforms
 formmask-ocr           native text + Tesseract/RapidOCR adapters + OCR policy
 formmask-pages         page templates, rules, sequence alignment, ORB layout fallback
-formmask-pii           PII candidates + generator mapping
+formmask-pii           PII candidates, box mapping, Presidio, field acceptance
 formmask-masking       text/raster masking engine
 formmask-pipeline      batch runner, stage registry, document orchestrator, review, eval
 formmask-api           FastAPI backend
@@ -72,7 +73,7 @@ The registry lives in `formmask_pipeline.registry`:
 | `recognize` | working | page-map override, rules, document sequence alignment, ORB layout fallback, single-template fallback |
 | `register` | working | ORB registration against the chosen reference page |
 | `locate` | working | field boxes through registration and anchors |
-| `pii` | regex | reviewable candidates; OCR box mapping is scaffolded |
+| `pii` | working | PII candidates with raw/normalized/reference boxes; regex or optional Presidio |
 | `mask` | working | mask one page into a new PDF through the shared engine |
 | `verify` | working | verify a run's manifest and masked output, all pages |
 
@@ -86,6 +87,7 @@ formmask stage locate     --config form.yaml --input doc.pdf --page 1
 formmask stage mask       --config form.yaml --input doc.pdf --page 1 --out out/stages
 formmask stage verify     --input doc.pdf --out out/run
 formmask stage pii        --input doc.pdf --page 1
+formmask pii              --config form.yaml --input doc.pdf --page 1 --accept 1
 ```
 
 Every stage can write `<stage>_report.json` into the output directory. The same
@@ -247,6 +249,33 @@ page region used for before-crops), while `box_target` is the normalized output
 region. Raster page replacements are deferred until all pages are prepared and
 then applied in reverse page order so page indices stay stable.
 
+## PII candidates
+
+The `pii` stage runs a detector over the page text with the OCR word boxes:
+
+1. Recognize the page type (page-map/rules/sequence/single-template).
+2. Register the normalized target page against its reference page.
+3. Detect PII spans with regex (default) or the optional local Presidio
+   analyzer.
+4. Map each span to OCR word boxes, then to the three page frames.
+
+`PiiCandidate` carries:
+
+- `box` / `box_source` — raw input page points (review crops)
+- `box_target` — normalized target page points (overlays and registration)
+- `box_ref` — reference-page points (ready for a YAML field)
+
+Native OCR boxes are converted through `PageTransform`; external OCR boxes are
+already in the normalized frame. `box_ref` is produced by inverting the
+registration matrix, so it is only available when the stage runs with a config.
+
+Accepted candidates append fields with `source: auto_pii`, `pii_type`,
+`confidence` and the generator mapping from `formmask-pii`. v1 configs receive a
+`page`; v2 configs receive a `page_type` without an explicit `page`, so the
+field applies to every target page of that type. Acceptance is explicit through
+`formmask pii --accept`, `POST /api/pii/accept`, or the workbench PII tab; PII
+is never auto-applied during a batch run.
+
 ## Feature roadmap
 
 1. **Config v2 + transforms** — shared schemas, v1 migration, box mapping tests.
@@ -258,9 +287,9 @@ then applied in reverse page order so page indices stay stable.
 4. **Multi-page orchestration** — ✅ done: page-level masking, safe raster page
    replacement order, all-page verification, manifest v2, working `mask` and
    `verify` stages, per-page `doctor`/`anchors`.
-5. **OCR/PII** — ✅ OCR: native/Tesseract/RapidOCR policy and recognition
-   wiring. Remaining: Presidio option, PII box mapping, review flow that writes
-   accepted candidates as fields.
+5. **OCR/PII** — ✅ done: native/Tesseract/RapidOCR policy, recognition wiring,
+   OCR box mapping, optional Presidio, and the accepted-candidate → field
+   workflow in the CLI, API and workbench.
 6. **React UI** — wizard for document/recognition/preprocess/fields/test/review,
    full-page before/after viewer plus field-crop review.
 7. **Evaluation harness** — labeled fixtures and per-stage metrics (see below).

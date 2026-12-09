@@ -23,7 +23,7 @@ packages/
   formmask-preprocess/      orientation, content crop, deskew, PageTransform
   formmask-ocr/             native text + Tesseract/RapidOCR adapters
   formmask-pages/           page templates, rules, sequence alignment, layout fallback
-  formmask-pii/             PII candidate detection (scaffold)
+  formmask-pii/             PII candidates, box mapping and field acceptance
   formmask-masking/         text-layer and raster masking engine
   formmask-pipeline/        batch runner, stage registry, review, evaluation
   formmask-cli/             the `formmask` command
@@ -52,7 +52,7 @@ formmask-cli          → core + registration + pipeline + api
 ```
 
 `docs/architecture.md` describes the multi-page pipeline, stage table and the
-remaining scaffolds.
+remaining work.
 
 ## Install
 
@@ -69,6 +69,7 @@ original orientation. Recognition OCR is opt-in:
 ```bash
 uv pip install -e 'packages/formmask-ocr[tesseract]'   # + local tesseract binary
 uv pip install -e 'packages/formmask-ocr[rapidocr]'
+uv pip install -e 'packages/formmask-pii[presidio]'    # + local spaCy model
 ```
 
 ## Quickstart
@@ -230,6 +231,34 @@ Generators: `person_name`, `first_name`, `last_name`, `email`, `phone`,
 pattern from the original value. Fields sharing a `key` get consistent values
 within a document.
 
+## PII review
+
+The `pii` stage proposes reviewable candidates from the OCR text and maps each
+span back to word boxes:
+
+```bash
+formmask pii --config form.yaml --input incoming.pdf --page 1
+formmask pii --config form.yaml --input incoming.pdf --page 1 --accept 1,3
+formmask pii --config form.yaml --input incoming.pdf --page 1 --detector presidio
+```
+
+Candidates carry three boxes in PDF points: `box_source` (raw input),
+`box_target` (normalized page) and `box_ref` (reference page). Only `box_ref`
+can become a field, so run detection with the config. Accepted candidates are
+appended to the YAML with `source: auto_pii`, `pii_type`, `confidence` and a
+generator (`email`, `phone`, `digits`, `date`, …). v2 configs get a `page_type`
+without pinning a page. Nothing is accepted automatically.
+
+The optional Presidio detector needs its extra and a local spaCy model:
+
+```bash
+uv pip install -e 'packages/formmask-pii[presidio]'
+python -m spacy download en_core_web_lg
+```
+
+The workbench PII tab and `POST /api/pii` / `POST /api/pii/accept` expose the
+same scan and explicit-accept flow.
+
 ## CLI
 
 ```
@@ -240,8 +269,10 @@ formmask run     --config form.yaml --input DIR_OR_GLOB --out OUTDIR \
                  [--seed 1] [--limit N] [--dry-run] [--review] \
                  [--page-map P=TYPE,...]
 formmask stage   STAGE --config form.yaml --input FILE [--page N] [--out DIR] \
-                 [--page-map P=TYPE,...]
+                 [--page-map P=TYPE,...] [--detector regex|presidio]
 formmask stage   verify --input FILE --out RUN_OUT [--page N] [--output PDF]
+formmask pii     --config form.yaml --input FILE [--page N] \
+                 [--detector regex|presidio] [--accept N[,N]|all] [--json]
 formmask review  --out OUTDIR
 formmask serve   --config form.yaml [--port 8765]
 ```
@@ -269,7 +300,8 @@ formmask stage pii       --input doc.pdf --page 1
 `preprocess`, `recognize`, `register`, `locate`, `mask` and `verify` work on
 single pages and return JSON `StageResult` envelopes. `ocr` honors
 `recognition.ocr`/`ocr_engine` (external engines are optional extras), and
-`pii` is a review scaffold. `stage preprocess` reports the detected
+`pii` maps candidate spans to raw/normalized/reference boxes; run it with a
+config to make candidates field-ready. `stage preprocess` reports the detected
 orientation/crop/deskew and the normalized page size without writing a PDF. See
 `docs/architecture.md` for the stage table and roadmap.
 
@@ -292,6 +324,8 @@ JS UI served inline (no CDN, no build step, no static directory). It covers:
   by document.
 - **Review** — full-width table of before/after crops with per-field checkboxes
   and a reviewed counter.
+- **PII** — scan the current page with regex or optional Presidio, inspect
+  candidate crops, and explicitly accept selected candidates into the config.
 - **Pipeline inspector** at `/pipeline` — run one input through the multi-page
   `DocumentPipeline`, browse its manifest page records, see recognition and
   per-page registration metrics, and overlay masked field boxes on before/after
@@ -309,8 +343,9 @@ The inspector also loads any existing output directory that contains a
 `manifest.jsonl`, so `formmask run --review` output can be inspected after the
 fact.
 
-API routes: `/api/config`, `/api/pdfs`, `/api/page`, `/api/crop`, `/api/run`,
-`/api/run/{job_id}`, `/api/job/{job_id}/cancel`, `/api/manifest`.
+API routes: `/api/config`, `/api/pdfs`, `/api/page`, `/api/crop`, `/api/pii`,
+`/api/pii/accept`, `/api/run`, `/api/run/{job_id}`,
+`/api/job/{job_id}/cancel`, `/api/manifest`.
 
 The future React SPA will live in `apps/web`; CORS is already configured for
 Vite on `http://localhost:5173`. See `apps/web/README.md`.
@@ -406,6 +441,9 @@ See `docs/NOTES.md`. The ones that matter in practice:
   keep their original orientation.
 - Fields shared by repeated page types reuse one generated value. Add distinct
   per-page field definitions if a repeated page needs different values.
+- PII candidates map to OCR word boxes. Text-layer masking replaces the whole
+  span containing the value, so a PII value embedded in a larger sentence can
+  take surrounding text with it; review the candidate crop before accepting.
 - Blank fields are not detected as blank; a field with no old value is filled
   like any other.
 - The workbench field editor is still single-page and saves v1-shaped YAML.

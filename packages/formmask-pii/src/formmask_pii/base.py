@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import Any, Protocol, Sequence
 
 from formmask_core.schemas import PiiCandidate
 
@@ -16,4 +16,5 @@ class PiiDetector(Protocol):
         *,
         page: int,
         page_type: str | None = None,
+        words: Sequence[Any] | None = None,
     ) -> list[PiiCandidate]: ...

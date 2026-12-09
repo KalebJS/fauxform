@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "formmask-pii"
 version = "0.2.0"
-description = "Optional PII candidate detection for formmask"
+description = "PII detection, box mapping and field acceptance for formmask"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [

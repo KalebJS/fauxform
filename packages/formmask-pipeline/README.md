@@ -9,6 +9,8 @@ Batch orchestration shared by the CLI and the FastAPI workbench:
 - `document` implements page observation/OCR, whole-document recognition,
   per-page registration, masking, all-page verification and manifest v2
 - `routing` maps page types to reference pages and applicable fields
+- `pii` maps target boxes to reference boxes and writes accepted candidates
+  into config YAML
 - `eval` aggregates stage reports for independent efficacy review
 
 The batch writes one `<name>.masked.pdf` per input plus `manifest.jsonl` with a

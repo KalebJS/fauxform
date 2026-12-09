@@ -24,6 +24,18 @@ def test_regex_detector_skips_overlapping_matches() -> None:
     assert [candidate.pii_type for candidate in candidates] == ["phone"]
 
 
+def test_regex_detector_maps_word_boxes() -> None:
+    candidates = RegexDetector().detect(
+        "Email alice@example.com",
+        page=1,
+        words=[("Email", [10, 10, 40, 22]), ("alice@example.com", [50, 10, 150, 22])],
+    )
+    assert len(candidates) == 1
+    assert candidates[0].box == [50, 10, 150, 22]
+    assert candidates[0].box_source == [50, 10, 150, 22]
+    assert candidates[0].box_ref == []
+
+
 def test_generator_mapping_is_a_copy() -> None:
     generator = generator_for_pii_type("email")
     assert generator == {"type": "email"}

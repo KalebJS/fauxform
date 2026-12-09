@@ -1,0 +1,129 @@
+"""Accepted PII candidates become config fields."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+import yaml
+
+from formmask_core import PiiCandidate, load_config
+from formmask_pii import accept_candidates, candidate_to_field
+
+
+def _write_config(tmp_path: Path, payload: dict) -> Path:
+    path = tmp_path / "form.yaml"
+    path.write_text(yaml.safe_dump(payload, sort_keys=False), encoding="utf-8")
+    return path
+
+
+def _v1(tmp_path: Path) -> Path:
+    return _write_config(
+        tmp_path,
+        {
+            "version": 1,
+            "name": "legacy",
+            "reference": {"pdf": "form.pdf", "page": 1, "dpi": 150},
+            "fields": [],
+        },
+    )
+
+
+def _v2(tmp_path: Path) -> Path:
+    return _write_config(
+        tmp_path,
+        {
+            "version": 2,
+            "name": "statement",
+            "reference": {
+                "pdf": "statement.pdf",
+                "dpi": 150,
+                "pages": {"summary": 1, "transactions": 2},
+            },
+            "fields": [],
+        },
+    )
+
+
+def _candidate(**overrides) -> PiiCandidate:
+    payload = {
+        "page": 2,
+        "text": "1234 5678 9012",
+        "pii_type": "account",
+        "confidence": 0.75,
+        "box": [10, 20, 110, 32],
+        "box_source": [10, 20, 110, 32],
+        "box_target": [12, 22, 112, 34],
+        "box_ref": [200, 300, 300, 312],
+        "page_type": "transactions",
+    }
+    payload.update(overrides)
+    return PiiCandidate(**payload)
+
+
+def test_v1_candidate_field_uses_page_and_generator(tmp_path: Path) -> None:
+    path = _v1(tmp_path)
+    config = load_config(path)
+    row = candidate_to_field(_candidate(), name="pii_account", config=config)
+
+    assert row["page"] == 2
+    assert "page_type" not in row
+    assert row["box"] == [200.0, 300.0, 300.0, 312.0]
+    assert row["generator"] == {"type": "digits", "groups": [4, 4, 4], "separator": " "}
+    assert row["source"] == "auto_pii"
+    assert row["pii_type"] == "account"
+
+
+def test_v2_candidate_field_uses_page_type_without_pinning_page(tmp_path: Path) -> None:
+    path = _v2(tmp_path)
+    config = load_config(path)
+    row = candidate_to_field(_candidate(), name="pii_account", config=config)
+
+    assert row["page_type"] == "transactions"
+    assert "page" not in row
+
+
+def test_candidate_without_reference_box_is_rejected(tmp_path: Path) -> None:
+    config = load_config(_v1(tmp_path))
+    with pytest.raises(ValueError, match="reference-page box"):
+        candidate_to_field(_candidate(box_ref=[]), name="x", config=config)
+
+
+def test_accept_appends_valid_fields_and_skips_duplicates(tmp_path: Path) -> None:
+    path = _v1(tmp_path)
+    accepted, skipped = accept_candidates(path, [_candidate()])
+
+    assert skipped == []
+    assert [row["name"] for row in accepted] == ["pii_account"]
+    loaded = load_config(path)
+    assert len(loaded.fields) == 1
+    assert loaded.fields[0].source == "auto_pii"
+    assert loaded.fields[0].pii_type == "account"
+    assert loaded.fields[0].box == [200.0, 300.0, 300.0, 312.0]
+
+    again, duplicate = accept_candidates(path, [_candidate()])
+    assert again == []
+    assert len(duplicate) == 1
+    assert len(load_config(path).fields) == 1
+
+
+def test_accept_generates_unique_names(tmp_path: Path) -> None:
+    path = _v1(tmp_path)
+    first, _ = accept_candidates(path, [_candidate()])
+    second, _ = accept_candidates(path, [_candidate(box_ref=[210, 300, 310, 312])])
+
+    assert first[0]["name"] == "pii_account"
+    assert second[0]["name"] == "pii_account_2"
+
+
+def test_accept_skips_near_duplicate_reference_box(tmp_path: Path) -> None:
+    path = _v1(tmp_path)
+    accept_candidates(path, [_candidate(box_ref=[200.0, 300.0, 300.0, 312.0])])
+    again, skipped = accept_candidates(
+        path,
+        [_candidate(box_ref=[200.4, 300.3, 299.8, 311.9])],
+    )
+
+    assert again == []
+    assert len(skipped) == 1
+    assert len(load_config(path).fields) == 1
