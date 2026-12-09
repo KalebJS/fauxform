@@ -557,7 +557,9 @@ See `docs/NOTES.md`. The ones that matter in practice:
   layout fallback. OCR requires the optional `tesseract` or `rapidocr` extra;
   without one, `ocr: auto` falls back to native text with a manifest warning.
   Layout fallback compares a normalized page raster with each reference page and
-  is only used for pages rules and sequence leave unresolved.
+  is only used for pages rules and sequence leave unresolved. There is no
+  trained NLP classifier: recognition stays deterministic and offline, so
+  ambiguous forms need rules, bookmarks/page labels, a sequence or `page_map`.
 - Text-layer pages are never deskewed; applying it would require rasterization.
   Their boxes already follow registration. Image-only orientation uses the
   optional Tesseract OSD extra in `formmask-preprocess`; without it those pages

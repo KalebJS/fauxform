@@ -357,8 +357,20 @@ to the workbench/SPA.
    v1+v2 field editing, PII acceptance, full-page before/after viewer and
    field-crop review. Recognition/preprocess editing and production serving remain.
 7. **Evaluation harness** — ✅ stage-report and run-manifest aggregation, plus
-   labeled page-type accuracy via `formmask eval --labels`; broader labeled
-   fixtures and field-level ground truth remain (see below).
+   labeled page-type and field/box accuracy via `formmask eval --labels`;
+   broader labeled fixtures remain (see below).
+
+### Page-classifier decision
+
+Recognition intentionally stops at the deterministic cascade above. A trained
+NLP page classifier would need per-form training data and a bundled model,
+would drift when forms change, and still cannot separate pages that differ only
+by layout (the ORB fallback already covers that case). Rules, bookmarks/page
+labels, sequence alignment and layout are explainable and fully offline, and
+`formmask eval --labels` now supplies the feedback needed to find gaps. Revisit
+a classifier only when labeled runs show unmatched pages with enough text that
+rules cannot distinguish; extend rules, sequence, bookmarks or `page_map`
+first. Unmatched warnings now point at those options.
 
 ## Independent testing and efficacy review
 

@@ -21,6 +21,11 @@ from formmask_pages.layout import LayoutRecognizer, best_layout_match
 from formmask_pages.order import OrderedRecognizer
 from formmask_pages.rules import RuleRecognizer
 
+_UNMATCHED_WARNING = (
+    "page type could not be determined; add a text rule, bookmark/page label, "
+    "sequence entry or page_map override"
+)
+
 
 @dataclass
 class PageObservation:
@@ -365,7 +370,7 @@ def recognize_document(
                 confidence=0.0,
                 method="unmatched",
                 candidates=list(match.candidates),
-                warnings=_merge_warnings(match.warnings, ["page type could not be determined"]),
+                warnings=_merge_warnings(match.warnings, [_UNMATCHED_WARNING]),
             ),
             observation,
         )
@@ -490,7 +495,7 @@ def recognize_page(
         warnings=_merge_warnings(
             rule_match.warnings,
             sequence_warnings,
-            ["page type could not be determined"],
+            [_UNMATCHED_WARNING],
         ),
     )
 

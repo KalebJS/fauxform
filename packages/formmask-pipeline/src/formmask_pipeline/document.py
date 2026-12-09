@@ -258,7 +258,10 @@ def prepare_page(
 
     if match.page_type is None:
         prepared.status = "unrecognized"
-        prepared.warnings.append(f"page {page_number}: page type could not be determined")
+        prepared.warnings.append(
+            f"page {page_number}: page type could not be determined; add a text "
+            "rule, bookmark/page label, sequence entry or page_map override"
+        )
         return prepared
 
     template = config.page_template(match.page_type)
