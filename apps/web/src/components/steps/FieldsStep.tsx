@@ -324,6 +324,11 @@ export function FieldsStep() {
               pdf={referencePdf}
               page={referencePage}
               pageType={v2 ? pageType : undefined}
+              defaultDetector={
+                typeof raw?.pii?.detector === "string"
+                  ? raw.pii.detector
+                  : undefined
+              }
               dirty={config.dirty}
               onAccepted={config.reload}
             />

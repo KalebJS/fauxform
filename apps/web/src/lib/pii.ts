@@ -1,9 +1,11 @@
 import type { ManifestRecord, PiiQueueRow } from "@/api/types";
 
 /** Stable identity for a queued candidate across queue refetches. */
-export function piiQueueKey(row: PiiQueueRow): string {
+export function piiQueueKey(row: PiiQueueRow, out?: string | null): string {
   const box = piiQueueBox(row);
   return [
+    out ?? "",
+    row.output ?? "",
     row.input ?? "",
     row.page,
     row.pii_type,

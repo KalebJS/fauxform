@@ -53,8 +53,8 @@ export function ReviewPiiQueue({
   const blockedByDirty = dirty && sameConfigPath(targetConfig, activeConfigPath);
 
   const queue = useMemo(
-    () => rows.filter((row) => !accepted.has(piiQueueKey(row))),
-    [accepted, rows],
+    () => rows.filter((row) => !accepted.has(piiQueueKey(row, out))),
+    [accepted, out, rows],
   );
 
   const types = useMemo(
@@ -73,13 +73,13 @@ export function ReviewPiiQueue({
   );
 
   const selectable = visible.filter((row) => (row.box_ref?.length ?? 0) === 4);
-  const selectedReady = selectable.filter((row) => selected.has(piiQueueKey(row)));
+  const selectedReady = selectable.filter((row) => selected.has(piiQueueKey(row, out)));
   const allSelected =
     selectable.length > 0 &&
-    selectable.every((row) => selected.has(piiQueueKey(row)));
+    selectable.every((row) => selected.has(piiQueueKey(row, out)));
 
   const toggle = (row: PiiQueueRow, checked: boolean) => {
-    const key = piiQueueKey(row);
+    const key = piiQueueKey(row, out);
     setSelected((previous) => {
       const next = new Set(previous);
       if (checked) next.add(key);
@@ -92,7 +92,7 @@ export function ReviewPiiQueue({
     setSelected((previous) => {
       const next = new Set(previous);
       selectable.forEach((row) => {
-        const key = piiQueueKey(row);
+        const key = piiQueueKey(row, out);
         if (checked) next.add(key);
         else next.delete(key);
       });
@@ -120,7 +120,7 @@ export function ReviewPiiQueue({
       const skipped = response.skipped?.length ?? 0;
       setAccepted(
         (previous) =>
-          new Set([...previous, ...selectedReady.map((row) => piiQueueKey(row))]),
+          new Set([...previous, ...selectedReady.map((row) => piiQueueKey(row, out))]),
       );
       setSelected(new Set());
       toast.success(
@@ -253,7 +253,7 @@ export function ReviewPiiQueue({
           </thead>
           <tbody>
             {visible.map((row) => {
-              const key = piiQueueKey(row);
+              const key = piiQueueKey(row, out);
               const mapped = (row.box_ref?.length ?? 0) === 4;
               const box = piiQueueBox(row);
               const crop = cropUrl(piiQueuePdf(row, records), row.page, box);

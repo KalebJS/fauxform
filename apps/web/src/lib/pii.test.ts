@@ -1,6 +1,28 @@
 import { describe, expect, it } from "vitest";
 
-import { normalizeConfigPath, sameConfigPath } from "./pii";
+import type { PiiQueueRow } from "@/api/types";
+
+import { normalizeConfigPath, piiQueueKey, sameConfigPath } from "./pii";
+
+const row: PiiQueueRow = {
+  input: "form.pdf",
+  output: "form.masked.pdf",
+  page: 1,
+  text: "alice@example.com",
+  pii_type: "email",
+  confidence: 0.9,
+  box: [10, 20, 30, 40],
+  box_ref: [12, 22, 32, 42],
+};
+
+describe("piiQueueKey", () => {
+  it("scopes accepted candidates to the output root and document", () => {
+    expect(piiQueueKey(row, "/tmp/out-a")).not.toBe(piiQueueKey(row, "/tmp/out-b"));
+    expect(piiQueueKey({ ...row, output: "other.masked.pdf" }, "/tmp/out")).not.toBe(
+      piiQueueKey(row, "/tmp/out"),
+    );
+  });
+});
 
 describe("normalizeConfigPath", () => {
   it("collapses dot segments and duplicate separators", () => {

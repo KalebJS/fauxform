@@ -72,6 +72,7 @@ export function RunStep() {
     ) {
       rememberOut(job.data.out);
       void queryClient.invalidateQueries({ queryKey: ["manifest"] });
+      void queryClient.invalidateQueries({ queryKey: ["pii-queue"] });
     }
   }, [job.data, queryClient]);
 

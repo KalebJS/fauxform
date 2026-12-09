@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ScanSearch, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
@@ -12,6 +12,7 @@ type PiiPanelProps = {
   pdf: string;
   page: number;
   pageType?: string;
+  defaultDetector?: string;
   dirty?: boolean;
   onAccepted: () => Promise<void> | void;
 };
@@ -21,15 +22,24 @@ export function PiiPanel({
   pdf,
   page,
   pageType,
+  defaultDetector,
   dirty = false,
   onAccepted,
 }: PiiPanelProps) {
-  const [detector, setDetector] = useState("regex");
+  const [detector, setDetector] = useState(defaultDetector || "regex");
   const [candidates, setCandidates] = useState<PiiCandidate[]>([]);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [scanning, setScanning] = useState(false);
   const [accepting, setAccepting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Candidates are page-scoped; never carry them across a different PDF,
+    // page, page type or config.
+    setCandidates([]);
+    setSelected(new Set());
+    setError(null);
+  }, [configPath, pdf, page, pageType, detector]);
 
   const scan = async () => {
     if (!pdf) {

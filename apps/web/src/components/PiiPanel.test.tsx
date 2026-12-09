@@ -65,6 +65,53 @@ beforeEach(() => {
 });
 
 describe("PiiPanel", () => {
+  it("uses the configured detector by default", async () => {
+    render(
+      <PiiPanel
+        configPath="/tmp/config.yaml"
+        pdf="/tmp/form.pdf"
+        page={1}
+        defaultDetector="presidio"
+        onAccepted={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByLabelText("PII detector")).toHaveValue("presidio");
+    fireEvent.click(screen.getByRole("button", { name: /Scan/ }));
+
+    await waitFor(() =>
+      expect(mockedPii).toHaveBeenCalledWith(
+        expect.objectContaining({ detector: "presidio" }),
+      ),
+    );
+  });
+
+  it("clears candidates when the page changes", async () => {
+    const { rerender } = render(
+      <PiiPanel
+        configPath="/tmp/config.yaml"
+        pdf="/tmp/form.pdf"
+        page={1}
+        onAccepted={vi.fn()}
+      />,
+    );
+    await scanAndSelect();
+    expect(screen.getByText("alice@example.com")).toBeInTheDocument();
+
+    rerender(
+      <PiiPanel
+        configPath="/tmp/config.yaml"
+        pdf="/tmp/form.pdf"
+        page={2}
+        onAccepted={vi.fn()}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByText("alice@example.com")).not.toBeInTheDocument(),
+    );
+  });
+
   it("accepts only the selected candidate and clears the list", async () => {
     mockedAccept.mockResolvedValueOnce({
       ok: true,
