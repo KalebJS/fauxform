@@ -214,6 +214,7 @@ export type ManifestRecord = {
   pages?: ManifestPage[];
   fields?: ManifestField[];
   pii_candidates?: PiiCandidate[];
+  verify?: ManifestVerify | null;
   status?: string;
   warnings?: string[];
   error?: string;

@@ -12,12 +12,13 @@ local FastAPI backend and covers the first end-to-end loop:
    candidates; save YAML.
 4. **Run** — scan a directory, test the reference PDF or run a batch, poll the
    background job, cancel, then jump to review.
-5. **Review** — field crops with before/after images, filters and reviewed
-   state; page inspector with full before/after pages, independently toggleable
-   boxes and labels (labels are off by default), registration/verification
-   metrics and raw page manifest JSON; PII queue tab that reads
-   `pii_queue.jsonl`, filters candidates and accepts selected rows into the
-   run config.
+5. **Review** — run-health summary (documents, pages/fields, verification pass
+   rate, unmatched pages, warnings and field statuses); field crops with
+   before/after images, filters and reviewed state; page inspector with full
+   before/after pages, independently toggleable boxes and labels (labels are
+   off by default), registration/verification metrics and raw page manifest
+   JSON; PII queue tab that reads `pii_queue.jsonl`, filters candidates and
+   accepts selected rows into the run config.
 
 The inline workbench at `/` remains available while the SPA is an alpha.
 

@@ -8,6 +8,7 @@ import { useManifest, usePiiQueue } from "@/api/queries";
 import { ReviewFields } from "@/components/ReviewFields";
 import { ReviewPages } from "@/components/ReviewPages";
 import { ReviewPiiQueue } from "@/components/ReviewPiiQueue";
+import { ReviewSummary } from "@/components/ReviewSummary";
 import {
   Badge,
   Button,
@@ -168,6 +169,7 @@ export function ReviewStep() {
         />
       ) : (
         <>
+          <ReviewSummary records={records} />
           <div className="flex items-center gap-1 border-b border-line">
             <button
               type="button"
