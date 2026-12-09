@@ -304,3 +304,47 @@ def test_verify_checks_image_overlap_below_page_threshold(tmp_path: Path) -> Non
     assert report.ok is False
     assert report.pages[1]["status"] == "verification-failed"
     assert any("visible ink" in warning for warning in report.warnings)
+
+
+def _make_hybrid_pdf_with_vertical_rule(path: Path) -> None:
+    image = Image.new("RGB", (612, 792), (255, 255, 255))
+    draw = ImageDraw.Draw(image)
+    # A column border inside the field box, part of the background image.
+    draw.line([(200, 40), (200, 350)], fill=(0, 0, 0), width=2)
+    draw.text((105, 105), VISIBLE_TEXT, fill=(0, 0, 0))
+
+    doc = pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    page.insert_image(page.rect, stream=buffer.getvalue())
+    page.insert_text(OCR_TEXT_OFFSET, VISIBLE_TEXT, fontsize=12, render_mode=3)
+    doc.save(str(path))
+    doc.close()
+
+
+def test_background_image_text_patch_keeps_vertical_rule(tmp_path: Path) -> None:
+    pdf = tmp_path / "hybrid_rule.pdf"
+    _make_hybrid_pdf_with_vertical_rule(pdf)
+    config = _write_config(tmp_path, pdf, "text")
+    out = tmp_path / "out"
+
+    assert (
+        cli_main(
+            ["run", "--config", str(config), "--input", str(pdf), "--out", str(out), "--seed", "4"]
+        )
+        == 0
+    )
+
+    after = _render(out / "hybrid_rule.masked.pdf", dpi=150)
+    x = int(200 * 150 / 72.0)
+    y0 = int(90 * 150 / 72.0)
+    y1 = int(140 * 150 / 72.0)
+    # The column border passing through the field must survive the patch.
+    column = after[y0:y1, x - 2 : x + 6].mean(axis=(0, 2))
+    assert column.min() < 120, "vertical rule was erased by the field patch"
+
+    record = json.loads(
+        (out / "manifest.jsonl").read_text(encoding="utf-8").splitlines()[0]
+    )
+    assert record["verify"]["ok"] is True

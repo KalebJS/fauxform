@@ -90,9 +90,20 @@ def test_scan_path(samples: Path, tmp_path: Path) -> None:
     y1 = int(pt_to_px(box[3], dpi))
 
     paper = int(np.median(in_gray[y0:y1, x0:x1]))
-    in_ink = np.mean((paper - in_gray[y0:y1, x0:x1]) > 45)
-    out_ink = np.mean((paper - out_gray[y0:y1, x0:x1]) > 45)
-    assert out_ink <= 0.02 * in_ink
+    in_mask = (paper - in_gray[y0:y1, x0:x1]) > 45
+    out_mask = (paper - out_gray[y0:y1, x0:x1]) > 45
+    # Thin high-coverage columns are form rules and must be preserved; compare
+    # only the non-rule columns for old ink removal.
+    rule_columns = in_mask.mean(axis=0) > 0.75
+    rule_zone = np.convolve(
+        rule_columns.astype(np.uint8), np.ones(9, dtype=np.uint8), mode="same"
+    ) > 0
+    content_columns = ~rule_zone
+    assert out_mask[:, content_columns].mean() <= (
+        0.02 * in_mask[:, content_columns].mean()
+    )
+    if rule_columns.any():
+        assert out_mask[:, rule_columns].mean() > 0.5 * in_mask[:, rule_columns].mean()
 
     # Rule row continuity: horizontal line at y≈121 should still be mostly ink.
     y_rule = int(121 * dpi / 72)

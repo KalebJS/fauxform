@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import numpy as np
 import pymupdf
 
 
@@ -38,9 +39,35 @@ def widgets_in_box(page: pymupdf.Page, box: list[float]) -> list[Any]:
     return widgets
 
 
+def thin_rule_lines(
+    coverage: np.ndarray,
+    threshold: float,
+    max_thickness: int = 4,
+) -> np.ndarray:
+    """Mark rows/columns that look like thin rules rather than filled shapes.
+
+    A filled signature or stamp often spans the full width (or height) of the
+    field for many rows; only short runs are treated as form rules to keep.
+    """
+    candidate = coverage > threshold
+    keep = np.zeros_like(candidate, dtype=bool)
+    start: int | None = None
+    for index, value in enumerate(candidate):
+        if value and start is None:
+            start = index
+        elif not value and start is not None:
+            if index - start <= max_thickness:
+                keep[start:index] = True
+            start = None
+    if start is not None and len(candidate) - start <= max_thickness:
+        keep[start:] = True
+    return keep
+
+
 __all__ = [
     "box_has_page_area",
     "box_is_degenerate",
     "display_box_to_text_frame",
+    "thin_rule_lines",
     "widgets_in_box",
 ]

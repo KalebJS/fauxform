@@ -35,6 +35,9 @@ from formmask_masking.geometry import (
     display_box_to_text_frame as _display_box_to_text_frame,
 )
 from formmask_masking.geometry import (
+    thin_rule_lines as _thin_rule_lines,
+)
+from formmask_masking.geometry import (
     widgets_in_box as _widgets_in_box,
 )
 from formmask_masking.models import (
@@ -303,31 +306,6 @@ def _insert_patch_image(
     page.insert_image(pymupdf.Rect(text_box), stream=bio.getvalue())
 
 
-def _thin_rule_lines(
-    coverage: np.ndarray,
-    threshold: float,
-    max_thickness: int = 4,
-) -> np.ndarray:
-    """Mark rows/columns that look like thin rules rather than filled shapes.
-
-    A filled signature or stamp often spans the full width (or height) of the
-    field for many rows; only short runs are treated as form rules to keep.
-    """
-    candidate = coverage > threshold
-    keep = np.zeros_like(candidate, dtype=bool)
-    start: int | None = None
-    for index, value in enumerate(candidate):
-        if value and start is None:
-            start = index
-        elif not value and start is not None:
-            if index - start <= max_thickness:
-                keep[start:index] = True
-            start = None
-    if start is not None and len(candidate) - start <= max_thickness:
-        keep[start:] = True
-    return keep
-
-
 def _raster_inpaint_and_draw(
     page_img: np.ndarray,
     box_pt: list[float],
@@ -358,12 +336,16 @@ def _raster_inpaint_and_draw(
     paper = int(np.percentile(roi, 90))
     ink = (int(paper) - roi.astype(np.int16)) > 45
 
-    # Drop thin high-coverage rows (rules), but keep filled signature/stamp
-    # blocks so they are inpainted rather than silently surviving.
-    row_coverage = ink.mean(axis=1)
-    rule_rows = _thin_rule_lines(row_coverage, 0.55)
+    # Drop thin high-coverage rows and columns (rules), but keep filled
+    # signature/stamp blocks so they are inpainted rather than silently
+    # surviving.  A full-page background image otherwise makes the patch erase
+    # column borders that pass through the field.
+    max_rule_px = max(2, int(round(3.0 * dpi / 72.0)))
+    rule_rows = _thin_rule_lines(ink.mean(axis=1), 0.55, max_rule_px)
+    rule_columns = _thin_rule_lines(ink.mean(axis=0), 0.55, max_rule_px)
     ink_clean = ink.copy()
     ink_clean[rule_rows, :] = False
+    ink_clean[:, rule_columns] = False
 
     # Measure the original ink baseline before erasing.
     ink_bottom_px = _ink_bottom_px(gray, [x0, y0, x1, y1], paper=paper)

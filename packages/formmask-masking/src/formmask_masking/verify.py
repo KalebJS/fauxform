@@ -22,6 +22,7 @@ from .geometry import (
     box_has_page_area,
     box_is_degenerate,
     display_box_to_text_frame,
+    thin_rule_lines,
     widgets_in_box,
 )
 from .models import MaskedDocument, VerifyReport
@@ -115,10 +116,14 @@ def _old_ink_changed_fraction(
     if ink.size == 0:
         return None
     row_coverage = ink.mean(axis=1)
-    rule_rows = row_coverage > 0.75
+    max_rule_px = max(2, int(round(3.0 * dpi / 72.0)))
+    rule_rows = thin_rule_lines(row_coverage, 0.75, max_rule_px)
     # A filled signature/stamp can cover most rows; only drop sparse rule rows.
     if rule_rows.mean() <= 0.2:
         ink[rule_rows, :] = False
+    rule_columns = thin_rule_lines(ink.mean(axis=0), 0.75, max_rule_px)
+    if rule_columns.mean() <= 0.2:
+        ink[:, rule_columns] = False
     if ink.mean() < 0.001:
         return None
     diff = np.abs(in_clip.astype(np.int16) - out_clip.astype(np.int16)).max(axis=2)
