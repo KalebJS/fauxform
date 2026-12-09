@@ -52,17 +52,17 @@ export function changeReferencePdf(
 /**
  * Page the field annotator should display.
  *
- * v1 boxes are always reference-page points even when `field.page` selects a
- * different target page, so the v1 annotator is pinned to `reference.page`.
+ * Field boxes are always stored in the reference page's point frame. v1 boxes
+ * use `reference.page`; v2 boxes use the page type's `reference.pages` entry.
+ * A requested target page is not an annotator frame, so the view stays pinned
+ * to the reference page for both config versions.
  */
 export function annotatorPageFor(
   config: ConfigRaw,
   pageType: string,
-  requestedPage?: number | null,
+  _requestedPage?: number | null,
 ): number {
-  const reference = referencePageFor(config, pageType);
-  if (!isV2Config(config)) return reference;
-  return requestedPage ?? reference;
+  return referencePageFor(config, pageType);
 }
 
 export function pageTypeFor(config: ConfigRaw, page: number): string | null {

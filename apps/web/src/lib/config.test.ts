@@ -107,12 +107,13 @@ describe("config helpers", () => {
     expect(payload.fields[0].page_type).toBe("summary");
   });
 
-  it("pins the v1 annotator to the reference page", () => {
+  it("pins the annotator to the reference page for both versions", () => {
     expect(annotatorPageFor(v1, "page_1", 2)).toBe(1);
     expect(annotatorPageFor({ ...v1, reference: { ...v1.reference, page: 2 } }, "page_1", 1)).toBe(
       2,
     );
-    expect(annotatorPageFor(v2, "detail", 2)).toBe(2);
+    expect(annotatorPageFor(v2, "summary", 2)).toBe(1);
+    expect(annotatorPageFor(v2, "detail", 1)).toBe(2);
   });
 
   it("selects fields for the viewed page or page type", () => {
