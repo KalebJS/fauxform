@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from dataclasses import replace as dataclass_replace
 from pathlib import Path
 from typing import Any
 
@@ -12,20 +13,68 @@ import cv2
 import pymupdf
 import yaml
 
+from formmask_core import Config
 from formmask_core.config import AnchorConfig, load_config
 from formmask_core.manifest import write_manifest
 from formmask_core.render import page_to_numpy, pt_to_px
+from formmask_pages import recognize_document
 from formmask_pipeline import (
     STAGES,
     PipelineContext,
+    build_layout_scorer,
     generate_review,
+    observe_page,
     open_reference,
+    page_templates,
     prepare_page,
     reference_page_for_field,
     resolve_inputs,
     run_batch,
     run_stage,
 )
+
+
+def _parse_page_map(values: list[str] | None) -> dict[int, str]:
+    page_map: dict[int, str] = {}
+    for value in values or []:
+        for part in value.split(","):
+            part = part.strip()
+            if not part:
+                continue
+            if "=" not in part:
+                raise ValueError(f"page map entries must be PAGE=TYPE, got {part!r}")
+            page_text, page_type = part.split("=", 1)
+            page = int(page_text)
+            page_type = page_type.strip()
+            if page < 1:
+                raise ValueError(f"page map pages must be >= 1, got {page}")
+            if not page_type:
+                raise ValueError(f"page map entry for page {page} has no page type")
+            page_map[page] = page_type
+    return page_map
+
+
+def _apply_page_map(config: Config, values: list[str] | None) -> Config:
+    page_map = _parse_page_map(values)
+    unknown = sorted(
+        {page_type for page_type in page_map.values() if config.page_template(page_type) is None}
+    )
+    if unknown:
+        raise ValueError(
+            "unknown page type(s) in --page-map: "
+            + ", ".join(unknown)
+            + "; configured types are "
+            + ", ".join(sorted(template.page_type for template in config.page_templates))
+        )
+    if not page_map:
+        return config
+    return dataclass_replace(
+        config,
+        recognition=dataclass_replace(
+            config.recognition,
+            page_map={**config.recognition.page_map, **page_map},
+        ),
+    )
 
 
 def cmd_init(args: argparse.Namespace) -> int:
@@ -152,6 +201,11 @@ def cmd_anchors(args: argparse.Namespace) -> int:
 
 def cmd_run(args: argparse.Namespace) -> int:
     config = load_config(args.config)
+    try:
+        config = _apply_page_map(config, getattr(args, "page_map", None))
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     config_dir = Path(args.config).parent
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -188,6 +242,12 @@ def cmd_run(args: argparse.Namespace) -> int:
 def cmd_stage(args: argparse.Namespace) -> int:
     config_path = Path(args.config) if args.config else None
     config = load_config(config_path) if config_path is not None else None
+    if config is not None:
+        try:
+            config = _apply_page_map(config, getattr(args, "page_map", None))
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
     out_dir = Path(args.out) if args.out else Path("out") / "stages" / args.stage
     context = PipelineContext(
         input_path=Path(args.input),
@@ -227,11 +287,32 @@ def cmd_serve(args: argparse.Namespace) -> int:
 
 def cmd_doctor(args: argparse.Namespace) -> int:
     config = load_config(args.config)
+    try:
+        config = _apply_page_map(config, getattr(args, "page_map", None))
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     config_dir = Path(args.config).parent
     ref_doc = pymupdf.open(str(config.reference_pdf.resolve()))
     try:
         tgt_doc = pymupdf.open(args.input)
         try:
+            observed_pages = [
+                observe_page(config, tgt_doc[index], index + 1)
+                for index in range(tgt_doc.page_count)
+            ]
+            observed_by_page = {observed.page: observed for observed in observed_pages}
+            recognition = recognize_document(
+                [observed.recognition_observation() for observed in observed_pages],
+                page_templates(config),
+                config.recognition,
+                layout_scorer=build_layout_scorer(
+                    config,
+                    ref_doc,
+                    tgt_doc,
+                    observed_pages,
+                ),
+            )
             page_numbers = (
                 [args.page]
                 if args.page is not None
@@ -247,12 +328,14 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                     tgt_doc[page_number - 1],
                     page_number,
                     config_dir,
+                    observed=observed_by_page[page_number],
+                    match=recognition.matches[page_number],
                 )
                 match = prepared.match
                 print(
                     f"page {page_number}: page_type={match.page_type} "
                     f"method={match.method} confidence={match.confidence:.3f} "
-                    f"status={prepared.status}"
+                    f"status={prepared.status} text_source={match.text_source}"
                 )
                 transform = prepared.transform
                 print(
@@ -308,6 +391,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--limit", type=int, default=None)
     p_run.add_argument("--dry-run", action="store_true")
     p_run.add_argument("--review", action="store_true")
+    p_run.add_argument(
+        "--page-map",
+        action="append",
+        metavar="PAGE=TYPE",
+        help="force a page type (repeatable, comma-separated)",
+    )
     p_run.set_defaults(func=cmd_run)
 
     p_stage = sub.add_parser("stage", help="run one pipeline stage for inspection")
@@ -316,6 +405,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_stage.add_argument("--input", required=True)
     p_stage.add_argument("--page", type=int, default=None)
     p_stage.add_argument("--page-type")
+    p_stage.add_argument(
+        "--page-map",
+        action="append",
+        metavar="PAGE=TYPE",
+        help="force a page type for this run (repeatable, comma-separated)",
+    )
     p_stage.add_argument("--out")
     p_stage.add_argument("--output", help="masked PDF for stage verify")
     p_stage.add_argument("--seed", type=int, default=1)
@@ -334,6 +429,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_doctor.add_argument("--config", required=True)
     p_doctor.add_argument("--input", required=True)
     p_doctor.add_argument("--page", type=int, default=None)
+    p_doctor.add_argument(
+        "--page-map",
+        action="append",
+        metavar="PAGE=TYPE",
+        help="force a page type (repeatable, comma-separated)",
+    )
     p_doctor.set_defaults(func=cmd_doctor)
 
     return parser

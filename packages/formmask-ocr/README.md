@@ -7,5 +7,8 @@ the default; OCR engines are optional extras so the base install stays light.
 - `tesseract` extra — external Tesseract binary via `pytesseract`
 - `rapidocr` extra — local ONNX OCR models
 
-No engine downloads models at runtime. The pipeline should use the native text
-layer whenever it exists and only fall back to OCR when configured.
+`extract_text` owns the `auto | never | always` policy. `auto` keeps the native
+text layer when it has at least `ocr_min_chars` characters, otherwise it tries
+Tesseract, then RapidOCR, then falls back to native text with a warning.
+`get_engine`/`available_engines` expose the adapters. No engine downloads models
+at runtime; RapidOCR ships its models in the wheel.

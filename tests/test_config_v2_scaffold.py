@@ -29,6 +29,8 @@ def test_v2_config_parses_page_templates_recognition_and_preprocess(tmp_path: Pa
             },
             "recognition": {
                 "ocr": "auto",
+                "ocr_engine": "tesseract",
+                "ocr_min_chars": 12,
                 "rules": [
                     {
                         "page_type": "summary",
@@ -39,8 +41,9 @@ def test_v2_config_parses_page_templates_recognition_and_preprocess(tmp_path: Pa
                 "sequence": [
                     "summary",
                     {"page_type": "transactions", "repeat": True},
-                    "signature",
+                    {"page_type": "signature", "optional": True},
                 ],
+                "page_map": {2: "transactions", 3: "transactions"},
                 "layout_fallback": False,
                 "min_confidence": 0.7,
             },
@@ -85,8 +88,11 @@ def test_v2_config_parses_page_templates_recognition_and_preprocess(tmp_path: Pa
     assert config.page_template("summary") is not None
     assert config.page_template("summary").reference_page == 1
     assert config.recognition.ocr == "auto"
+    assert config.recognition.ocr_engine == "tesseract"
+    assert config.recognition.ocr_min_chars == 12
     assert config.recognition.layout_fallback is False
     assert config.recognition.min_confidence == 0.7
+    assert config.recognition.page_map == {2: "transactions", 3: "transactions"}
     assert config.recognition.rules[0].text_none == ["Transactions"]
     assert [entry.page_type for entry in config.recognition.sequence] == [
         "summary",
@@ -94,6 +100,7 @@ def test_v2_config_parses_page_templates_recognition_and_preprocess(tmp_path: Pa
         "signature",
     ]
     assert config.recognition.sequence[1].repeat is True
+    assert config.recognition.sequence[2].optional is True
     assert config.preprocess.auto_rotate is False
     assert config.preprocess.crop == "off"
     assert config.preprocess.deskew == "rotate-back"
@@ -112,6 +119,41 @@ def test_v2_config_parses_page_templates_recognition_and_preprocess(tmp_path: Pa
     assert txn.source == "auto_pii"
     assert txn.pii_type == "email"
     assert txn.confidence == 0.91
+
+
+def test_page_map_must_reference_a_configured_page_type(tmp_path: Path) -> None:
+    path = _write(
+        tmp_path,
+        {
+            "version": 2,
+            "name": "statement",
+            "reference": {
+                "pdf": "statement.pdf",
+                "pages": {"summary": 1, "signature": 2},
+            },
+            "recognition": {"page_map": {2: "transactions"}},
+            "fields": [],
+        },
+    )
+
+    with pytest.raises(ValueError, match="unknown page type"):
+        load_config(path)
+
+
+def test_ocr_always_cannot_use_the_native_engine(tmp_path: Path) -> None:
+    path = _write(
+        tmp_path,
+        {
+            "version": 2,
+            "name": "statement",
+            "reference": {"pdf": "statement.pdf", "pages": {"summary": 1}},
+            "recognition": {"ocr": "always", "ocr_engine": "native"},
+            "fields": [],
+        },
+    )
+
+    with pytest.raises(ValueError, match="cannot be native"):
+        load_config(path)
 
 
 def test_v1_config_gets_a_single_page_template_and_keeps_defaults(tmp_path: Path) -> None:

@@ -12,7 +12,14 @@ class NativeTextEngine:
 
     name = "native"
 
-    def extract(self, page: pymupdf.Page) -> OcrPage:
+    def extract(
+        self,
+        page: pymupdf.Page,
+        *,
+        image: object | None = None,
+        dpi: int = 300,
+    ) -> OcrPage:
+        del image, dpi
         words = []
         for word in page.get_text("words"):
             x0, y0, x1, y1, text, _block, _line, _word = word

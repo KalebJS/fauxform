@@ -12,6 +12,8 @@ reference:
 
 recognition:
   ocr: auto
+  ocr_engine: auto
+  ocr_min_chars: 20
   rules:
     - page_type: summary
       text_any: ["Account summary", "Statement period"]
@@ -25,6 +27,9 @@ recognition:
     - page_type: transactions
       repeat: true
     - page_type: signature
+      optional: true
+  # Force a target page when recognition is ambiguous, e.g. page_map: {4: signature}
+  page_map: {}
   layout_fallback: true
   min_confidence: 0.6
 

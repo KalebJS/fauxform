@@ -251,6 +251,8 @@ class PageMatch:
     method: str = "unknown"
     candidates: list[dict[str, Any]] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    text_source: str | None = None
+    ocr_engine: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -260,6 +262,8 @@ class PageMatch:
             "method": self.method,
             "candidates": self.candidates,
             "warnings": self.warnings,
+            "text_source": self.text_source,
+            "ocr_engine": self.ocr_engine,
         }
 
 

@@ -1,0 +1,209 @@
+"""Document-level recognition: sequence alignment, overrides and layout fallback."""
+
+from __future__ import annotations
+
+import cv2
+import numpy as np
+import pytest
+
+from formmask_core.config import RecognitionConfig, RecognitionRule, SequenceEntry
+from formmask_core.schemas import PageTemplate
+from formmask_pages import (
+    LayoutRecognizer,
+    PageObservation,
+    recognize_document,
+)
+
+
+def _templates() -> list[PageTemplate]:
+    return [
+        PageTemplate("summary", 1),
+        PageTemplate("transactions", 2),
+        PageTemplate("signature", 4),
+    ]
+
+
+def _observations(count: int, text: str = "") -> list[PageObservation]:
+    return [PageObservation(page=page, text=text) for page in range(1, count + 1)]
+
+
+def _pattern(seed: int) -> np.ndarray:
+    image = np.full((500, 400, 3), 255, np.uint8)
+    for row in range(5):
+        for column in range(4):
+            x = 30 + column * 90
+            y = 40 + row * 85
+            kind = (row + column + seed) % 3
+            if kind == 0:
+                cv2.rectangle(image, (x, y), (x + 60, y + 45), (0, 0, 0), 2)
+            elif kind == 1:
+                cv2.circle(image, (x + 30, y + 22), 20, (0, 0, 255), 2)
+            else:
+                cv2.line(image, (x, y + 40), (x + 70, y), (0, 128, 0), 3)
+            cv2.putText(
+                image,
+                f"{seed}{row}{column}",
+                (x + 4, y + 20),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.4,
+                (0, 0, 0),
+                1,
+            )
+    return image
+
+
+def test_sequence_aligns_mid_sequence_repeat() -> None:
+    recognition = RecognitionConfig(
+        sequence=[
+            SequenceEntry("summary"),
+            SequenceEntry("transactions", repeat=True),
+            SequenceEntry("signature"),
+        ],
+        layout_fallback=False,
+    )
+    outcome = recognize_document(_observations(4), _templates(), recognition)
+    assert [outcome.matches[page].page_type for page in range(1, 5)] == [
+        "summary",
+        "transactions",
+        "transactions",
+        "signature",
+    ]
+    assert all(outcome.matches[page].method == "sequence" for page in range(1, 5))
+
+
+def test_optional_sequence_entry_can_be_skipped() -> None:
+    recognition = RecognitionConfig(
+        sequence=[
+            SequenceEntry("summary"),
+            SequenceEntry("transactions", repeat=True),
+            SequenceEntry("signature", optional=True),
+        ],
+        layout_fallback=False,
+    )
+    outcome = recognize_document(_observations(3), _templates(), recognition)
+    assert [outcome.matches[page].page_type for page in range(1, 4)] == [
+        "summary",
+        "transactions",
+        "transactions",
+    ]
+    assert any("optional" in warning for warning in outcome.warnings)
+
+
+def test_confident_rule_overrides_conflicting_sequence_assignment() -> None:
+    recognition = RecognitionConfig(
+        rules=[RecognitionRule(page_type="summary", text_any=["Account summary"])],
+        sequence=[SequenceEntry("summary"), SequenceEntry("transactions")],
+        layout_fallback=False,
+    )
+    observations = [
+        PageObservation(page=1, text="Account summary"),
+        PageObservation(page=2, text="Account summary"),
+    ]
+    outcome = recognize_document(observations, _templates(), recognition)
+    assert outcome.matches[2].page_type == "summary"
+    assert outcome.matches[2].method == "rule"
+    assert any("overrides sequence" in warning for warning in outcome.matches[2].warnings)
+
+
+def test_page_map_override_still_consumes_its_sequence_slot() -> None:
+    recognition = RecognitionConfig(
+        page_map={1: "summary"},
+        sequence=[
+            SequenceEntry("summary"),
+            SequenceEntry("transactions", repeat=True),
+            SequenceEntry("signature"),
+        ],
+        layout_fallback=False,
+    )
+    outcome = recognize_document(_observations(4), _templates(), recognition)
+    assert outcome.matches[1].method == "override"
+    assert [outcome.matches[page].page_type for page in range(1, 5)] == [
+        "summary",
+        "transactions",
+        "transactions",
+        "signature",
+    ]
+
+
+def test_page_map_override_wins_over_rules() -> None:
+    recognition = RecognitionConfig(
+        page_map={2: "signature"},
+        rules=[],
+        sequence=[SequenceEntry("summary"), SequenceEntry("transactions")],
+        layout_fallback=False,
+    )
+    outcome = recognize_document(_observations(2), _templates(), recognition)
+    assert outcome.matches[2].page_type == "signature"
+    assert outcome.matches[2].method == "override"
+
+
+def test_layout_recognizer_ranks_the_matching_page_type() -> None:
+    reference_a = _pattern(1)
+    reference_b = _pattern(2)
+    target = reference_a.copy()
+    matrix = np.float32([[1, 0, 8], [0, 1, 5]])
+    target = cv2.warpAffine(
+        target,
+        matrix,
+        (target.shape[1], target.shape[0]),
+        borderValue=(255, 255, 255),
+    )
+    recognizer = LayoutRecognizer.from_images(
+        _templates()[:2],
+        {"summary": reference_a, "transactions": reference_b},
+    )
+    candidates = recognizer.score(target)
+    assert candidates[0]["page_type"] == "summary"
+    assert candidates[0]["confidence"] >= 0.6
+
+
+def test_layout_fallback_only_runs_for_unresolved_pages() -> None:
+    reference_a = _pattern(1)
+    reference_b = _pattern(2)
+    recognizer = LayoutRecognizer.from_images(
+        _templates()[:2],
+        {"summary": reference_a, "transactions": reference_b},
+    )
+    calls: list[int] = []
+
+    def scorer(page: int) -> list[dict]:
+        calls.append(page)
+        return recognizer.score(reference_a)
+
+    recognition = RecognitionConfig(
+        rules=[RecognitionRule(page_type="summary", text_any=["Account summary"])],
+        layout_fallback=True,
+    )
+    observations = [
+        PageObservation(page=1, text="Account summary"),
+        PageObservation(page=2, text=""),
+    ]
+    outcome = recognize_document(
+        observations,
+        _templates()[:2],
+        recognition,
+        layout_scorer=scorer,
+    )
+    assert calls == [2]
+    assert outcome.matches[1].method == "rule"
+    assert outcome.matches[2].method == "layout"
+
+
+def test_sequence_assignment_without_templates_is_unmatched() -> None:
+    outcome = recognize_document(
+        _observations(1),
+        [],
+        RecognitionConfig(),
+    )
+    assert outcome.matches[1].page_type is None
+    assert outcome.matches[1].method == "unmatched"
+
+
+@pytest.mark.parametrize(
+    ("mode", "engine"),
+    [("auto", "native"), ("never", "tesseract")],
+)
+def test_config_accepts_supported_ocr_values(mode: str, engine: str) -> None:
+    recognition = RecognitionConfig(ocr=mode, ocr_engine=engine)
+    assert recognition.ocr == mode
+    assert recognition.ocr_engine == engine

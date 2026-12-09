@@ -34,8 +34,16 @@ from formmask_masking import (
     resolve_field_box,
     verify_document,
 )
-from formmask_ocr import NativeTextEngine
-from formmask_pages import recognize_page
+from formmask_ocr import NativeTextEngine, OcrPage, extract_text
+from formmask_pages import (
+    LayoutRecognizer,
+    RecognitionOutcome,
+    recognize_document,
+    recognize_page,
+)
+from formmask_pages import (
+    PageObservation as RecognitionObservation,
+)
 from formmask_pipeline.routing import (
     fields_for_target_page,
     page_templates,
@@ -145,6 +153,150 @@ def normalized_target_image(
     return apply_transform_to_image(image, preprocess.transform, dpi=dpi)
 
 
+@dataclass
+class ObservedPage:
+    """Preprocessing and text extraction for one page, reused by recognition."""
+
+    page: int
+    preprocess: PreprocessResult
+    ocr: OcrPage
+    warnings: list[str] = field(default_factory=list)
+
+    @property
+    def text(self) -> str:
+        return self.ocr.text
+
+    @property
+    def text_source(self) -> str:
+        return self.ocr.engine
+
+    @property
+    def ocr_engine(self) -> str | None:
+        return self.ocr.engine if self.ocr.engine != "native" else None
+
+    def recognition_observation(self) -> RecognitionObservation:
+        return RecognitionObservation(
+            page=self.page,
+            text=self.text,
+            text_source=self.text_source,
+            ocr_engine=self.ocr_engine,
+        )
+
+
+def observe_page(
+    config: Config,
+    target_page: pymupdf.Page,
+    page_number: int,
+) -> ObservedPage:
+    """Preprocess a page and extract recognition text exactly once."""
+    preprocess = _preprocess_result(config, target_page)
+    recognition = config.recognition
+    native = NativeTextEngine().extract(target_page)
+    need_ocr = recognition.ocr == "always" or (
+        recognition.ocr == "auto"
+        and len(native.text.strip()) < recognition.ocr_min_chars
+    )
+    image = (
+        normalized_target_image(target_page, preprocess, config.reference_dpi)
+        if need_ocr
+        else None
+    )
+    extraction = extract_text(
+        target_page,
+        mode=recognition.ocr,
+        engine=recognition.ocr_engine,
+        min_native_chars=recognition.ocr_min_chars,
+        image=image,
+        dpi=config.reference_dpi,
+        native=native,
+    )
+    return ObservedPage(
+        page=page_number,
+        preprocess=preprocess,
+        ocr=extraction.ocr,
+        warnings=list(preprocess.warnings) + list(extraction.warnings),
+    )
+
+
+def build_layout_scorer(
+    config: Config,
+    reference_doc: pymupdf.Document,
+    input_doc: pymupdf.Document,
+    observed_pages: list[ObservedPage],
+):
+    """Build a lazy ORB layout scorer for unresolved document pages."""
+    if not config.recognition.layout_fallback:
+        return None
+    templates = page_templates(config)
+    if len(templates) <= 1:
+        return None
+
+    observed_by_page = {observed.page: observed for observed in observed_pages}
+    recognizer: LayoutRecognizer | None = None
+
+    def get_recognizer() -> LayoutRecognizer:
+        nonlocal recognizer
+        if recognizer is None:
+            images = {}
+            for template in templates:
+                if 1 <= template.reference_page <= reference_doc.page_count:
+                    images[template.page_type] = page_to_numpy(
+                        reference_doc[template.reference_page - 1],
+                        dpi=config.reference_dpi,
+                    )
+            recognizer = LayoutRecognizer.from_images(templates, images)
+        return recognizer
+
+    def score(page_number: int) -> list[dict[str, Any]]:
+        observed = observed_by_page.get(page_number)
+        if observed is None or page_number < 1 or page_number > input_doc.page_count:
+            return []
+        scorer = get_recognizer()
+        if not scorer.templates:
+            return []
+        image = normalized_target_image(
+            input_doc[page_number - 1],
+            observed.preprocess,
+            config.reference_dpi,
+        )
+        return scorer.score(image)
+
+    return score
+
+
+def recognize_path(config: Config, input_path: Path) -> RecognitionOutcome:
+    """Observe and recognize every page in a PDF without masking it."""
+    input_doc = pymupdf.open(str(input_path))
+    try:
+        observed_pages = [
+            observe_page(config, input_doc[index], index + 1)
+            for index in range(input_doc.page_count)
+        ]
+        reference_doc = None
+        try:
+            try:
+                reference_doc = pymupdf.open(str(config.reference_pdf.resolve()))
+                layout_scorer = build_layout_scorer(
+                    config,
+                    reference_doc,
+                    input_doc,
+                    observed_pages,
+                )
+            except Exception:  # noqa: BLE001 - recognition still works without layout
+                layout_scorer = None
+            return recognize_document(
+                [observed.recognition_observation() for observed in observed_pages],
+                page_templates(config),
+                config.recognition,
+                layout_scorer=layout_scorer,
+            )
+        finally:
+            if reference_doc is not None:
+                reference_doc.close()
+    finally:
+        input_doc.close()
+
+
 def _fields_outside_page(
     preprocess: PreprocessResult,
     fields: list[ResolvedField],
@@ -217,11 +369,20 @@ def prepare_page(
     page_number: int,
     config_dir: Path,
     page_type_override: str | None = None,
+    observed: ObservedPage | None = None,
+    match: PageMatch | None = None,
 ) -> PreparedPage:
-    """Recognize, register and locate fields for one target page."""
+    """Recognize, register and locate fields for one target page.
+
+    ``DocumentPipeline`` passes a precomputed observation and document-level
+    match.  Single-page callers (stage mask, doctor) omit them and fall back to
+    per-page observation/recognition.
+    """
     templates = page_templates(config)
-    preprocess = _preprocess_result(config, target_page)
-    text = NativeTextEngine().extract(target_page).text
+    if observed is None:
+        observed = observe_page(config, target_page, page_number)
+    preprocess = observed.preprocess
+
     if page_type_override is not None:
         if config.page_template(page_type_override) is None:
             raise StageError(f"unknown page type {page_type_override!r}")
@@ -238,15 +399,38 @@ def prepare_page(
                 }
             ],
         )
+    elif match is None:
+        mapped = config.recognition.page_map.get(page_number)
+        if mapped is not None:
+            if config.page_template(mapped) is None:
+                raise StageError(f"unknown page type {mapped!r} in page_map")
+            match = PageMatch(
+                page=page_number,
+                page_type=mapped,
+                confidence=1.0,
+                method="override",
+                candidates=[
+                    {"page_type": mapped, "confidence": 1.0, "method": "override"}
+                ],
+            )
+        else:
+            match = recognize_page(
+                page_number,
+                observed.text,
+                templates,
+                config.recognition,
+            )
     else:
-        match = recognize_page(page_number, text, templates, config.recognition)
+        match.page = page_number
+    match.text_source = observed.text_source
+    match.ocr_engine = observed.ocr_engine
 
     prepared = PreparedPage(
         page=page_number,
         match=match,
         transform=preprocess.transform,
-        warnings=list(preprocess.warnings) + list(match.warnings),
-        text_excerpt=text.strip()[:240],
+        warnings=list(observed.warnings) + list(match.warnings),
+        text_excerpt=observed.text.strip()[:240],
         deskew=preprocess.deskew.to_manifest(page_number) if preprocess.raster else None,
     )
 
@@ -361,20 +545,41 @@ class DocumentPipeline:
         sha_in = hashlib.sha256(context.input_path.read_bytes()).hexdigest()
 
         prepared_pages: list[PreparedPage] = []
+        recognition_warnings: list[str] = []
         reference_doc = pymupdf.open(str(config.reference_pdf.resolve()))
         try:
             input_doc = pymupdf.open(str(context.input_path))
             try:
                 page_count = input_doc.page_count
-                for index in range(page_count):
-                    page = input_doc[index]
+                observed_pages = [
+                    observe_page(config, input_doc[index], index + 1)
+                    for index in range(page_count)
+                ]
+                recognition = recognize_document(
+                    [
+                        observed.recognition_observation()
+                        for observed in observed_pages
+                    ],
+                    page_templates(config),
+                    config.recognition,
+                    layout_scorer=build_layout_scorer(
+                        config,
+                        reference_doc,
+                        input_doc,
+                        observed_pages,
+                    ),
+                )
+                recognition_warnings.extend(recognition.warnings)
+                for observed in observed_pages:
                     prepared_pages.append(
                         prepare_page(
                             config,
                             reference_doc,
-                            page,
-                            index + 1,
+                            input_doc[observed.page - 1],
+                            observed.page,
                             config_dir,
+                            observed=observed,
+                            match=recognition.matches[observed.page],
                         )
                     )
             finally:
@@ -459,6 +664,7 @@ class DocumentPipeline:
         )
         warnings = _dedupe(
             [warning for outcome in outcomes for warning in outcome.warnings]
+            + recognition_warnings
             + list(report.warnings)
         )
 

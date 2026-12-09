@@ -19,6 +19,9 @@ reference:
     signature: 4
 
 recognition:
+  ocr: auto
+  ocr_engine: auto
+  ocr_min_chars: 20
   rules:
     - page_type: summary
       text_any: ["Account summary"]

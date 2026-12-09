@@ -6,8 +6,8 @@ Batch orchestration shared by the CLI and the FastAPI workbench:
 - `run_batch` runs `DocumentPipeline` per input, reporting progress and cancellation
 - `generate_review` writes the self-contained `review.html`
 - `registry` runs one stage at a time and writes `<stage>_report.json`
-- `document` implements page recognition, per-page registration, masking,
-  all-page verification and manifest v2
+- `document` implements page observation/OCR, whole-document recognition,
+  per-page registration, masking, all-page verification and manifest v2
 - `routing` maps page types to reference pages and applicable fields
 - `eval` aggregates stage reports for independent efficacy review
 

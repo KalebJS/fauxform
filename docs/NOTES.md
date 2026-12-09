@@ -37,7 +37,8 @@
 - Anchor search is NCC-based and is not rotation/scale invariant; large skews may fall back to the nominal box.
 - The current workbench is a hand-written FastAPI + vanilla JS UI with no build step or CDN assets. It is a placeholder for the planned React app in `apps/web`.
 - Registration is computed per target page against the reference page for its recognized page type. v1 configs use `reference.page`; v2 configs use `reference.pages`.
-- Page recognition uses native text and the declared rule/sequence order. Image-only pages need a `sequence`; OCR and layout similarity are not implemented yet.
+- Page recognition runs a whole-document cascade: page-map override, text rules, sequence alignment (repeats anywhere, optional entries), then ORB layout similarity for unresolved pages. Image-only pages work with OCR (`tesseract`/`rapidocr` extras) or a declared sequence; layout fallback compares normalized page rasters against raw reference pages and is never used to overrule a confident rule or sequence placement.
+- OCR `auto` uses the native text layer when it has at least `ocr_min_chars` characters; otherwise it tries Tesseract, then RapidOCR, then falls back to native text with a warning. OCR boxes are in the normalized page frame when preprocessing is enabled.
 - Perspective correction is not implemented. `perspective: true` is recorded as a warning and ignored.
 - Image-only orientation uses Tesseract OSD through the optional `tesseract` extra. Without `pytesseract` and a local `tesseract` binary those pages keep their original orientation.
 

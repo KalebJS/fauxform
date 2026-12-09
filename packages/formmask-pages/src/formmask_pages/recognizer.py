@@ -1,11 +1,309 @@
-"""Choose a page type from rules, sequence, or the single-template fallback."""
+"""Cascade page recognition across a whole document.
+
+Priority: page-map override → text rules → sequence alignment → single-template
+fallback → ORB layout fallback → below-threshold rule → unmatched.
+"""
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any
+
 from formmask_core.config import RecognitionConfig
 from formmask_core.schemas import PageMatch, PageTemplate
+from formmask_pages.layout import LayoutRecognizer, best_layout_match
 from formmask_pages.order import OrderedRecognizer
 from formmask_pages.rules import RuleRecognizer
+
+
+@dataclass
+class PageObservation:
+    """Recognition inputs for one target page."""
+
+    page: int
+    text: str
+    text_source: str = "native"
+    ocr_engine: str | None = None
+
+
+@dataclass
+class RecognitionOutcome:
+    """Recognition result for every page in a document."""
+
+    matches: dict[int, PageMatch] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
+    layout_candidates: dict[int, list[dict[str, Any]]] = field(default_factory=dict)
+
+
+LayoutScorer = Callable[[int], list[dict[str, Any]]]
+
+
+def _with_source(match: PageMatch, observation: PageObservation) -> PageMatch:
+    match.text_source = observation.text_source
+    match.ocr_engine = observation.ocr_engine
+    return match
+
+
+def _rule_scores(match: PageMatch) -> dict[str, float]:
+    scores: dict[str, float] = {}
+    for candidate in match.candidates:
+        if candidate.get("method") != "rule":
+            continue
+        page_type = candidate.get("page_type")
+        if page_type is None:
+            continue
+        scores[str(page_type)] = max(
+            scores.get(str(page_type), 0.0),
+            float(candidate.get("confidence", 0.0)),
+        )
+    return scores
+
+
+def _merge_candidates(primary: list[dict[str, Any]], extra: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    seen: set[tuple[str, str]] = set()
+    merged: list[dict[str, Any]] = []
+    for candidate in list(primary) + list(extra):
+        key = (str(candidate.get("page_type")), str(candidate.get("method")))
+        if key in seen:
+            continue
+        seen.add(key)
+        merged.append(candidate)
+    return merged
+
+
+def recognize_document(
+    observations: list[PageObservation],
+    templates: list[PageTemplate],
+    recognition: RecognitionConfig,
+    layout_scorer: LayoutScorer | None = None,
+) -> RecognitionOutcome:
+    """Recognize every page in one document.
+
+    ``layout_scorer`` is called lazily for pages that rules and sequence leave
+    unresolved.  It receives a page number and returns ranked layout candidate
+    dictionaries (see :class:`formmask_pages.layout.LayoutRecognizer`).
+    """
+    outcome = RecognitionOutcome()
+    if not observations:
+        return outcome
+
+    if not templates:
+        for observation in observations:
+            outcome.matches[observation.page] = _with_source(
+                PageMatch(
+                    page=observation.page,
+                    page_type=None,
+                    confidence=0.0,
+                    method="unmatched",
+                    warnings=["no page templates configured"],
+                ),
+                observation,
+            )
+        return outcome
+
+    known_types = {template.page_type for template in templates}
+
+    # 1. Explicit page-map overrides.
+    overridden: set[int] = set()
+    for observation in observations:
+        page_type = recognition.page_map.get(observation.page)
+        if page_type is None:
+            continue
+        if page_type not in known_types:
+            outcome.warnings.append(
+                f"page {observation.page}: page_map type {page_type!r} has no reference page"
+            )
+            continue
+        overridden.add(observation.page)
+        outcome.matches[observation.page] = _with_source(
+            PageMatch(
+                page=observation.page,
+                page_type=page_type,
+                confidence=1.0,
+                method="override",
+                candidates=[
+                    {"page_type": page_type, "confidence": 1.0, "method": "override"}
+                ],
+            ),
+            observation,
+        )
+    for page in sorted(set(recognition.page_map) - {obs.page for obs in observations}):
+        outcome.warnings.append(f"page_map refers to page {page}, which is outside the document")
+
+    # 2. Rule candidates for every non-overridden page.
+    rule_recognizer = RuleRecognizer(
+        templates=templates,
+        rules=recognition.rules,
+        min_confidence=recognition.min_confidence,
+    )
+    rule_matches: dict[int, PageMatch] = {}
+    for observation in observations:
+        if observation.page in overridden:
+            continue
+        rule_matches[observation.page] = rule_recognizer.recognize(
+            observation.page,
+            observation.text,
+        )
+
+    # 3. Sequence alignment for non-overridden pages.  Rule confidence is used
+    # as boundary evidence, but a confident rule still wins per page below.
+    sequence_alignment = None
+    if recognition.sequence:
+        # Align every page, including overridden ones: overrides replace the
+        # page's assigned type afterwards but still consume their structural
+        # slot so later pages keep the intended sequence boundaries.
+        scores = [
+            _rule_scores(rule_matches[observation.page])
+            if observation.page in rule_matches
+            else {}
+            for observation in observations
+        ]
+        sequence_alignment = OrderedRecognizer(
+            templates=templates,
+            sequence=recognition.sequence,
+        ).align(
+            [observation.page for observation in observations],
+            scores,
+            min_confidence=recognition.min_confidence,
+        )
+        outcome.warnings.extend(sequence_alignment.warnings)
+
+    # 4. Resolve each page in cascade order.
+    for observation in observations:
+        if observation.page in overridden:
+            continue
+
+        match = rule_matches[observation.page]
+        scores = _rule_scores(match)
+        top_rule_type = match.page_type if match.confidence >= recognition.min_confidence else None
+
+        if top_rule_type is not None:
+            resolved = match
+            if sequence_alignment is not None:
+                assigned, _ = sequence_alignment.assignment(observation.page)
+                if assigned is not None and assigned != top_rule_type:
+                    resolved.warnings.append(
+                        f"rule {top_rule_type!r} overrides sequence assignment {assigned!r}"
+                    )
+                if assigned == top_rule_type:
+                    resolved.candidates = _merge_candidates(
+                        resolved.candidates,
+                        [
+                            {
+                                "page_type": assigned,
+                                "confidence": sequence_alignment.confidence.get(observation.page, 0.0),
+                                "method": "sequence",
+                            }
+                        ],
+                    )
+            outcome.matches[observation.page] = _with_source(resolved, observation)
+            continue
+
+        if sequence_alignment is not None:
+            assigned, confidence = sequence_alignment.assignment(observation.page)
+            if assigned is not None:
+                if assigned not in known_types:
+                    outcome.warnings.append(
+                        f"page {observation.page}: sequence type {assigned!r} has no reference page"
+                    )
+                else:
+                    outcome.matches[observation.page] = _with_source(
+                        PageMatch(
+                            page=observation.page,
+                            page_type=assigned,
+                            confidence=confidence,
+                            method="sequence",
+                            candidates=_merge_candidates(
+                                [
+                                    {
+                                        "page_type": assigned,
+                                        "confidence": confidence,
+                                        "method": "sequence",
+                                    }
+                                ],
+                                match.candidates,
+                            ),
+                            warnings=[
+                                warning
+                                for warning in match.warnings
+                                if warning != "no recognition rule matched"
+                            ],
+                        ),
+                        observation,
+                    )
+                    continue
+
+        if len(templates) == 1:
+            template = templates[0]
+            outcome.matches[observation.page] = _with_source(
+                PageMatch(
+                    page=observation.page,
+                    page_type=template.page_type,
+                    confidence=1.0,
+                    method="single-template",
+                    candidates=[
+                        {
+                            "page_type": template.page_type,
+                            "confidence": 1.0,
+                            "method": "single-template",
+                        }
+                    ],
+                ),
+                observation,
+            )
+            continue
+
+        if recognition.layout_fallback and layout_scorer is not None:
+            candidates = layout_scorer(observation.page) or []
+            outcome.layout_candidates[observation.page] = candidates
+            layout_match = best_layout_match(
+                candidates,
+                recognition.min_confidence,
+                page=observation.page,
+            )
+            layout_match.candidates = _merge_candidates(
+                layout_match.candidates,
+                match.candidates,
+            )
+            if layout_match.page_type is not None:
+                outcome.matches[observation.page] = _with_source(layout_match, observation)
+                continue
+            match.candidates = _merge_candidates(match.candidates, layout_match.candidates)
+            match.warnings.extend(layout_match.warnings)
+
+        if scores:
+            outcome.matches[observation.page] = _with_source(match, observation)
+            continue
+
+        outcome.matches[observation.page] = _with_source(
+            PageMatch(
+                page=observation.page,
+                page_type=None,
+                confidence=0.0,
+                method="unmatched",
+                candidates=list(match.candidates),
+                warnings=_merge_warnings(match.warnings, ["page type could not be determined"]),
+            ),
+            observation,
+        )
+
+    outcome.warnings = _dedupe(outcome.warnings)
+    return outcome
+
+
+def _merge_warnings(*groups: list[str]) -> list[str]:
+    return _dedupe([warning for group in groups for warning in group])
+
+
+def _dedupe(items: list[str]) -> list[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for item in items:
+        if item and item not in seen:
+            seen.add(item)
+            out.append(item)
+    return out
 
 
 def recognize_page(
@@ -14,6 +312,12 @@ def recognize_page(
     templates: list[PageTemplate],
     recognition: RecognitionConfig,
 ) -> PageMatch:
+    """Recognize one page without document context.
+
+    This keeps the historical CLI/stage behavior and is used by callers that
+    only have one page open.  ``recognize_document`` is preferred when the
+    whole document is available.
+    """
     if not templates:
         return PageMatch(
             page=page,
@@ -41,7 +345,11 @@ def recognize_page(
             sequence=recognition.sequence,
         ).recognize(page, text)
         if ordered.page_type is not None:
-            ordered.warnings = list(ordered.warnings) + list(rule_match.warnings)
+            ordered.warnings = list(ordered.warnings) + [
+                warning
+                for warning in rule_match.warnings
+                if warning != "no recognition rule matched"
+            ]
             if rule_match.candidates:
                 ordered.candidates = rule_match.candidates + [
                     {
@@ -78,3 +386,13 @@ def recognize_page(
         method="unmatched",
         warnings=["page type could not be determined"],
     )
+
+
+__all__ = [
+    "LayoutRecognizer",
+    "LayoutScorer",
+    "PageObservation",
+    "RecognitionOutcome",
+    "recognize_document",
+    "recognize_page",
+]

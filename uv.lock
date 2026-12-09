@@ -716,6 +716,9 @@ version = "0.2.0"
 source = { editable = "packages/formmask-ocr" }
 dependencies = [
     { name = "formmask-core" },
+    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pymupdf", version = "1.28.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "pymupdf", version = "2.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
 ]
@@ -733,6 +736,7 @@ tesseract = [
 [package.metadata]
 requires-dist = [
     { name = "formmask-core", editable = "packages/formmask-core" },
+    { name = "numpy", specifier = ">=1.24" },
     { name = "pillow", marker = "extra == 'tesseract'", specifier = ">=10" },
     { name = "pymupdf", specifier = ">=1.24" },
     { name = "pytesseract", marker = "extra == 'tesseract'", specifier = ">=0.3" },
@@ -747,12 +751,16 @@ source = { editable = "packages/formmask-pages" }
 dependencies = [
     { name = "formmask-core" },
     { name = "formmask-registration" },
+    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "formmask-core", editable = "packages/formmask-core" },
     { name = "formmask-registration", editable = "packages/formmask-registration" },
+    { name = "numpy", specifier = ">=1.24" },
 ]
 
 [[package]]

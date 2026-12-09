@@ -3,6 +3,8 @@
 Locates the reference layout on a target page:
 
 - ORB + RANSAC 4-DOF similarity registration (`registration`)
+- Reusable ORB `FeatureSet`/`match_features` scoring (also used by page layout
+  recognition)
 - Normalised cross-correlation anchor patch search (`anchors`)
 
 The registration matrix is estimated in pixels at `reference.dpi`. Convert with

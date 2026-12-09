@@ -439,6 +439,7 @@ def test_unrecognized_page_is_recorded_and_left_untouched(
             }
         ],
         "sequence": [],
+        "layout_fallback": False,
         "min_confidence": 0.6,
     }
     config_path = _write_config(tmp_path, payload)

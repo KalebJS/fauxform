@@ -10,6 +10,7 @@ import pymupdf
 
 from formmask_core import (
     Config,
+    PageMatch,
     PipelineContext,
     StageError,
     StageResult,
@@ -17,11 +18,14 @@ from formmask_core import (
 from formmask_core.config import PreprocessConfig, RecognitionConfig
 from formmask_masking import resolve_field_box
 from formmask_ocr import NativeTextEngine
-from formmask_pages import recognize_page
+from formmask_pages import recognize_document, recognize_page
 from formmask_pii import RegexDetector
 from formmask_pipeline.document import (
+    build_layout_scorer,
     mask_page_stage,
     normalized_target_image,
+    observe_page,
+    recognize_path,
     verify_stage,
 )
 from formmask_pipeline.routing import (
@@ -52,6 +56,16 @@ def _reference_page_number(config: Config, page_type: str | None) -> int:
     return reference_page_for(config, page_type)
 
 
+def _dedupe(items: list[str]) -> list[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for item in items:
+        if item and item not in seen:
+            seen.add(item)
+            out.append(item)
+    return out
+
+
 def _stage_page_type(
     context: PipelineContext,
     config: Config,
@@ -60,15 +74,12 @@ def _stage_page_type(
 ) -> str | None:
     if page_type is not None:
         return page_type
-    with _open_page(context.input_path, page_number) as (_doc, page):
-        text = NativeTextEngine().extract(page).text
-    match = recognize_page(
-        page_number,
-        text,
-        page_templates(config),
-        config.recognition,
-    )
-    return match.page_type
+    mapped = config.recognition.page_map.get(page_number)
+    if mapped is not None:
+        return mapped
+    outcome = recognize_path(config, context.input_path)
+    match = outcome.matches.get(page_number)
+    return match.page_type if match is not None else None
 
 
 def stage_inspect(context: PipelineContext, **options: Any) -> StageResult:
@@ -156,9 +167,16 @@ def stage_preprocess(context: PipelineContext, **options: Any) -> StageResult:
 
 
 def stage_ocr(context: PipelineContext, **options: Any) -> StageResult:
+    config = context.config
     page_number = context.resolve_page(1)
+    warnings: list[str] = []
     with _open_page(context.input_path, page_number) as (_doc, page):
-        ocr = NativeTextEngine().extract(page)
+        if config is None:
+            ocr = NativeTextEngine().extract(page)
+        else:
+            observed = observe_page(config, page, page_number)
+            ocr = observed.ocr
+            warnings = observed.warnings
         data = ocr.to_dict()
     return StageResult(
         stage="ocr",
@@ -169,20 +187,119 @@ def stage_ocr(context: PipelineContext, **options: Any) -> StageResult:
             "line_count": len(ocr.lines),
             "text_chars": len(ocr.text.strip()),
             "engine": ocr.engine,
+            "used_ocr": ocr.engine != "native",
         },
+        warnings=warnings,
     )
 
 
 def stage_recognize(context: PipelineContext, **options: Any) -> StageResult:
     config = context.config
-    templates = page_templates(config) if config is not None else []
-    recognition = config.recognition if config is not None else RecognitionConfig()
     page_number = context.resolve_page(1)
-    with _open_page(context.input_path, page_number) as (_doc, page):
-        ocr = NativeTextEngine().extract(page)
-        match = recognize_page(page_number, ocr.text, templates, recognition)
+    warnings: list[str] = []
+
+    if config is None:
+        with _open_page(context.input_path, page_number) as (_doc, page):
+            text = NativeTextEngine().extract(page).text
+        match = recognize_page(page_number, text, [], RecognitionConfig())
         data = match.to_dict()
-        data["text_excerpt"] = ocr.text.strip()[:240]
+        data["text_excerpt"] = text.strip()[:240]
+        return StageResult(
+            stage="recognize",
+            ok=True,
+            data=data,
+            metrics={
+                "page_type": match.page_type,
+                "confidence": match.confidence,
+                "method": match.method,
+            },
+            warnings=list(match.warnings),
+        )
+
+    templates = page_templates(config)
+    # A declared sequence needs every page to decide repeats and boundaries.
+    all_pages = bool(config.recognition.sequence)
+    with _open_page(context.input_path, page_number) as (input_doc, _selected):
+        numbers = (
+            list(range(1, input_doc.page_count + 1))
+            if all_pages
+            else [page_number]
+        )
+        observed_pages = [
+            observe_page(config, input_doc[number - 1], number)
+            for number in numbers
+        ]
+        for observed in observed_pages:
+            warnings.extend(observed.warnings)
+
+        reference_doc = None
+        try:
+            try:
+                reference_doc = pymupdf.open(str(config.reference_pdf.resolve()))
+                layout_scorer = build_layout_scorer(
+                    config,
+                    reference_doc,
+                    input_doc,
+                    observed_pages,
+                )
+            except Exception as exc:  # noqa: BLE001 - diagnostic stage must report
+                layout_scorer = None
+                warnings.append(
+                    f"layout fallback unavailable: {type(exc).__name__}: {exc}"
+                )
+
+            outcome = recognize_document(
+                [observed.recognition_observation() for observed in observed_pages],
+                templates,
+                config.recognition,
+                layout_scorer=layout_scorer,
+            )
+        finally:
+            if reference_doc is not None:
+                reference_doc.close()
+
+        warnings.extend(outcome.warnings)
+        match = outcome.matches.get(page_number)
+        if match is None:
+            match = recognize_page(
+                page_number,
+                "",
+                templates,
+                config.recognition,
+            )
+
+        override = options.get("page_type")
+        if override is not None:
+            if config.page_template(override) is None:
+                raise StageError(f"unknown page type {override!r}")
+            match = PageMatch(
+                page=page_number,
+                page_type=override,
+                confidence=1.0,
+                method="override",
+                candidates=[
+                    {"page_type": override, "confidence": 1.0, "method": "override"}
+                ],
+                warnings=list(match.warnings),
+                text_source=match.text_source,
+                ocr_engine=match.ocr_engine,
+            )
+
+        data = match.to_dict()
+        observed_by_page = {observed.page: observed for observed in observed_pages}
+        data["text_excerpt"] = observed_by_page[page_number].text.strip()[:240]
+        if all_pages:
+            data["document"] = {
+                "page_count": len(observed_pages),
+                "pages": [
+                    outcome.matches[number].to_dict()
+                    for number in numbers
+                    if number in outcome.matches
+                ],
+                "layout_pages": sorted(outcome.layout_candidates),
+            }
+        warnings.extend(match.warnings)
+
     return StageResult(
         stage="recognize",
         ok=True,
@@ -191,8 +308,10 @@ def stage_recognize(context: PipelineContext, **options: Any) -> StageResult:
             "page_type": match.page_type,
             "confidence": match.confidence,
             "method": match.method,
+            "text_source": match.text_source,
+            "ocr_engine": match.ocr_engine,
         },
-        warnings=list(match.warnings),
+        warnings=_dedupe(warnings),
     )
 
 
@@ -346,22 +465,33 @@ def stage_locate(context: PipelineContext, **options: Any) -> StageResult:
 
 
 def stage_pii(context: PipelineContext, **options: Any) -> StageResult:
+    config = context.config
     page_number = context.resolve_page(1)
     page_type = options.get("page_type")
+    warnings: list[str] = []
     with _open_page(context.input_path, page_number) as (_doc, page):
-        ocr = NativeTextEngine().extract(page)
+        if config is None:
+            ocr = NativeTextEngine().extract(page)
+        else:
+            observed = observe_page(config, page, page_number)
+            ocr = observed.ocr
+            warnings.extend(observed.warnings)
+            if page_type is None:
+                page_type = config.recognition.page_map.get(page_number)
     candidates = RegexDetector().detect(ocr.text, page=page_number, page_type=page_type)
     counts: dict[str, int] = {}
     for candidate in candidates:
         counts[candidate.pii_type] = counts.get(candidate.pii_type, 0) + 1
+    if candidates:
+        warnings.append(
+            "PII boxes are page-level placeholders until OCR box mapping lands"
+        )
     return StageResult(
         stage="pii",
         ok=True,
         data={"candidates": [candidate.to_dict() for candidate in candidates]},
         metrics={"candidate_count": len(candidates), "by_type": counts},
-        warnings=["PII boxes are page-level placeholders until OCR box mapping lands"]
-        if candidates
-        else [],
+        warnings=_dedupe(warnings),
     )
 
 

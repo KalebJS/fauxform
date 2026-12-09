@@ -1,4 +1,4 @@
-"""Scaffold tests: rule and sequence page recognition."""
+"""Rule and sequence page recognition."""
 
 from __future__ import annotations
 

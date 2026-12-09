@@ -30,10 +30,10 @@ uv sync        # creates .venv, installs every workspace package plus dev tools
 
 - `packages/formmask-core/src/formmask_core/` — config parsing (v1 + v2), PDF rendering, point/pixel geometry, cache, manifest writing, shared `schemas.py` and `stages.py` contracts.
 - `packages/formmask-generators/src/formmask_generators/values.py` — deterministic values, `ValueCache`, `seed_for`, procedural signatures.
-- `packages/formmask-registration/src/formmask_registration/registration.py` — ORB + RANSAC similarity; `anchors.py` — NCC anchor search.
+- `packages/formmask-registration/src/formmask_registration/registration.py` — ORB features, matching and RANSAC similarity (also used for layout scoring); `anchors.py` — NCC anchor search.
 - `packages/formmask-preprocess/` — orientation (native text direction + optional Tesseract OSD), content crop, projection deskew, and `PageTransform` mapping/application to PDF pages and rasters.
-- `packages/formmask-ocr/` — native PyMuPDF extraction; Tesseract/RapidOCR adapters are optional extras.
-- `packages/formmask-pages/` — page templates, rule/sequence recognition, layout fallback stub.
+- `packages/formmask-ocr/` — native PyMuPDF extraction plus optional Tesseract and RapidOCR adapters; `extract_text` owns the `auto|never|always` policy.
+- `packages/formmask-pages/` — page templates, rules, document sequence alignment, ORB layout fallback and page-map overrides.
 - `packages/formmask-pii/` — regex candidates, optional Presidio stub, PII→generator mapping.
 - `packages/formmask-masking/src/formmask_masking/engine.py` — the two masking paths, deskew, per-field processing, page-level `mask_document`/`verify_document`, and the legacy `process_document` wrapper. Most masking work lands here.
 - `packages/formmask-pipeline/src/formmask_pipeline/` — `runner.py` batch loop; `registry.py` stage harness; `document.py` multi-page orchestrator and `mask`/`verify` stage implementations; `routing.py` page-type/field selection; `review.py`; `eval.py`.
@@ -69,7 +69,7 @@ layout, then run `uv lock && uv sync`.
 - `formmask review --out DIR` resolves before-crops from `DIR`; if inputs lived elsewhere, rerun with `run --review` or before/after crops will be identical.
 - Config v2 (`reference.pages`, `recognition`, `preprocess`, `page_type` fields) is now executed by `DocumentPipeline`. v1 configs synthesize a `page_1` template; v2 fields without an explicit `page` apply to every page of their `page_type`, while an explicit `page` pins the field to that target page.
 - Manifest v2: `pages` is a per-page array and `page_count` is the integer count. Top-level `fields` is the flattened page field list kept for review/workbench compatibility; `registration`, `deskew` and `verify` also have top-level compatibility views. Field rows use the actual target page in `page`, plus `page_type` and `reference_page`; boxes are `box_ref` (reference), `box_target` (normalized output) and `box_source` (raw input).
-- Every stage returns `formmask_core.StageResult` with `data`, `metrics`, `warnings`, `artifacts`, `elapsed_s` and `error`. Use `formmask stage NAME` to run one stage; `mask` writes `<stem>.page<N>.masked.pdf`, `verify` reads a run's `manifest.jsonl`. Preprocess reports orientation/crop/deskew and normalized size, OCR is native text only, and PII remains a review scaffold.
+- Every stage returns `formmask_core.StageResult` with `data`, `metrics`, `warnings`, `artifacts`, `elapsed_s` and `error`. Use `formmask stage NAME` to run one stage; `mask` writes `<stem>.page<N>.masked.pdf`, `verify` reads a run's `manifest.jsonl`. Preprocess reports orientation/crop/deskew and normalized size; OCR honors `recognition.ocr`/`ocr_engine`; the `recognize` stage runs the whole-document cascade when a sequence is declared. PII remains a review scaffold.
 - Stage registry lives in `formmask_pipeline.registry`; keep the CLI and future API on that registry rather than reimplementing stage calls. The multi-page plan and stage table are in `docs/architecture.md`.
 
 ## Workbench

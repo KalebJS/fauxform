@@ -21,8 +21,8 @@ packages/
   formmask-generators/      deterministic fake values and signatures
   formmask-registration/    ORB registration + anchor search
   formmask-preprocess/      orientation, content crop, deskew, PageTransform
-  formmask-ocr/             native text + optional OCR adapters (native only)
-  formmask-pages/           page templates, rules, sequence mapping
+  formmask-ocr/             native text + Tesseract/RapidOCR adapters
+  formmask-pages/           page templates, rules, sequence alignment, layout fallback
   formmask-pii/             PII candidate detection (scaffold)
   formmask-masking/         text-layer and raster masking engine
   formmask-pipeline/        batch runner, stage registry, review, evaluation
@@ -64,7 +64,12 @@ uv sync                    # creates .venv and installs the workspace + dev tool
 `uv sync` installs every workspace package in editable mode, plus `pytest`,
 `httpx`, `reportlab`, `pytesseract` and `ruff`. Image-only orientation also
 needs the `tesseract` binary on `PATH`; without it those pages keep their
-original orientation.
+original orientation. Recognition OCR is opt-in:
+
+```bash
+uv pip install -e 'packages/formmask-ocr[tesseract]'   # + local tesseract binary
+uv pip install -e 'packages/formmask-ocr[rapidocr]'
+```
 
 ## Quickstart
 
@@ -96,9 +101,12 @@ Pages are normalized by default (orientation, content crop, raster deskew);
    and each field's box, kind and generator (`formmask-core`). Version 1
    configs keep `reference.page` and page-number fields; version 2 configs map
    page types to reference pages and use `page_type` fields.
-2. **Page recognition** — native text is matched against `recognition.rules`,
-   then the declared `sequence`, then the single-template v1 fallback. Pages
-   that cannot be matched are recorded in the manifest and left untouched.
+2. **Page recognition** — a whole-document cascade:
+   `recognition.page_map` overrides → text rules → sequence alignment (repeats
+   anywhere, optional entries) → ORB layout fallback → single-template v1
+   fallback. OCR runs when the native text layer is missing/short
+   (`recognition.ocr: auto`), always, or never. Pages that cannot be matched
+   are recorded in the manifest and left untouched.
 3. **Preprocessing** — each page gets a `PageTransform`:
    clockwise quarter-turn orientation (native text direction, or optional
    Tesseract OSD for image-only pages), content crop with `margin_pt`, and
@@ -179,6 +187,9 @@ reference:
   dpi: 150
   pages: {summary: 1, transactions: 2, signature: 4}
 recognition:
+  ocr: auto              # auto | never | always
+  ocr_engine: auto       # auto | native | tesseract | rapidocr
+  ocr_min_chars: 20      # auto uses OCR below this many native characters
   rules:
     - page_type: summary
       text_any: ["Account summary"]
@@ -190,8 +201,11 @@ recognition:
   sequence:
     - page_type: summary
     - page_type: transactions
-      repeat: true
+      repeat: true         # repeats anywhere, not just at the end
     - page_type: signature
+      optional: true       # may be absent from shorter documents
+  layout_fallback: true
+  page_map: {2: transactions, 4: signature}   # manual page overrides
 fields:
   - name: holder_name
     page_type: summary
@@ -221,10 +235,12 @@ within a document.
 ```
 formmask init    --pdf SAMPLE.pdf [--page 1] [--dpi 150] --out form.yaml
 formmask anchors --config form.yaml [--auto]
-formmask doctor  --config form.yaml --input FILE [--page N]
+formmask doctor  --config form.yaml --input FILE [--page N] [--page-map P=TYPE]
 formmask run     --config form.yaml --input DIR_OR_GLOB --out OUTDIR \
-                 [--seed 1] [--limit N] [--dry-run] [--review]
-formmask stage   STAGE --config form.yaml --input FILE [--page N] [--out DIR]
+                 [--seed 1] [--limit N] [--dry-run] [--review] \
+                 [--page-map P=TYPE,...]
+formmask stage   STAGE --config form.yaml --input FILE [--page N] [--out DIR] \
+                 [--page-map P=TYPE,...]
 formmask stage   verify --input FILE --out RUN_OUT [--page N] [--output PDF]
 formmask review  --out OUTDIR
 formmask serve   --config form.yaml [--port 8765]
@@ -251,8 +267,9 @@ formmask stage pii       --input doc.pdf --page 1
 ```
 
 `preprocess`, `recognize`, `register`, `locate`, `mask` and `verify` work on
-single pages and return JSON `StageResult` envelopes. `ocr` is native text only
-and `pii` is a review scaffold. `stage preprocess` reports the detected
+single pages and return JSON `StageResult` envelopes. `ocr` honors
+`recognition.ocr`/`ocr_engine` (external engines are optional extras), and
+`pii` is a review scaffold. `stage preprocess` reports the detected
 orientation/crop/deskew and the normalized page size without writing a PDF. See
 `docs/architecture.md` for the stage table and roadmap.
 
@@ -304,7 +321,8 @@ Vite on `http://localhost:5173`. See `apps/web/README.md`.
 {"manifest_version":2,"input":"statement.pdf","input_path":"/abs/statement.pdf",
  "output":"statement.masked.pdf","seed":7,"page_count":4,
  "pages":[{"page":1,"page_type":"summary","status":"masked",
-           "recognition":{"method":"rule","confidence":1.0},
+           "recognition":{"method":"rule","confidence":1.0,
+                          "text_source":"native","ocr_engine":null},
            "preprocess":{"rotation_deg":0,"crop_box":[66,39,310,749],
                          "deskew_deg":0.0,"source_width":612,"source_height":792,
                          "normalized_width":244,"normalized_height":710},
@@ -377,9 +395,11 @@ See `docs/NOTES.md`. The ones that matter in practice:
   as a low inlier ratio and a warning.
 - Raster replacement type on *deskewed* scans can come out larger than the
   original; the straight-page case is guarded by a test.
-- Page recognition uses native text and the declared rule/sequence order. Image
-  pages need a `sequence`; OCR adapters and layout-similarity fallback are still
-  scaffolds.
+- Page recognition uses rules, a whole-document sequence alignment and an ORB
+  layout fallback. OCR requires the optional `tesseract` or `rapidocr` extra;
+  without one, `ocr: auto` falls back to native text with a manifest warning.
+  Layout fallback compares a normalized page raster with each reference page and
+  is only used for pages rules and sequence leave unresolved.
 - Text-layer pages are never deskewed; applying it would require rasterization.
   Their boxes already follow registration. Image-only orientation uses the
   optional Tesseract OSD extra in `formmask-preprocess`; without it those pages

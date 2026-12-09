@@ -80,6 +80,10 @@ class RecognitionRule:
 class SequenceEntry:
     page_type: str
     repeat: bool = False
+    optional: bool = False
+
+
+OCR_ENGINES = ("auto", "native", "tesseract", "rapidocr")
 
 
 @dataclass
@@ -89,10 +93,40 @@ class RecognitionConfig:
     sequence: list[SequenceEntry] = field(default_factory=list)
     layout_fallback: bool = True
     min_confidence: float = 0.6
+    page_map: dict[int, str] = field(default_factory=dict)
+    ocr_engine: str = "auto"
+    ocr_min_chars: int = 20
 
     def __post_init__(self) -> None:
         if self.ocr not in ("auto", "never", "always"):
             raise ValueError(f"recognition.ocr must be auto/never/always, got {self.ocr!r}")
+        if self.ocr_engine not in OCR_ENGINES:
+            raise ValueError(
+                "recognition.ocr_engine must be "
+                f"{'/'.join(OCR_ENGINES)}, got {self.ocr_engine!r}"
+            )
+        if int(self.ocr_min_chars) != self.ocr_min_chars or self.ocr_min_chars < 0:
+            raise ValueError(
+                f"recognition.ocr_min_chars must be a non-negative integer, "
+                f"got {self.ocr_min_chars!r}"
+            )
+        if self.ocr == "always" and self.ocr_engine == "native":
+            raise ValueError(
+                "recognition.ocr_engine cannot be native when recognition.ocr is always"
+            )
+        normalized_map: dict[int, str] = {}
+        for page, page_type in self.page_map.items():
+            page_number = int(page)
+            if page_number < 1:
+                raise ValueError(
+                    f"recognition.page_map keys must be >= 1, got {page!r}"
+                )
+            if not str(page_type).strip():
+                raise ValueError(
+                    f"recognition.page_map[{page!r}] must name a page type"
+                )
+            normalized_map[page_number] = str(page_type)
+        self.page_map = normalized_map
 
 
 @dataclass
@@ -196,7 +230,10 @@ def _parse_field(fd: dict[str, Any], page_types: dict[str, int]) -> FieldConfig:
     )
 
 
-def _parse_recognition(raw: dict[str, Any]) -> RecognitionConfig:
+def _parse_recognition(
+    raw: dict[str, Any],
+    page_types: dict[str, int],
+) -> RecognitionConfig:
     rules = []
     for rd in raw.get("rules", []):
         rules.append(
@@ -218,10 +255,26 @@ def _parse_recognition(raw: dict[str, Any]) -> RecognitionConfig:
                 SequenceEntry(
                     page_type=str(item["page_type"]),
                     repeat=bool(item.get("repeat", False)),
+                    optional=bool(item.get("optional", False)),
                 )
             )
         else:
             raise ValueError(f"recognition.sequence entries must be strings or mappings: {item!r}")
+
+    page_map_raw = raw.get("page_map") or {}
+    if not isinstance(page_map_raw, dict):
+        raise ValueError("recognition.page_map must be a mapping of page number to page type")
+    page_map: dict[int, str] = {}
+    for key, value in page_map_raw.items():
+        page = int(key)
+        page_type = str(value)
+        if page < 1:
+            raise ValueError(f"recognition.page_map keys must be >= 1, got {page!r}")
+        if page_type not in page_types:
+            raise ValueError(
+                f"recognition.page_map[{page}] refers to unknown page type {page_type!r}"
+            )
+        page_map[page] = page_type
 
     return RecognitionConfig(
         ocr=str(raw.get("ocr", "auto")),
@@ -229,6 +282,9 @@ def _parse_recognition(raw: dict[str, Any]) -> RecognitionConfig:
         sequence=sequence,
         layout_fallback=bool(raw.get("layout_fallback", True)),
         min_confidence=float(raw.get("min_confidence", 0.6)),
+        page_map=page_map,
+        ocr_engine=str(raw.get("ocr_engine", "auto")),
+        ocr_min_chars=int(raw.get("ocr_min_chars", 20)),
     )
 
 
@@ -255,7 +311,7 @@ def load_config(path: Path | str) -> Config:
     page_types = {template.page_type: template.reference_page for template in page_templates}
 
     fields = [_parse_field(fd, page_types) for fd in raw.get("fields", [])]
-    recognition = _parse_recognition(raw.get("recognition", {}))
+    recognition = _parse_recognition(raw.get("recognition", {}), page_types)
     preprocess = _parse_preprocess(raw.get("preprocess", {}), defaults)
 
     return Config(

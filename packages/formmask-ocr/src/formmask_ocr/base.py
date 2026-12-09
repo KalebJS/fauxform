@@ -12,4 +12,10 @@ from formmask_ocr.types import OcrPage
 class OcrEngine(Protocol):
     name: str
 
-    def extract(self, page: pymupdf.Page) -> OcrPage: ...
+    def extract(
+        self,
+        page: pymupdf.Page,
+        *,
+        image: object | None = None,
+        dpi: int = 300,
+    ) -> OcrPage: ...

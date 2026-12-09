@@ -1,11 +1,10 @@
-"""Scaffold test: native text extraction and optional OCR selection."""
+"""Native text extraction and optional OCR selection."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 import pymupdf
-import pytest
 
 from formmask_ocr import MissingDependency, NativeTextEngine, get_engine
 
@@ -36,7 +35,11 @@ def test_native_engine_extracts_words_and_text(tmp_path: Path) -> None:
     assert all(len(word.box) == 4 for word in result.words)
 
 
-def test_get_engine_returns_native_and_scaffolds_optional_engines() -> None:
+def test_get_engine_returns_native_or_a_real_optional_engine() -> None:
     assert get_engine("native").name == "native"
-    with pytest.raises(MissingDependency):
-        get_engine("tesseract")
+    try:
+        engine = get_engine("tesseract")
+    except MissingDependency:
+        pass
+    else:
+        assert engine.name == "tesseract"

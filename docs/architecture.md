@@ -1,11 +1,12 @@
 # formmask pipeline architecture
 
-Status: **preprocessing and multi-page orchestration landed**. `formmask run`
-executes `DocumentPipeline`: per-page `PageTransform` (orientation, content
-crop, raster deskew), native-text page recognition, per-page registration
-against the recognized page type's reference page, page-level masking, all-page
-verification and manifest v2. OCR is native PyMuPDF extraction, layout fallback
-is not implemented, and PII remains a review scaffold.
+Status: **recognition landed**. `formmask run` executes `DocumentPipeline`:
+per-page `PageTransform` (orientation, content crop, raster deskew), a
+whole-document recognition pass (page-map override → rules → sequence alignment
+→ ORB layout fallback → single-template), per-page registration against the
+recognized page type's reference page, page-level masking, all-page verification
+and manifest v2. Native PyMuPDF text is the default; Tesseract and RapidOCR are
+optional OCR adapters. PII remains a review scaffold.
 
 ## Package map
 
@@ -14,8 +15,8 @@ formmask-core          config, rendering, geometry, cache, manifest, stage contr
 formmask-generators    deterministic values and signatures
 formmask-registration  ORB registration + anchor search
 formmask-preprocess    orientation, content crop, deskew, page transforms
-formmask-ocr           native text + optional OCR adapters
-formmask-pages         page templates, rules, layout fallback, sequence mapping
+formmask-ocr           native text + Tesseract/RapidOCR adapters + OCR policy
+formmask-pages         page templates, rules, sequence alignment, ORB layout fallback
 formmask-pii           PII candidates + generator mapping
 formmask-masking       text/raster masking engine
 formmask-pipeline      batch runner, stage registry, document orchestrator, review, eval
@@ -67,8 +68,8 @@ The registry lives in `formmask_pipeline.registry`:
 |---|---|---|
 | `inspect` | working | page count, sizes, labels, text preview |
 | `preprocess` | working | orientation, content crop, raster deskew, `PageTransform` |
-| `ocr` | native | PyMuPDF text/words; external OCR adapters scaffolded |
-| `recognize` | rules/order | text/regex rules, sequence fallback, single-template fallback |
+| `ocr` | working | native text/words; Tesseract/RapidOCR when configured |
+| `recognize` | working | page-map override, rules, document sequence alignment, ORB layout fallback, single-template fallback |
 | `register` | working | ORB registration against the chosen reference page |
 | `locate` | working | field boxes through registration and anchors |
 | `pii` | regex | reviewable candidates; OCR box mapping is scaffolded |
@@ -104,7 +105,9 @@ reference:
     signature: 3
 
 recognition:
-  ocr: auto
+  ocr: auto              # auto | never | always
+  ocr_engine: auto       # auto | native | tesseract | rapidocr
+  ocr_min_chars: 20
   rules:
     - page_type: summary
       text_any: ["Account summary"]
@@ -116,6 +119,8 @@ recognition:
     - page_type: transactions
       repeat: true
     - page_type: signature
+      optional: true
+  page_map: {2: transactions}   # explicit target-page overrides
   layout_fallback: true
   min_confidence: 0.6
 
@@ -145,9 +150,9 @@ target page.
 Input PDF
   → inspect metadata/native text
   → preprocess each page: orientation → content crop → raster deskew
-  → OCR only when native text is missing and enabled (native text today)
-  → recognize page type:
-       rules → sequence → single-template fallback
+  → OCR when native text is missing/short, always, or never (config)
+  → recognize the whole document:
+       page_map → rules → sequence alignment → ORB layout → single-template
   → resolve the matched reference page template
   → select v2 fields by page_type (v1 fields by page number; explicit page pins)
   → register the normalized target page to that reference page
@@ -191,7 +196,9 @@ re-registered without the crop so a blank field is never trimmed away.
       "page": 1,
       "page_type": "summary",
       "status": "masked",
-      "recognition": {"method": "rule", "confidence": 0.98, "candidates": []},
+      "recognition": {"method": "rule", "confidence": 0.98,
+                       "candidates": [], "text_source": "native",
+                       "ocr_engine": null},
       "preprocess": {
         "rotation_deg": 0,
         "crop_box": [66, 39, 310, 749],
@@ -245,13 +252,15 @@ then applied in reverse page order so page indices stay stable.
 1. **Config v2 + transforms** — shared schemas, v1 migration, box mapping tests.
 2. **Preprocessing** — ✅ done: orientation, crop, raster deskew, transform
    mapping, normalized-target registration, box_source/box_target previews.
-3. **Recognition + registration** — rule/layout/sequence matching, per-page
-   registration against the matched reference page.
+3. **Recognition + registration** — ✅ done: page-map overrides, rules,
+   whole-document sequence alignment, ORB layout fallback, per-page registration
+   against the matched reference page.
 4. **Multi-page orchestration** — ✅ done: page-level masking, safe raster page
    replacement order, all-page verification, manifest v2, working `mask` and
    `verify` stages, per-page `doctor`/`anchors`.
-5. **OCR/PII** — local OCR adapters, Presidio option, PII box mapping, review
-   flow that writes accepted candidates as fields.
+5. **OCR/PII** — ✅ OCR: native/Tesseract/RapidOCR policy and recognition
+   wiring. Remaining: Presidio option, PII box mapping, review flow that writes
+   accepted candidates as fields.
 6. **React UI** — wizard for document/recognition/preprocess/fields/test/review,
    full-page before/after viewer plus field-crop review.
 7. **Evaluation harness** — labeled fixtures and per-stage metrics (see below).
@@ -266,7 +275,7 @@ Metrics to capture per stage:
 
 - **preprocess**: rotation, crop coverage, deskew angle, confidence
 - **ocr**: word/line count, engine, text length
-- **recognize**: page type, confidence, top-1/top-2 margin, method
+- **recognize**: page type, confidence, method, text source, layout candidates
 - **register**: inliers, inlier ratio, scale, angle, warning
 - **locate**: resolved count, anchor scores, fallbacks
 - **pii**: candidate count by type, confidence distribution
