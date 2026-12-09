@@ -7,6 +7,7 @@ from pathlib import Path
 
 import cv2
 import pymupdf
+import pytest
 import yaml
 
 from formmask_cli import main as cli_main
@@ -16,6 +17,11 @@ from formmask_registration import register_reference_to_target
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "tmpcheck/form_scan.pdf"
 DPI = 150
+
+pytestmark = pytest.mark.skipif(
+    not SRC.exists(),
+    reason="requires gitignored tmpcheck/form_scan.pdf",
+)
 
 
 def _rotated_scan(tmp_path: Path, angle_deg: float) -> tuple[Path, float]:

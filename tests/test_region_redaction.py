@@ -8,6 +8,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pymupdf
+import pytest
 import yaml
 from PIL import Image, ImageDraw
 from reportlab.lib.pagesizes import letter
@@ -19,6 +20,12 @@ from formmask_cli import main as cli_main
 # so the helper below flips y values.
 BOX = [150, 300, 300, 380]  # x0, y0, x1, y1 in pt
 RULE_Y = 340  # PyMuPDF y coordinate of the crossing rule
+ROOT = Path(__file__).resolve().parents[1]
+FORM_SRC = ROOT / "tmpcheck/form_src.pdf"
+requires_form_src = pytest.mark.skipif(
+    not FORM_SRC.exists(),
+    reason="requires gitignored tmpcheck/form_src.pdf",
+)
 
 
 def _make_pdf_with_signature_rule(path: Path) -> None:
@@ -141,10 +148,10 @@ def _ink_fraction(page: pymupdf.Page, box: list[float], dpi: int = 200) -> float
     return float(((paper - gray) > 45).mean())
 
 
+@requires_form_src
 def test_region_real_text_page_keeps_rule_and_text_layer(tmp_path: Path) -> None:
     """Banded redaction on the measured form_src.pdf signature box."""
-    pdf = Path("tmpcheck/form_src.pdf")
-    assert pdf.exists()
+    pdf = FORM_SRC
     sig_box = [226, 390, 375, 450]
 
     cfg = {
@@ -248,10 +255,10 @@ def test_region_erase_graphics_touched_removes_rule(tmp_path: Path) -> None:
     assert not rule_spanners, "touched mode should remove the crossing rule"
     out_doc.close()
 
+@requires_form_src
 def test_region_with_scribble_draws_replacement_signature(tmp_path: Path) -> None:
     """A region field with signature_scribble must erase the ink AND draw a new one."""
-    pdf = Path("tmpcheck/form_src.pdf")
-    assert pdf.exists()
+    pdf = FORM_SRC
     sig_box = [226, 390, 375, 450]
 
     cfg = {

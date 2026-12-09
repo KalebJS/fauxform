@@ -102,7 +102,7 @@ layout, then run `uv lock && uv sync`.
 
 ## Test traps
 
-- Run pytest from the repo root. `tests/test_deskew.py` and two tests in `tests/test_region_redaction.py` read gitignored `tmpcheck/form_scan.pdf` and `tmpcheck/form_src.pdf`. `conftest.py` does not generate them; do not delete `tmpcheck/`, and expect those tests to fail in a fresh clone.
+- Run pytest from the repo root. `tests/test_deskew.py` and two tests in `tests/test_region_redaction.py` read gitignored `tmpcheck/form_scan.pdf` and `tmpcheck/form_src.pdf`; they skip when those files are absent. `conftest.py` does not generate them; do not delete `tmpcheck/`.
 - `conftest.py` regenerates `samples/*.pdf` every session via `samples/make_samples.py`; `samples/*.pdf`, `out/`, and cache artifacts are ignored. Never commit generated PDFs.
 - The alpha SPA has separate gates: `npm --prefix apps/web run typecheck`, `run test`, and `run build`. `node_modules/` and `apps/web/dist/` are ignored. Keep the Python suite and the inline-UI tests green; the SPA must remain local-only (no CDN, no downloaded fonts).
 - `apps/web` is excluded from ruff (`pyproject.toml`). Do not add generated `dist` files or `node_modules` to git.
