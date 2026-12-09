@@ -2,8 +2,9 @@
 
 Status: **recognition landed**. `formmask run` executes `DocumentPipeline`:
 per-page `PageTransform` (orientation, content crop, raster deskew), a
-whole-document recognition pass (page-map override → rules → sequence alignment
-→ ORB layout fallback → single-template), per-page registration against the
+whole-document recognition pass (page-map override → rules → bookmark/page
+label → sequence alignment → ORB layout fallback → single-template), per-page
+registration against the
 recognized page type's reference page, page-level masking, all-page verification
 and manifest v2. Native PyMuPDF text is the default; Tesseract and RapidOCR are
 optional OCR adapters. PII candidates map to OCR word boxes, optional Presidio
@@ -70,7 +71,7 @@ The registry lives in `formmask_pipeline.registry`:
 | `inspect` | working | page count, sizes, labels, text preview |
 | `preprocess` | working | orientation, content crop, raster deskew, `PageTransform` |
 | `ocr` | working | native text/words; Tesseract/RapidOCR when configured |
-| `recognize` | working | page-map override, rules, document sequence alignment, ORB layout fallback, single-template fallback |
+| `recognize` | working | page-map override, rules, PDF bookmarks/page labels, document sequence alignment, ORB layout fallback, single-template fallback |
 | `register` | working | ORB registration against the chosen reference page |
 | `locate` | working | field boxes through registration and anchors |
 | `pii` | working | PII candidates with raw/normalized/reference boxes; regex or optional Presidio |
@@ -185,7 +186,7 @@ Input PDF
   → preprocess each page: orientation → content crop → raster deskew
   → OCR when native text is missing/short, always, or never (config)
   → recognize the whole document:
-       page_map → rules → sequence alignment → ORB layout → single-template
+       page_map → rules → bookmark/label → sequence → ORB layout → single-template
   → resolve the matched reference page template
   → select v2 fields by page_type (v1 fields by page number; explicit page pins)
   → register the normalized target page to that reference page
@@ -340,8 +341,8 @@ to the workbench/SPA.
 2. **Preprocessing** — ✅ done: orientation, crop, raster deskew, transform
    mapping, normalized-target registration, box_source/box_target previews.
 3. **Recognition + registration** — ✅ done: page-map overrides, rules,
-   whole-document sequence alignment, ORB layout fallback, per-page registration
-   against the matched reference page.
+   bookmark/page-label routing, whole-document sequence alignment, ORB layout
+   fallback, per-page registration against the matched reference page.
 4. **Multi-page orchestration** — ✅ done: page-level masking, safe raster page
    replacement order, all-page verification, manifest v2, working `mask` and
    `verify` stages, per-page `doctor`/`anchors`.

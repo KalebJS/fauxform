@@ -22,6 +22,7 @@ from formmask_ocr import NativeTextEngine, extract_text
 from formmask_pages import recognize_document, recognize_page
 from formmask_pipeline.document import (
     build_layout_scorer,
+    document_bookmarks,
     mask_page_stage,
     normalized_target_image,
     observe_page,
@@ -228,8 +229,14 @@ def stage_recognize(context: PipelineContext, **options: Any) -> StageResult:
             if all_pages
             else [page_number]
         )
+        bookmarks = document_bookmarks(input_doc)
         observed_pages = [
-            observe_page(config, input_doc[number - 1], number)
+            observe_page(
+                config,
+                input_doc[number - 1],
+                number,
+                bookmark=bookmarks.get(number),
+            )
             for number in numbers
         ]
         for observed in observed_pages:
@@ -512,8 +519,14 @@ def stage_pii(context: PipelineContext, **options: Any) -> StageResult:
                 if all_pages
                 else [page_number]
             )
+            bookmarks = document_bookmarks(input_doc)
             observed_pages = [
-                observe_page(config, input_doc[number - 1], number)
+                observe_page(
+                    config,
+                    input_doc[number - 1],
+                    number,
+                    bookmark=bookmarks.get(number),
+                )
                 for number in numbers
             ]
             for observed in observed_pages:

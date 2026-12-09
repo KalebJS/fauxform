@@ -7,7 +7,9 @@ Page type recognition:
   entries)
 - `layout.py` — ORB layout-similarity fallback against reference page rasters
 - `recognizer.py` — whole-document cascade: page-map override → rules →
-  sequence → single-template → layout → below-threshold rule → unmatched
+  bookmark/page label → sequence → single-template → layout →
+  below-threshold rule → unmatched. Bookmark titles normalize punctuation and
+  may extend the page type; labels require an exact match.
 
 Page matching returns `PageMatch` with confidence, candidates, text source and
 warnings. Recognition never masks by itself; it only tells the document pipeline

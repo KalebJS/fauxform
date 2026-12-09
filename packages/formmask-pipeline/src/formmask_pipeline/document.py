@@ -151,6 +151,8 @@ class ObservedPage:
     preprocess: PreprocessResult
     ocr: OcrPage
     warnings: list[str] = field(default_factory=list)
+    label: str | None = None
+    bookmark: str | None = None
 
     @property
     def text(self) -> str:
@@ -170,13 +172,37 @@ class ObservedPage:
             text=self.text,
             text_source=self.text_source,
             ocr_engine=self.ocr_engine,
+            label=self.label,
+            bookmark=self.bookmark,
         )
+
+
+def document_bookmarks(doc: pymupdf.Document) -> dict[int, str]:
+    """Map 1-based page numbers to the first outline title that targets them."""
+    bookmarks: dict[int, str] = {}
+    try:
+        toc = doc.get_toc(simple=True)
+    except Exception:  # noqa: BLE001 - malformed outlines must not block recognition
+        return bookmarks
+    for _level, title, page in toc:
+        if page and page >= 1 and page not in bookmarks:
+            bookmarks[int(page)] = str(title)
+    return bookmarks
+
+
+def page_label(page: pymupdf.Page) -> str | None:
+    try:
+        return page.get_label() or None
+    except Exception:  # noqa: BLE001 - labels are optional metadata
+        return None
 
 
 def observe_page(
     config: Config,
     target_page: pymupdf.Page,
     page_number: int,
+    *,
+    bookmark: str | None = None,
 ) -> ObservedPage:
     """Preprocess a page and extract recognition text exactly once."""
     preprocess = _preprocess_result(config, target_page)
@@ -206,6 +232,8 @@ def observe_page(
         preprocess=preprocess,
         ocr=extraction.ocr,
         warnings=list(preprocess.warnings) + list(extraction.warnings),
+        label=page_label(target_page),
+        bookmark=bookmark,
     )
 
 
@@ -259,8 +287,14 @@ def recognize_path(config: Config, input_path: Path) -> RecognitionOutcome:
     """Observe and recognize every page in a PDF without masking it."""
     input_doc = pymupdf.open(str(input_path))
     try:
+        bookmarks = document_bookmarks(input_doc)
         observed_pages = [
-            observe_page(config, input_doc[index], index + 1)
+            observe_page(
+                config,
+                input_doc[index],
+                index + 1,
+                bookmark=bookmarks.get(index + 1),
+            )
             for index in range(input_doc.page_count)
         ]
         reference_doc = None
@@ -410,6 +444,8 @@ def prepare_page(
                 observed.text,
                 templates,
                 config.recognition,
+                label=observed.label,
+                bookmark=observed.bookmark,
             )
     else:
         match.page = page_number
@@ -540,8 +576,14 @@ class DocumentPipeline:
             input_doc = pymupdf.open(str(context.input_path))
             try:
                 page_count = input_doc.page_count
+                bookmarks = document_bookmarks(input_doc)
                 observed_pages = [
-                    observe_page(config, input_doc[index], index + 1)
+                    observe_page(
+                        config,
+                        input_doc[index],
+                        index + 1,
+                        bookmark=bookmarks.get(index + 1),
+                    )
                     for index in range(page_count)
                 ]
                 recognition = recognize_document(
@@ -786,8 +828,14 @@ def mask_page_stage(context: PipelineContext, page_type: str | None = None) -> S
                 and (config.recognition.sequence or config.recognition.page_map)
                 else [page_number]
             )
+            bookmarks = document_bookmarks(input_doc)
             observed_pages = [
-                observe_page(config, input_doc[number - 1], number)
+                observe_page(
+                    config,
+                    input_doc[number - 1],
+                    number,
+                    bookmark=bookmarks.get(number),
+                )
                 for number in numbers
             ]
             if page_type is None:

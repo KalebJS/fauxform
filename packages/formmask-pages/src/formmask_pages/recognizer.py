@@ -1,12 +1,16 @@
 """Cascade page recognition across a whole document.
 
-Priority: page-map override → text rules → sequence alignment → single-template
-fallback → ORB layout fallback → unmatched.  A rule match below
-``recognition.min_confidence`` is never accepted, even as a last resort.
+Priority: page-map override → text rules → PDF bookmark/page label → sequence
+alignment → single-template fallback → ORB layout fallback → unmatched.  A rule
+match below ``recognition.min_confidence`` is never accepted, but a matching
+bookmark can still route the page.  Bookmark and label matches are
+case/punctuation-insensitive; bookmark titles may extend the page type
+(``Summary - account``), while labels must match exactly.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -26,6 +30,8 @@ class PageObservation:
     text: str
     text_source: str = "native"
     ocr_engine: str | None = None
+    label: str | None = None
+    bookmark: str | None = None
 
 
 @dataclass
@@ -44,6 +50,64 @@ def _with_source(match: PageMatch, observation: PageObservation) -> PageMatch:
     match.text_source = observation.text_source
     match.ocr_engine = observation.ocr_engine
     return match
+
+
+def _normalize_metadata(value: str) -> str:
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", value.casefold()).split())
+
+
+def _metadata_match(
+    page: int,
+    templates: list[PageTemplate],
+    *,
+    label: str | None = None,
+    bookmark: str | None = None,
+) -> PageMatch | None:
+    """Match a PDF bookmark title or page label to a page type.
+
+    Bookmark titles are author-provided outlines (``Summary - account``);
+    labels are usually short identifiers (``A-1``) and require an exact match
+    so a single-letter page type cannot match every label.
+    """
+    sources: list[tuple[str, str, float, bool]] = []
+    if bookmark:
+        sources.append(("bookmark", bookmark, 0.95, True))
+    if label:
+        sources.append(("label", label, 0.9, False))
+
+    for method, value, confidence, allow_prefix in sources:
+        normalized = _normalize_metadata(value)
+        if not normalized:
+            continue
+        best: tuple[str, float] | None = None
+        for template in templates:
+            target = _normalize_metadata(template.page_type)
+            if not target:
+                continue
+            if normalized == target:
+                score = confidence
+            elif allow_prefix and normalized.startswith(f"{target} "):
+                score = confidence - 0.1
+            else:
+                continue
+            if best is None or score > best[1]:
+                best = (template.page_type, score)
+        if best is not None:
+            page_type, score = best
+            return PageMatch(
+                page=page,
+                page_type=page_type,
+                confidence=round(score, 2),
+                method=method,
+                candidates=[
+                    {
+                        "page_type": page_type,
+                        "confidence": round(score, 2),
+                        "method": method,
+                    }
+                ],
+            )
+    return None
 
 
 def _rule_scores(match: PageMatch) -> dict[str, float]:
@@ -139,6 +203,7 @@ def recognize_document(
         min_confidence=recognition.min_confidence,
     )
     rule_matches: dict[int, PageMatch] = {}
+    metadata_matches: dict[int, PageMatch] = {}
     for observation in observations:
         if observation.page in overridden:
             continue
@@ -146,6 +211,14 @@ def recognize_document(
             observation.page,
             observation.text,
         )
+        metadata = _metadata_match(
+            observation.page,
+            templates,
+            label=observation.label,
+            bookmark=observation.bookmark,
+        )
+        if metadata is not None:
+            metadata_matches[observation.page] = metadata
 
     # 3. Sequence alignment for non-overridden pages.  Rule confidence is used
     # as boundary evidence, but a confident rule still wins per page below.
@@ -198,6 +271,19 @@ def recognize_document(
                         ],
                     )
             outcome.matches[observation.page] = _with_source(resolved, observation)
+            continue
+
+        metadata = metadata_matches.get(observation.page)
+        if metadata is not None:
+            if sequence_alignment is not None:
+                assigned, _ = sequence_alignment.assignment(observation.page)
+                if assigned is not None and assigned != metadata.page_type:
+                    metadata.warnings.append(
+                        f"{metadata.method} {metadata.page_type!r} overrides "
+                        f"sequence assignment {assigned!r}"
+                    )
+            metadata.candidates = _merge_candidates(metadata.candidates, match.candidates)
+            outcome.matches[observation.page] = _with_source(metadata, observation)
             continue
 
         if sequence_alignment is not None:
@@ -307,6 +393,9 @@ def recognize_page(
     text: str,
     templates: list[PageTemplate],
     recognition: RecognitionConfig,
+    *,
+    label: str | None = None,
+    bookmark: str | None = None,
 ) -> PageMatch:
     """Recognize one page without document context.
 
@@ -334,6 +423,19 @@ def recognize_page(
         and rule_match.confidence >= recognition.min_confidence
     ):
         return rule_match
+
+    metadata_match = _metadata_match(
+        page,
+        templates,
+        label=label,
+        bookmark=bookmark,
+    )
+    if metadata_match is not None:
+        metadata_match.candidates = _merge_candidates(
+            metadata_match.candidates,
+            rule_match.candidates,
+        )
+        return metadata_match
 
     sequence_candidates: list[dict[str, Any]] = []
     sequence_warnings: list[str] = []

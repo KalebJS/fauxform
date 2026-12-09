@@ -45,7 +45,7 @@ uv sync        # creates .venv, installs every workspace package plus dev tools
 - `packages/formmask-registration/src/formmask_registration/registration.py` — ORB features, matching and RANSAC similarity (also used for layout scoring); `anchors.py` — NCC anchor search.
 - `packages/formmask-preprocess/` — orientation (native text direction + optional Tesseract OSD), content crop, projection deskew, and `PageTransform` mapping/application to PDF pages and rasters.
 - `packages/formmask-ocr/` — native PyMuPDF extraction plus optional Tesseract and RapidOCR adapters; `extract_text` owns the `auto|never|always` policy.
-- `packages/formmask-pages/` — page templates, rules, document sequence alignment, ORB layout fallback and page-map overrides.
+- `packages/formmask-pages/` — page templates, rules, PDF bookmark/page-label matching, document sequence alignment, ORB layout fallback and page-map overrides.
 - `packages/formmask-pii/` — regex + optional Presidio detection, OCR word-box mapping, PII→generator mapping and accepted-candidate field writing.
 - `packages/formmask-masking/src/formmask_masking/engine.py` — the two masking paths, per-field processing, page-level `mask_document`/`verify_document`, raster transform application and output sanitization. Most masking work lands here.
 - `packages/formmask-pipeline/src/formmask_pipeline/` — `runner.py` batch loop; `registry.py` stage harness; `document.py` multi-page orchestrator and `mask`/`verify` stage implementations; `routing.py` page-type/field selection; `review.py`; `eval.py`.

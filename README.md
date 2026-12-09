@@ -103,11 +103,13 @@ Pages are normalized by default (orientation, content crop, raster deskew);
    configs keep `reference.page` and page-number fields; version 2 configs map
    page types to reference pages and use `page_type` fields.
 2. **Page recognition** — a whole-document cascade:
-   `recognition.page_map` overrides → text rules → sequence alignment (repeats
-   anywhere, optional entries) → ORB layout fallback → single-template v1
-   fallback. OCR runs when the native text layer is missing/short
-   (`recognition.ocr: auto`), always, or never. Pages that cannot be matched
-   are recorded in the manifest and left untouched.
+   `recognition.page_map` overrides → text rules → PDF bookmark/page label →
+   sequence alignment (repeats anywhere, optional entries) → ORB layout
+   fallback → single-template v1 fallback. Bookmark titles match page types
+   case- and punctuation-insensitively (`Summary - account` → `summary`); page
+   labels must match exactly. OCR runs when the native text layer is
+   missing/short (`recognition.ocr: auto`), always, or never. Pages that cannot
+   be matched are recorded in the manifest and left untouched.
 3. **Preprocessing** — each page gets a `PageTransform`:
    clockwise quarter-turn orientation (native text direction, or optional
    Tesseract OSD for image-only pages), content crop with `margin_pt`, and

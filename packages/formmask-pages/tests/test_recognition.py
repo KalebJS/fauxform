@@ -264,3 +264,80 @@ def test_config_accepts_supported_ocr_values(mode: str, engine: str) -> None:
     recognition = RecognitionConfig(ocr=mode, ocr_engine=engine)
     assert recognition.ocr == mode
     assert recognition.ocr_engine == engine
+
+
+def test_bookmark_titles_route_pages_without_text_rules() -> None:
+    observations = [
+        PageObservation(page=1, text="", bookmark="Summary - account"),
+        PageObservation(page=2, text="", bookmark="Transactions"),
+        PageObservation(page=3, text="", bookmark="Signature"),
+    ]
+    outcome = recognize_document(
+        observations,
+        _templates(),
+        RecognitionConfig(layout_fallback=False),
+    )
+
+    assert [outcome.matches[page].page_type for page in range(1, 4)] == [
+        "summary",
+        "transactions",
+        "signature",
+    ]
+    assert [outcome.matches[page].method for page in range(1, 4)] == [
+        "bookmark",
+        "bookmark",
+        "bookmark",
+    ]
+
+
+def test_page_labels_require_an_exact_match() -> None:
+    templates = [PageTemplate("a", 1), PageTemplate("b", 2)]
+    exact = recognize_document(
+        [PageObservation(page=1, text="", label="A")],
+        templates,
+        RecognitionConfig(layout_fallback=False),
+    )
+    assert exact.matches[1].page_type == "a"
+    assert exact.matches[1].method == "label"
+
+    prefixed = recognize_document(
+        [PageObservation(page=1, text="", label="A-1")],
+        templates,
+        RecognitionConfig(layout_fallback=False),
+    )
+    assert prefixed.matches[1].page_type is None
+
+
+def test_confident_rule_wins_over_a_conflicting_bookmark() -> None:
+    recognition = RecognitionConfig(
+        rules=[RecognitionRule(page_type="summary", text_any=["Account summary"])],
+        layout_fallback=False,
+    )
+    outcome = recognize_document(
+        [PageObservation(page=1, text="Account summary", bookmark="Transactions")],
+        _templates(),
+        recognition,
+    )
+
+    assert outcome.matches[1].page_type == "summary"
+    assert outcome.matches[1].method == "rule"
+
+
+def test_bookmark_overrides_a_conflicting_sequence_assignment() -> None:
+    recognition = RecognitionConfig(
+        sequence=[SequenceEntry("summary"), SequenceEntry("transactions")],
+        layout_fallback=False,
+    )
+    outcome = recognize_document(
+        [
+            PageObservation(page=1, text="", bookmark="Transactions"),
+            PageObservation(page=2, text="", bookmark="Summary"),
+        ],
+        _templates(),
+        recognition,
+    )
+
+    assert outcome.matches[1].page_type == "transactions"
+    assert outcome.matches[1].method == "bookmark"
+    assert any("overrides sequence" in warning for warning in outcome.matches[1].warnings)
+    assert outcome.matches[2].page_type == "summary"
