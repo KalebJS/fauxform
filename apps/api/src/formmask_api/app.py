@@ -327,7 +327,7 @@ def create_app(config_path: Path | None = None) -> FastAPI:
                 content={"ok": False, "error": "no PDF and no loaded reference"},
             )
         try:
-            page_number = int(body.get("page") or 1)
+            page_number = int(body.get("page")) if body.get("page") is not None else 1
         except (TypeError, ValueError):
             return JSONResponse(
                 status_code=400,

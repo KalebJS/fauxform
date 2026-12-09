@@ -117,6 +117,10 @@ def test_stage_page_bounds_are_validated(tmp_path: Path, samples: Path) -> None:
         preprocess = run_stage("preprocess", context)
         assert preprocess.ok is False
         assert "out of range" in (preprocess.error or "")
+        for stage in ("register", "locate", "pii", "mask"):
+            result = run_stage(stage, context)
+            assert result.ok is False, stage
+            assert "out of range" in (result.error or ""), stage
 
 
 def test_stage_ocr_honors_the_language_option(

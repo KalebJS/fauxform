@@ -233,6 +233,19 @@ def test_pii_accept_does_not_repoint_the_active_config(
     assert client.get("/api/config").json()["path"] == str(active.resolve())
 
 
+def test_api_pii_rejects_out_of_range_pages(
+    tmp_path: Path, samples: Path
+) -> None:
+    pdf = samples / "form4471c.pdf"
+    config_path = _config(tmp_path, pdf)
+    client = TestClient(create_app(config_path))
+
+    for page in (0, -1, 99):
+        response = client.post("/api/pii", json={"pdf": str(pdf), "page": page})
+        assert response.status_code == 400, (page, response.text)
+        assert "out of range" in response.json()["error"], page
+
+
 def _two_page_pdf(path: Path) -> None:
     doc = pymupdf.open()
     first = doc.new_page(width=612, height=792)
