@@ -16,7 +16,7 @@ from formmask_core.config import (
     load_config,
     save_config,
 )
-from formmask_core.manifest import write_manifest
+from formmask_core.manifest import read_manifest, write_manifest
 from formmask_core.perspective import order_quad
 from formmask_core.render import (
     IMAGE_BACKED_MIN_COVERAGE,
@@ -86,5 +86,6 @@ __all__ = [
     "pt_to_px",
     "px_to_pt",
     "save_config",
+    "read_manifest",
     "write_manifest",
 ]

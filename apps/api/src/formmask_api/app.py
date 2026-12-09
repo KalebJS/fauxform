@@ -23,7 +23,7 @@ from formmask_api.jobs import Job
 from formmask_api.ui import HTML
 from formmask_core import PipelineContext, __version__
 from formmask_core.config import load_config, save_config
-from formmask_core.manifest import write_manifest
+from formmask_core.manifest import read_manifest, write_manifest
 from formmask_pipeline import (
     STAGES,
     accept_candidates,
@@ -498,28 +498,24 @@ def create_app(config_path: Path | None = None) -> FastAPI:
             if manifest_path.exists():
                 seen: set[str] = set()
                 try:
-                    with open(manifest_path, "r", encoding="utf-8") as f:
-                        for line in f:
-                            if not line.strip():
+                    for record in read_manifest(manifest_path):
+                        candidates = list(record.get("pii_candidates") or [])
+                        if not candidates:
+                            for page in record.get("pages") or []:
+                                candidates.extend(page.get("pii_candidates") or [])
+                        for candidate in candidates:
+                            row = {
+                                "input": record.get("input"),
+                                "input_path": record.get("input_path"),
+                                "output": record.get("output"),
+                                **candidate,
+                            }
+                            key = json.dumps(row, sort_keys=True, default=str)
+                            if key in seen:
                                 continue
-                            record = json.loads(line)
-                            candidates = list(record.get("pii_candidates") or [])
-                            if not candidates:
-                                for page in record.get("pages") or []:
-                                    candidates.extend(page.get("pii_candidates") or [])
-                            for candidate in candidates:
-                                row = {
-                                    "input": record.get("input"),
-                                    "input_path": record.get("input_path"),
-                                    "output": record.get("output"),
-                                    **candidate,
-                                }
-                                key = json.dumps(row, sort_keys=True, default=str)
-                                if key in seen:
-                                    continue
-                                seen.add(key)
-                                rows.append(row)
-                except (OSError, json.JSONDecodeError) as exc:
+                            seen.add(key)
+                            rows.append(row)
+                except (OSError, ValueError) as exc:
                     return JSONResponse(
                         status_code=400,
                         content={
@@ -699,25 +695,16 @@ def create_app(config_path: Path | None = None) -> FastAPI:
     def manifest(out: str = Query(...)) -> JSONResponse:
         out_dir = Path(out)
         path = out_dir / "manifest.jsonl"
-        records = []
-        if path.exists():
-            try:
-                with open(path, "r", encoding="utf-8") as f:
-                    for line in f:
-                        line = line.strip()
-                        if line:
-                            record = json.loads(line)
-                            if not isinstance(record, dict):
-                                raise ValueError("manifest record must be a JSON object")
-                            records.append(record)
-            except (OSError, ValueError) as exc:
-                return JSONResponse(
-                    status_code=400,
-                    content={
-                        "ok": False,
-                        "error": f"invalid manifest {path}: {exc}",
-                    },
-                )
+        try:
+            records = read_manifest(path, missing_ok=True)
+        except ValueError as exc:
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "ok": False,
+                    "error": f"invalid manifest {path}: {exc}",
+                },
+            )
         return JSONResponse(content=records)
 
     return app

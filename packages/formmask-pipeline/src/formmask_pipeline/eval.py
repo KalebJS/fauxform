@@ -7,6 +7,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any, Iterable
 
+from formmask_core.manifest import read_manifest
+
 
 def _metric_stats(values: list[dict[str, Any]]) -> dict[str, dict[str, float | int]]:
     """Summarize numeric stage metrics across reports."""
@@ -100,25 +102,6 @@ def _number_stats(values: list[float]) -> dict[str, float | int]:
     }
 
 
-def _read_manifest(path: Path) -> list[dict[str, Any]]:
-    records: list[dict[str, Any]] = []
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError as exc:
-        raise ValueError(f"{path}: cannot read manifest: {exc}") from exc
-    for number, line in enumerate(lines, start=1):
-        if not line.strip():
-            continue
-        try:
-            record = json.loads(line)
-        except json.JSONDecodeError as exc:
-            raise ValueError(f"{path}:{number}: invalid manifest record: {exc}") from exc
-        if not isinstance(record, dict):
-            raise ValueError(f"{path}:{number}: manifest record must be a JSON object")
-        records.append(record)
-    return records
-
-
 def aggregate_manifests(paths: Iterable[Path]) -> dict[str, Any]:
     """Summarize run manifests: documents, pages, fields and verification.
 
@@ -153,7 +136,7 @@ def aggregate_manifests(paths: Iterable[Path]) -> dict[str, Any]:
             return 0
 
     for path in paths:
-        for record in _read_manifest(path):
+        for record in read_manifest(path):
             # An API output root keeps an appended history manifest while each
             # job also writes its own run manifest.  Skip the history copies so
             # two runs are not reported as four documents.

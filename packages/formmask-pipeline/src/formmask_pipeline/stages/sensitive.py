@@ -17,7 +17,8 @@ from formmask_pipeline.observe import (
 )
 from formmask_pipeline.pii import detect_candidates, word_boxes
 from formmask_pipeline.routing import page_templates, reference_page_for
-from formmask_pipeline.stages._common import _dedupe, _open_page
+from formmask_pipeline.stages._common import _open_page
+from formmask_pipeline.util import dedupe
 from formmask_registration import register_reference_to_target
 
 
@@ -176,7 +177,7 @@ def stage_pii(context: PipelineContext, **options: Any) -> StageResult:
             stage="pii",
             ok=False,
             data={"page": page_number, "page_type": page_type, "candidates": []},
-            warnings=_dedupe(warnings + [message]),
+            warnings=dedupe(warnings + [message]),
             error=message,
         )
 
@@ -203,5 +204,5 @@ def stage_pii(context: PipelineContext, **options: Any) -> StageResult:
             "text_chars": len(ocr.text.strip()),
             "engine": ocr.engine,
         },
-        warnings=_dedupe(warnings),
+        warnings=dedupe(warnings),
     )

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import time
 from dataclasses import dataclass, field
 from dataclasses import replace as dataclass_replace
@@ -22,6 +21,7 @@ from formmask_core import (
     StageError,
     StageResult,
 )
+from formmask_core.manifest import read_manifest
 from formmask_generators import ValueCache, seed_for
 from formmask_masking import (
     MaskedDocument,
@@ -48,6 +48,7 @@ from formmask_pipeline.routing import (
     fields_for_target_page,
     page_templates,
 )
+from formmask_pipeline.util import dedupe
 from formmask_preprocess import PreprocessResult, preprocess_page
 from formmask_registration import Registration, register_reference_to_target
 
@@ -99,16 +100,6 @@ class PageOutcome:
 @dataclass
 class DocumentResult:
     record: dict[str, Any]
-
-
-def _dedupe(items: list[str]) -> list[str]:
-    seen: set[str] = set()
-    out: list[str] = []
-    for item in items:
-        if item and item not in seen:
-            seen.add(item)
-            out.append(item)
-    return out
 
 
 def _registration_dict(registration: Registration | None) -> dict[str, Any] | None:
@@ -533,7 +524,7 @@ class DocumentPipeline:
                             "status": "not-masked",
                         },
                     ),
-                    warnings=_dedupe(warnings),
+                    warnings=dedupe(warnings),
                 )
             )
 
@@ -550,7 +541,7 @@ class DocumentPipeline:
             (outcome.registration for outcome in outcomes if outcome.registration is not None),
             None,
         )
-        warnings = _dedupe(
+        warnings = dedupe(
             [warning for outcome in outcomes for warning in outcome.warnings]
             + recognition_warnings
             + pii_warnings
@@ -688,14 +679,14 @@ def mask_page_stage(context: PipelineContext, page_type: str | None = None) -> S
         reference_doc.close()
 
     if recognition is not None:
-        prepared.warnings = _dedupe(prepared.warnings + recognition.warnings)
+        prepared.warnings = dedupe(prepared.warnings + recognition.warnings)
 
     if prepared.status == "unrecognized":
         return StageResult(
             stage="mask",
             ok=False,
             data={"page": page_number, "page_type": prepared.match.page_type},
-            warnings=_dedupe(prepared.warnings),
+            warnings=dedupe(prepared.warnings),
             error="page type could not be determined",
         )
     if prepared.status == "no-fields" or not prepared.fields:
@@ -709,7 +700,7 @@ def mask_page_stage(context: PipelineContext, page_type: str | None = None) -> S
                 "fields": [],
             },
             metrics={"field_count": 0},
-            warnings=_dedupe(prepared.warnings),
+            warnings=dedupe(prepared.warnings),
         )
 
     if prepared.registration is None:
@@ -743,7 +734,7 @@ def mask_page_stage(context: PipelineContext, page_type: str | None = None) -> S
         page_numbers=[page_number],
     )
     verify = report.pages.get(page_number, {})
-    warnings = _dedupe(
+    warnings = dedupe(
         prepared.warnings
         + list(masked.warnings)
         + list(report.warnings)
@@ -787,18 +778,6 @@ def mask_page_stage(context: PipelineContext, page_type: str | None = None) -> S
         ],
         error=error,
     )
-
-
-def _read_manifest(path: Path) -> list[dict[str, Any]]:
-    if not path.exists():
-        raise StageError(f"manifest not found: {path}")
-    records: list[dict[str, Any]] = []
-    with open(path, "r", encoding="utf-8") as handle:
-        for line in handle:
-            line = line.strip()
-            if line:
-                records.append(json.loads(line))
-    return records
 
 
 def _masked_from_record(record: dict[str, Any]) -> tuple[MaskedDocument, int]:
@@ -862,7 +841,7 @@ def verify_stage(
 ) -> StageResult:
     """Verify a previously written run's output against its manifest."""
     manifest_path = manifest_path or (context.out_dir / "manifest.jsonl")
-    records = _read_manifest(manifest_path)
+    records = read_manifest(manifest_path)
     input_name = context.input_path.name
     input_resolved = context.input_path.resolve()
     matches = [
@@ -976,6 +955,6 @@ def verify_stage(
             "pages_checked": len(all_pages),
             "changed_outside_fields": max(changed_values) if changed_values else 0.0,
         },
-        warnings=_dedupe(warnings),
+        warnings=dedupe(warnings),
         error=error,
     )

@@ -12,6 +12,8 @@ from typing import Any
 import pymupdf
 from PIL import Image
 
+from formmask_core.manifest import read_manifest
+
 
 def _esc(value: Any) -> str:
     """Escape text that originates in input names, configs or manifests."""
@@ -40,13 +42,7 @@ def _crop_pdf_page(pdf_path: Path, page_index: int, box: list[float], dpi: int =
 
 def generate_review(out_dir: Path, input_dir: Path | None = None) -> Path:
     manifest_path = out_dir / "manifest.jsonl"
-    records: list[dict[str, Any]] = []
-    if manifest_path.exists():
-        with open(manifest_path, "r", encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if line:
-                    records.append(json.loads(line))
+    records = read_manifest(manifest_path, missing_ok=True)
 
     rows: list[str] = []
     for rec in records:

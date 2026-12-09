@@ -39,16 +39,6 @@ def _reference_page_number(config: Config, page_type: str | None) -> int:
     return reference_page_for(config, page_type)
 
 
-def _dedupe(items: list[str]) -> list[str]:
-    seen: set[str] = set()
-    out: list[str] = []
-    for item in items:
-        if item and item not in seen:
-            seen.add(item)
-            out.append(item)
-    return out
-
-
 def _stage_page_type(
     context: PipelineContext,
     config: Config,

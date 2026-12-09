@@ -10,7 +10,8 @@ from formmask_ocr import NativeTextEngine
 from formmask_pages import recognize_page
 from formmask_pipeline.observe import recognize_pages
 from formmask_pipeline.routing import page_templates
-from formmask_pipeline.stages._common import _dedupe, _open_page
+from formmask_pipeline.stages._common import _open_page
+from formmask_pipeline.util import dedupe
 
 
 def stage_recognize(context: PipelineContext, **options: Any) -> StageResult:
@@ -107,5 +108,5 @@ def stage_recognize(context: PipelineContext, **options: Any) -> StageResult:
             "text_source": match.text_source,
             "ocr_engine": match.ocr_engine,
         },
-        warnings=_dedupe(warnings),
+        warnings=dedupe(warnings),
     )
