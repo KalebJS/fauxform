@@ -7,7 +7,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { Maximize2, Minus, Plus, Square } from "lucide-react";
+import { Maximize2, Minus, Plus, Square, Tags } from "lucide-react";
 
 import type { Box, FieldConfig } from "@/api/types";
 import { Button } from "@/components/ui";
@@ -46,6 +46,7 @@ function drawField(
   context: CanvasRenderingContext2D,
   field: FieldConfig,
   selected: boolean,
+  showLabels: boolean,
   width: number,
   height: number,
   naturalWidth: number,
@@ -93,21 +94,23 @@ function drawField(
     }
   }
 
-  const label = field.name || "field";
-  context.font = "11px ui-sans-serif, system-ui, sans-serif";
-  const textWidth = context.measureText(label).width;
-  const labelWidth = textWidth + 8;
-  const labelHeight = 15;
-  const labelX = Math.max(0, Math.min(width - labelWidth, x));
-  const labelY = y - labelHeight >= 0 ? y - labelHeight : y + boxHeight;
-  context.fillStyle = "rgba(255,255,255,0.92)";
-  context.fillRect(labelX, labelY, labelWidth, labelHeight);
-  context.strokeStyle = color;
-  context.lineWidth = 1;
-  context.setLineDash([]);
-  context.strokeRect(labelX, labelY, labelWidth, labelHeight);
-  context.fillStyle = color;
-  context.fillText(label, labelX + 4, labelY + 11);
+  if (showLabels) {
+    const label = field.name || "field";
+    context.font = "11px ui-sans-serif, system-ui, sans-serif";
+    const textWidth = context.measureText(label).width;
+    const labelWidth = textWidth + 8;
+    const labelHeight = 15;
+    const labelX = Math.max(0, Math.min(width - labelWidth, x));
+    const labelY = y - labelHeight >= 0 ? y - labelHeight : y + boxHeight;
+    context.fillStyle = "rgba(255,255,255,0.92)";
+    context.fillRect(labelX, labelY, labelWidth, labelHeight);
+    context.strokeStyle = color;
+    context.lineWidth = 1;
+    context.setLineDash([]);
+    context.strokeRect(labelX, labelY, labelWidth, labelHeight);
+    context.fillStyle = color;
+    context.fillText(label, labelX + 4, labelY + 11);
+  }
   context.restore();
 }
 
@@ -131,6 +134,7 @@ export function PageCanvas({
   const [natural, setNatural] = useState({ width: 0, height: 0 });
   const [zoom, setZoom] = useState<"fit" | number>("fit");
   const [fitScale, setFitScale] = useState(1);
+  const [showLabels, setShowLabels] = useState(true);
   const [temp, setTemp] = useState<Box | null>(null);
   const [imageError, setImageError] = useState(false);
 
@@ -179,6 +183,7 @@ export function PageCanvas({
         context,
         item.field,
         item.index === selected,
+        showLabels,
         displayWidth,
         displayHeight,
         natural.width,
@@ -195,7 +200,17 @@ export function PageCanvas({
       context.setLineDash([5, 3]);
       context.strokeRect(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
     }
-  }, [displayHeight, displayWidth, dpi, fields, natural.height, natural.width, selected, temp]);
+  }, [
+    displayHeight,
+    displayWidth,
+    dpi,
+    fields,
+    natural.height,
+    natural.width,
+    selected,
+    showLabels,
+    temp,
+  ]);
 
   const onImageLoad = () => {
     const image = imageRef.current;
@@ -364,6 +379,16 @@ export function PageCanvas({
           <Minus className="h-3 w-3" />
         </Button>
         <span className="ml-1 text-[11px] tabular-nums text-muted">{zoomLabel}</span>
+        <Button
+          size="xs"
+          variant={showLabels ? "primary" : "ghost"}
+          onClick={() => setShowLabels((value) => !value)}
+          title="Toggle field labels"
+          className="ml-2"
+        >
+          <Tags className="h-3 w-3" />
+          Labels
+        </Button>
       </div>
 
       <div

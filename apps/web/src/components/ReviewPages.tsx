@@ -36,7 +36,8 @@ export function ReviewPages({ records, out, docIndex, onDocChange }: ReviewPages
   const pages = useMemo(() => (record ? pageRecords(record) : []), [record]);
   const [pageIndex, setPageIndex] = useState(0);
   const [highlight, setHighlight] = useState(-1);
-  const [showLabels, setShowLabels] = useState(true);
+  const [showBoxes, setShowBoxes] = useState(true);
+  const [showLabels, setShowLabels] = useState(false);
 
   useEffect(() => {
     setPageIndex(firstPageIndex(pages));
@@ -196,9 +197,14 @@ export function ReviewPages({ records, out, docIndex, onDocChange }: ReviewPages
             </div>
           ) : null}
 
-          <div className="flex items-center gap-4 border-t border-line px-4 py-2 text-[11px] text-muted">
+          <div className="flex flex-wrap items-center gap-4 border-t border-line px-4 py-2 text-[11px] text-muted">
+            <Checkbox label="Boxes" checked={showBoxes} onChange={setShowBoxes} />
             <Checkbox label="Field labels" checked={showLabels} onChange={setShowLabels} />
-            <span>Click a field row to highlight its box.</span>
+            <span>
+              {showBoxes || showLabels
+                ? "Click a field row to highlight its box."
+                : "Clean page view — turn boxes or labels back on to inspect fields."}
+            </span>
           </div>
 
           <div className="grid gap-3 p-4 md:grid-cols-2">
@@ -212,6 +218,7 @@ export function ReviewPages({ records, out, docIndex, onDocChange }: ReviewPages
                 widthPt={sourceWidth}
                 heightPt={sourceHeight}
                 selected={highlight}
+                showBoxes={showBoxes}
                 showLabels={showLabels}
                 alt="Before page"
               />
@@ -226,6 +233,7 @@ export function ReviewPages({ records, out, docIndex, onDocChange }: ReviewPages
                 widthPt={targetWidth}
                 heightPt={targetHeight}
                 selected={highlight}
+                showBoxes={showBoxes}
                 showLabels={showLabels}
                 alt="After page"
               />

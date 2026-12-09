@@ -14,6 +14,7 @@ type PageOverlayProps = {
   widthPt: number;
   heightPt: number;
   selected?: number;
+  showBoxes?: boolean;
   showLabels?: boolean;
   alt?: string;
 };
@@ -24,6 +25,7 @@ export function PageOverlay({
   widthPt,
   heightPt,
   selected = -1,
+  showBoxes = true,
   showLabels = true,
   alt = "Page",
 }: PageOverlayProps) {
@@ -44,6 +46,7 @@ export function PageOverlay({
     if (!context) return;
     context.setTransform(dpr, 0, 0, dpr, 0, 0);
     context.clearRect(0, 0, width, height);
+    if (!showBoxes && !showLabels) return;
     const sx = width / (widthPt || 612);
     const sy = height / (heightPt || 792);
     items.forEach((item, index) => {
@@ -52,11 +55,13 @@ export function PageOverlay({
       const y = Math.min(item.box[1], item.box[3]) * sy;
       const boxWidth = Math.max(1, Math.abs(item.box[2] - item.box[0]) * sx);
       const boxHeight = Math.max(1, Math.abs(item.box[3] - item.box[1]) * sy);
-      context.lineWidth = active ? 4 : 2;
-      context.strokeStyle = item.color;
-      context.fillStyle = active ? "rgba(37,99,235,0.18)" : "rgba(255,255,255,0.05)";
-      context.fillRect(x, y, boxWidth, boxHeight);
-      context.strokeRect(x, y, boxWidth, boxHeight);
+      if (showBoxes) {
+        context.lineWidth = active ? 4 : 2;
+        context.strokeStyle = item.color;
+        context.fillStyle = active ? "rgba(37,99,235,0.18)" : "rgba(255,255,255,0.05)";
+        context.fillRect(x, y, boxWidth, boxHeight);
+        context.strokeRect(x, y, boxWidth, boxHeight);
+      }
       if (showLabels) {
         context.font = "11px ui-sans-serif, system-ui, sans-serif";
         const textWidth = context.measureText(item.label).width;
@@ -73,7 +78,7 @@ export function PageOverlay({
         context.fillText(item.label, labelX + 4, labelY + 11);
       }
     });
-  }, [heightPt, items, selected, showLabels, widthPt]);
+  }, [heightPt, items, selected, showBoxes, showLabels, widthPt]);
 
   useLayoutEffect(() => {
     draw();

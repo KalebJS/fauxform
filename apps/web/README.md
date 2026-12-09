@@ -7,12 +7,14 @@ local FastAPI backend and covers the first end-to-end loop:
 2. **Template** — read-only page types, fields per type, recognition rules,
    sequence, page map and preprocessing summary.
 3. **Fields** — draw/move/resize boxes, edit names, kinds, generators, page
-   types/pins and generator options; scan/accept PII candidates; save YAML.
+   types/pins and generator options; toggle canvas labels; scan/accept PII
+   candidates; save YAML.
 4. **Run** — scan a directory, test the reference PDF or run a batch, poll the
    background job, cancel, then jump to review.
 5. **Review** — field crops with before/after images, filters and reviewed
-   state; page inspector with full before/after pages, field overlays,
-   registration/verification metrics and raw page manifest JSON.
+   state; page inspector with full before/after pages, independently toggleable
+   boxes and labels (labels are off by default), registration/verification
+   metrics and raw page manifest JSON.
 
 The inline workbench at `/` and the pipeline inspector at `/pipeline` remain
 available while the SPA is an alpha.
