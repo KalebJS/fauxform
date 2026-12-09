@@ -461,6 +461,13 @@ activates it), `/api/pdfinfo`, `/api/pdfs`, `/api/page`, `/api/crop`, `/api/pii`
 `/api/run`, `/api/run/{job_id}`, `/api/job/{job_id}/cancel`, `/api/manifest`.
 CORS is configured for the Vite dev server on `http://localhost:5173`.
 
+The API is a single-user loopback tool with no authentication and no filesystem
+allowlist. Clients that can reach the port can read/write any path the process
+can access (config, PDF, output directory and queue parameters). Do not bind it
+to a non-loopback interface or expose it through a proxy; run it as an
+unprivileged user or container with only the needed directories mounted when
+stronger isolation is required.
+
 ## Manifest record
 
 ```json

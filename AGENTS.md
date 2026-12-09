@@ -98,6 +98,7 @@ layout, then run `uv lock && uv sync`.
 - `apps/web` is the alpha React UI. Run the API and `npm run dev` as two processes; Vite proxies `/api` and CORS allows `127.0.0.1:5173`. The built SPA is not yet served by FastAPI.
 - The alpha added `GET /api/pdfinfo?pdf=` and `GET /api/config?path=`. The GET config route is side-effect free: it reads the requested file and reports `valid`/`validation_error` without changing the active config. `POST /api/config` saves and activates the path for subsequent run/PII calls.
 - `POST /api/stage/{stage}` and `GET /api/stages` call the same `formmask_pipeline.registry` used by the CLI; stage options are `pdf`, `config`, `out`, `page`, `page_type`, `output`, `detector`, `language`, `model`, `min_confidence`, `page_numbers`, `seed` and `debug`. The CLI `stage` command also accepts `--page-map`.
+- The API is a single-user loopback tool: there is no authentication and no filesystem allowlist. Config, PDF, output and queue path parameters trust the caller. Keep the loopback bind; do not expose the API through a proxy or a non-loopback host.
 
 ## Test traps
 

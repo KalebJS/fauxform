@@ -14,6 +14,21 @@ the routes, `ui.py` holds the inline workbench fallback, and `jobs.py` holds
 background job state. The alpha React SPA in `apps/web` consumes the same
 `/api/*` routes; CORS is preconfigured for Vite on port 5173.
 
+## Path and trust model
+
+This is a single-user local tool, not a multi-tenant service. Any client that
+can reach the loopback port can read or write any path the API process can
+access: `GET`/`POST /api/config?path=`, `GET /api/pdfinfo?pdf=`,
+`GET /api/page`/`/api/crop?pdf=`, the `config`/`out` fields on `/api/pii` and
+`/api/stage/{stage}`, `/api/pii/accept`, `/api/pii/queue?out=`, and the
+`config`/`inputs`/`out` fields on `/api/run`. There is no authentication and no
+filesystem allowlist.
+
+Do not bind the API to a non-loopback interface or put it behind a proxy that
+exposes it to other users. If stronger isolation is needed, run it as a
+dedicated unprivileged user or container with only the document directories
+mounted, and add a deployment-level root check.
+
 Alpha additions:
 
 - `GET /api/pdfinfo?pdf=` — page count, page sizes, rotation and labels.
