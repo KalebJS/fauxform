@@ -180,6 +180,7 @@ const state = {
   unsaved: false,
   job: null,
   lastOut: localStorage.getItem('formmask.lastOut') || './out',
+  lastRunDir: localStorage.getItem('formmask.lastRunDir') || '',
   piiCandidates: [],
   piiSource: 'scan',
 };
@@ -574,7 +575,12 @@ async function pollRun() {
       const done = j.docs.filter(d => d.status === 'done').length;
       const warns = j.docs.reduce((a,d) => a + (d.warnings||[]).length, 0);
       $('runsummary').innerHTML = `${done}/${total} documents, ${warns} warnings <button id="reviewbtn">Review results →</button>`;
-      $('reviewbtn').onclick = () => { $('reviewout').value = j.out; loadReview(); switchTab('review'); };
+      const reviewOut = j.run_dir || j.out;
+      state.lastRunDir = reviewOut;
+      localStorage.setItem('formmask.lastRunDir', reviewOut);
+      $('reviewout').value = reviewOut;
+      $('piiqueue').value = reviewOut;
+      $('reviewbtn').onclick = () => { $('reviewout').value = reviewOut; loadReview(); switchTab('review'); };
     }
   } catch (e) {}
 }
@@ -658,7 +664,7 @@ function showLightbox(src, fld) {
   $('lightbox').style.display = 'flex';
 }
 function setupReview() {
-  $('reviewout').value = state.lastOut;
+  $('reviewout').value = state.lastRunDir || state.lastOut;
   $('reviewload').onclick = loadReview;
   $('hidereviewed').onchange = filterReview;
   $('lightboxclose').onclick = () => $('lightbox').style.display = 'none';
@@ -771,7 +777,7 @@ async function acceptPii() {
   } catch (e) {}
 }
 function setupPii() {
-  $('piiqueue').value = state.lastOut;
+  $('piiqueue').value = state.lastRunDir || state.lastOut;
   $('piiscan').onclick = scanPii;
   $('piiloadqueue').onclick = loadPiiQueue;
   $('piiaccept').onclick = acceptPii;

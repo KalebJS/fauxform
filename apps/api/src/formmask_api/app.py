@@ -441,7 +441,8 @@ def create_app(config_path: Path | None = None) -> FastAPI:
 
     @app.get("/api/pii/queue")
     def pii_queue(out: str = Query(...)) -> JSONResponse:
-        path = Path(out) / "pii_queue.jsonl"
+        out_dir = Path(out)
+        path = out_dir / "pii_queue.jsonl"
         rows: list[dict[str, Any]] = []
         if path.exists():
             try:
@@ -455,6 +456,43 @@ def create_app(config_path: Path | None = None) -> FastAPI:
                     status_code=400,
                     content={"ok": False, "error": f"invalid PII queue: {exc}"},
                 )
+        else:
+            # API jobs write the queue into their own run directory.  When the
+            # caller points at the output root, rebuild the rows from the
+            # manifest's per-page candidates instead of returning nothing.
+            manifest_path = out_dir / "manifest.jsonl"
+            if manifest_path.exists():
+                seen: set[str] = set()
+                try:
+                    with open(manifest_path, "r", encoding="utf-8") as f:
+                        for line in f:
+                            if not line.strip():
+                                continue
+                            record = json.loads(line)
+                            candidates = list(record.get("pii_candidates") or [])
+                            if not candidates:
+                                for page in record.get("pages") or []:
+                                    candidates.extend(page.get("pii_candidates") or [])
+                            for candidate in candidates:
+                                row = {
+                                    "input": record.get("input"),
+                                    "input_path": record.get("input_path"),
+                                    "output": record.get("output"),
+                                    **candidate,
+                                }
+                                key = json.dumps(row, sort_keys=True, default=str)
+                                if key in seen:
+                                    continue
+                                seen.add(key)
+                                rows.append(row)
+                except (OSError, json.JSONDecodeError) as exc:
+                    return JSONResponse(
+                        status_code=400,
+                        content={
+                            "ok": False,
+                            "error": f"invalid manifest during PII queue fallback: {exc}",
+                        },
+                    )
         return JSONResponse(content=rows)
 
     @app.post("/api/run")

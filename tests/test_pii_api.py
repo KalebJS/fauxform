@@ -136,3 +136,36 @@ def test_api_reads_the_run_pii_queue(tmp_path: Path) -> None:
     empty = client.get("/api/pii/queue", params={"out": str(tmp_path / "none")})
     assert empty.status_code == 200
     assert empty.json() == []
+
+
+def test_api_pii_queue_falls_back_to_manifest_candidates(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    out.mkdir()
+    record = {
+        "input": "form.pdf",
+        "input_path": str(tmp_path / "form.pdf"),
+        "output": "form.masked.pdf",
+        "pages": [
+            {
+                "page": 1,
+                "pii_candidates": [
+                    {
+                        "page": 1,
+                        "text": "alice@example.com",
+                        "pii_type": "email",
+                        "confidence": 0.9,
+                        "box_ref": [10, 20, 30, 40],
+                    }
+                ],
+            }
+        ],
+    }
+    (out / "manifest.jsonl").write_text(json.dumps(record) + "\n", encoding="utf-8")
+
+    client = TestClient(create_app(None))
+    response = client.get("/api/pii/queue", params={"out": str(out)})
+    assert response.status_code == 200, response.text
+    rows = response.json()
+    assert len(rows) == 1
+    assert rows[0]["text"] == "alice@example.com"
+    assert rows[0]["input"] == "form.pdf"

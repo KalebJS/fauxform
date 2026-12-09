@@ -345,11 +345,11 @@ export function RunStep() {
                 <div className="flex flex-wrap gap-2">
                   <Stat label="Done" value={`${doneCount}/${jobData.docs.length}`} />
                   <Stat label="Warnings" value={warningCount} />
-                  <Stat label="Output" value={jobData.out} />
+                  <Stat label="Output" value={jobData.run_dir || jobData.out} />
                 </div>
                 <Link
                   to="/review"
-                  search={{ ...search, out: jobData.out, mode: "fields" }}
+                  search={{ ...search, out: jobData.run_dir || jobData.out, mode: "fields" }}
                   className="inline-flex h-8 items-center justify-center gap-1 rounded-md bg-accent px-2.5 text-xs font-medium text-white hover:bg-blue-700"
                 >
                   Review results
