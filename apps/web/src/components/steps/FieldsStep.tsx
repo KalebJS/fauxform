@@ -226,6 +226,7 @@ export function FieldsStep() {
             dpi={dpi}
             fields={canvasFields}
             selected={config.selected}
+            disabled={viewPage !== referencePage}
             onSelect={selectField}
             onCreate={onCreate}
             onUpdate={(index, box) => config.updateField(index, { box })}

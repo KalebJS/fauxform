@@ -31,6 +31,7 @@ type PageCanvasProps = {
   dpi: number;
   fields: CanvasField[];
   selected: number;
+  disabled?: boolean;
   onSelect: (index: number) => void;
   onCreate: (box: Box) => void;
   onUpdate: (index: number, box: Box) => void;
@@ -119,6 +120,7 @@ export function PageCanvas({
   dpi,
   fields,
   selected,
+  disabled = false,
   onSelect,
   onCreate,
   onUpdate,
@@ -235,7 +237,7 @@ export function PageCanvas({
   );
 
   const onPointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
-    if (event.button !== 0) return;
+    if (disabled || event.button !== 0) return;
     const canvas = canvasRef.current;
     if (!canvas || !natural.width) return;
     cancelledRef.current = false;
@@ -435,13 +437,16 @@ export function PageCanvas({
             />
             <canvas
               ref={canvasRef}
-              className="absolute left-0 top-0 cursor-crosshair touch-none"
+              className={`absolute left-0 top-0 touch-none ${
+                disabled ? "cursor-not-allowed" : "cursor-crosshair"
+              }`}
               style={{ width: displayWidth, height: displayHeight }}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
               onPointerCancel={onPointerCancel}
               aria-label="Field annotation canvas"
+              aria-disabled={disabled}
             />
           </div>
         )}
