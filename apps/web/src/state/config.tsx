@@ -73,14 +73,17 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
 
   const loadedPathRef = useRef<string | null>(null);
   const hasLoadedRef = useRef(false);
+  const loadSeq = useRef(0);
   const fieldsRef = useRef(fields);
   fieldsRef.current = fields;
 
   const load = useCallback(async (path: string | null) => {
+    const seq = ++loadSeq.current;
     setLoading(true);
     setError(null);
     try {
       const response = await api.config(path);
+      if (seq !== loadSeq.current) return;
       const loadedFields = Array.isArray(response.fields) ? response.fields : [];
       setRaw(stripResponse(response));
       fieldsRef.current = loadedFields;
@@ -93,11 +96,12 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
       loadedPathRef.current = response.path;
       hasLoadedRef.current = true;
     } catch (err) {
+      if (seq !== loadSeq.current) return;
       const message = err instanceof Error ? err.message : String(err);
       setError(message);
       toast.error(message);
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
   }, []);
 
