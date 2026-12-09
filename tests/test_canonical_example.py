@@ -41,6 +41,22 @@ def test_canonical_example_fields_and_anchors() -> None:
     assert signature.generator.get("type") == "signature_scribble"
 
     raw = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
+    assert raw["version"] == 1
+    assert raw["reference"] == {
+        "pdf": "samples/form4471c.pdf",
+        "page": 1,
+        "dpi": 150,
+    }
+    assert raw["defaults"] == {
+        "search_radius": 60,
+        "min_anchor_score": 0.72,
+        "font_family": "auto",
+    }
+    # Keep the canonical file in the v1 shape: no v2 templates or recognition
+    # block, and every field routes by page number.
+    assert "page_templates" not in raw
+    assert "recognition" not in raw
+    assert all(field["page"] == 1 for field in raw["fields"])
     assert not any(field.get("source") == "auto_pii" for field in raw["fields"])
 
 
@@ -75,3 +91,7 @@ def test_canonical_example_smoke_run(tmp_path: Path, samples: Path) -> None:
         "signature",
     }
     assert all(row["status"].startswith(("replaced", "erased")) for row in by_name.values())
+    # Anchored fields were located through their patches, not just absolute boxes.
+    for name in ("holder_name", "account_number", "date_of_birth"):
+        assert by_name[name]["anchor_score"] is not None, name
+    assert by_name["signature"]["anchor_score"] is None
