@@ -41,6 +41,7 @@ formmask pii --config form.yaml --input doc.pdf --page 1 --accept 1,3
 
 Accepted candidates append fields with `source: auto_pii`, `pii_type`,
 `confidence` and a generator from `mapping.py`. v1 configs get a `page`; v2
-configs get a `page_type` without pinning `page`, so the field applies to every
+configs get a `page_type` plus an explicit `page`, so the field applies only to
+the detected target page. Delete `page` to opt back into applying it to every
 page of that type. The workbench PII tab and `POST /api/pii/accept` use the same
 writer. Candidates are never auto-accepted by default.
