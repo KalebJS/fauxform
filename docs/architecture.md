@@ -103,18 +103,18 @@ process); the inline workbench at `/` remains the fallback.
 | Step | Alpha coverage |
 |---|---|
 | Document | config path switch, reference PDF, page sizes/thumbnails |
-| Template | read-only page types, rules, sequence, page map, preprocess |
+| Template | page types, editable OCR/rules/sequence/page-map and preprocess |
 | Fields | draw/move/resize on the reference page, v1 target `page` + v2 `page_type`, generator options, PII scan/accept, save |
 | Run | input scan, test one/batch, poll, cancel, per-doc status |
 | Review | before/after crops with filters and reviewed state; full-page before/after with field overlays and page metrics |
 
 Two additive API routes support it: `GET /api/pdfinfo?pdf=` (page geometry) and
 `GET /api/config?path=` (load and activate a config). Saving posts the whole raw
-config with only `fields` replaced, preserving v2 recognition/preprocess keys,
-`reference.pages`, anchors and unknown keys.
+config, replacing edited `fields`/`recognition`/`preprocess` sections and
+preserving `reference.pages`, PII settings, anchors and unknown keys.
 
-Deferred: recognition/preprocess editing, anchor auto-crop UI, production static
-serving, per-stage debug screens, evaluation dashboard.
+Deferred: anchor auto-crop UI, production static serving, per-stage debug
+screens, evaluation dashboard.
 
 ## Config v2 target
 

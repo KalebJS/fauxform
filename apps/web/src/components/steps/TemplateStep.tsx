@@ -1,6 +1,8 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowRight, FileSearch, LayoutTemplate } from "lucide-react";
 
+import { PreprocessEditor } from "@/components/PreprocessEditor";
+import { RecognitionEditor } from "@/components/RecognitionEditor";
 import {
   Badge,
   Card,
@@ -12,27 +14,6 @@ import {
 import { basename } from "@/lib/format";
 import { pageUrl } from "@/lib/urls";
 import { useConfig } from "@/state/config";
-import type { RecognitionConfig } from "@/api/types";
-
-function stringList(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value.map((entry) => String(entry));
-}
-
-function ruleRows(recognition: RecognitionConfig | undefined) {
-  return Array.isArray(recognition?.rules) ? recognition.rules : [];
-}
-
-function sequenceRows(recognition: RecognitionConfig | undefined) {
-  return Array.isArray(recognition?.sequence) ? recognition.sequence : [];
-}
-
-function preprocessValue(config: ReturnType<typeof useConfig>, key: string, fallback: string) {
-  const raw = config.raw?.preprocess as Record<string, unknown> | undefined;
-  const value = raw?.[key];
-  if (value === undefined || value === null) return fallback;
-  return String(value);
-}
 
 export function TemplateStep() {
   const config = useConfig();
@@ -58,11 +39,7 @@ export function TemplateStep() {
     );
   }
 
-  const recognition = config.raw.recognition;
   const defaults = config.raw.defaults ?? {};
-  const rules = ruleRows(recognition);
-  const sequence = sequenceRows(recognition);
-  const pageMap = recognition?.page_map ?? {};
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-3">
@@ -71,7 +48,7 @@ export function TemplateStep() {
         <Stat label="Reference PDF" value={basename(reference) || "—"} />
         <Stat
           label="Routing"
-          value={`${config.pageTypes.length} page type(s) · ${rules.length} rule(s) · ${sequence.length} step(s)`}
+          value={`${config.pageTypes.length} page type(s) · ${Array.isArray(config.raw.recognition?.rules) ? config.raw.recognition.rules.length : 0} rule(s) · ${Array.isArray(config.raw.recognition?.sequence) ? config.raw.recognition.sequence.length : 0} step(s)`}
         />
       </div>
 
@@ -135,119 +112,17 @@ export function TemplateStep() {
       </Card>
 
       <div className="grid gap-3 lg:grid-cols-2">
-        <Card>
-          <CardHeader
-            title="Recognition"
-            description="Read-only in the alpha. Edit rules and sequence in YAML."
-          />
-          <div className="flex flex-col gap-3 p-4">
-            <div className="grid grid-cols-2 gap-2">
-              <Stat label="OCR" value={recognition?.ocr ?? "auto"} />
-              <Stat label="Engine" value={recognition?.ocr_engine ?? "auto"} />
-              <Stat label="Min chars" value={String(recognition?.ocr_min_chars ?? 20)} />
-              <Stat label="Min confidence" value={String(recognition?.min_confidence ?? 0.6)} />
-            </div>
-
-            <div>
-              <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
-                Rules
-              </div>
-              {rules.length ? (
-                <div className="flex flex-col gap-1.5">
-                  {rules.map((rule, index) => {
-                    const pageType = String(rule.page_type ?? "?");
-                    const groups = [
-                      ["any", stringList(rule.text_any)],
-                      ["all", stringList(rule.text_all)],
-                      ["none", stringList(rule.text_none)],
-                      ["regex", stringList(rule.regex)],
-                    ].filter(([, values]) => values.length);
-                    return (
-                      <div key={index} className="rounded-md border border-line px-2.5 py-2 text-[11px]">
-                        <div className="mb-1 flex items-center gap-1.5">
-                          <Badge tone="info">{pageType}</Badge>
-                          <span className="text-muted">rule {index + 1}</span>
-                        </div>
-                        {groups.map(([label, values]) => (
-                          <div key={String(label)} className="flex gap-1.5 py-0.5">
-                            <span className="w-9 shrink-0 text-muted">{String(label)}</span>
-                            <span className="min-w-0 break-words text-slate-700">
-                              {(values as string[]).join(", ")}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="text-[11px] text-muted">No text rules.</div>
-              )}
-            </div>
-
-            <div>
-              <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
-                Sequence
-              </div>
-              {sequence.length ? (
-                <div className="flex flex-wrap items-center gap-1">
-                  {sequence.map((entry, index) => {
-                    const item = typeof entry === "string" ? null : entry;
-                    const pageType = item ? String(item.page_type ?? "?") : String(entry);
-                    const flags = [
-                      item?.repeat ? "repeat" : "",
-                      item?.optional ? "optional" : "",
-                    ].filter(Boolean);
-                    return (
-                      <span key={index} className="inline-flex items-center gap-1">
-                        <Badge tone="purple">
-                          {pageType}
-                          {flags.length ? ` · ${flags.join(" · ")}` : ""}
-                        </Badge>
-                        {index < sequence.length - 1 ? (
-                          <ArrowRight className="h-3 w-3 text-slate-400" />
-                        ) : null}
-                      </span>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="text-[11px] text-muted">No sequence declared.</div>
-              )}
-            </div>
-
-            <div>
-              <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
-                Page map overrides
-              </div>
-              {Object.keys(pageMap).length ? (
-                <div className="flex flex-wrap gap-1">
-                  {Object.entries(pageMap).map(([page, pageType]) => (
-                    <Badge key={page} tone="warn">
-                      p{page} → {String(pageType)}
-                    </Badge>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-[11px] text-muted">None.</div>
-              )}
-            </div>
-          </div>
-        </Card>
+        <RecognitionEditor
+          recognition={config.raw.recognition}
+          pageTypes={config.pageTypes}
+          onChange={config.updateRecognition}
+        />
 
         <div className="flex flex-col gap-3">
-          <Card>
-            <CardHeader
-              title="Preprocess"
-              description="Read-only in the alpha. Edit the YAML to change normalization."
-            />
-            <div className="grid grid-cols-2 gap-2 p-4">
-              <Stat label="Auto rotate" value={preprocessValue(config, "auto_rotate", "true")} />
-              <Stat label="Crop" value={preprocessValue(config, "crop", "content")} />
-              <Stat label="Deskew" value={preprocessValue(config, "deskew", "straighten")} />
-              <Stat label="Margin (pt)" value={preprocessValue(config, "margin_pt", "6")} />
-            </div>
-          </Card>
+          <PreprocessEditor
+            preprocess={config.raw.preprocess}
+            onChange={config.updatePreprocess}
+          />
 
           <Card>
             <CardHeader title="Defaults" description="Fallback search and font settings." />
@@ -267,7 +142,7 @@ export function TemplateStep() {
               )}
               <div className="mt-2 flex items-center gap-1.5 text-[11px] text-muted">
                 <FileSearch className="h-3.5 w-3.5" />
-                Rules and sequence are editable in{" "}
+                Routing and preprocess save with the config; other keys stay in{" "}
                 <InlineCode>{basename(config.configPath) || "the YAML"}</InlineCode>
               </div>
             </div>

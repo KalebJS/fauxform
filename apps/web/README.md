@@ -4,8 +4,8 @@ Vite + React + TypeScript alpha of the planned formmask wizard. It talks to the
 local FastAPI backend and covers the first end-to-end loop:
 
 1. **Document** — open a config path, choose the reference PDF, inspect pages.
-2. **Template** — read-only page types, fields per type, recognition rules,
-   sequence, page map and preprocessing summary.
+2. **Template** — page types and field counts, editable recognition settings,
+   text rules, sequence, page-map overrides and preprocessing.
 3. **Fields** — draw/move/resize boxes, edit names, kinds, generators, page
    types/pins and generator options; toggle canvas labels; scan/accept PII
    candidates; save YAML.
@@ -14,7 +14,9 @@ local FastAPI backend and covers the first end-to-end loop:
 5. **Review** — field crops with before/after images, filters and reviewed
    state; page inspector with full before/after pages, independently toggleable
    boxes and labels (labels are off by default), registration/verification
-   metrics and raw page manifest JSON.
+   metrics and raw page manifest JSON; PII queue tab that reads
+   `pii_queue.jsonl`, filters candidates and accepts selected rows into the
+   run config.
 
 The inline workbench at `/` remains available while the SPA is an alpha.
 
@@ -64,7 +66,7 @@ All views are reloadable and shareable through search params:
 - `page` — page number
 - `pageType` — reference page type (v2)
 - `out` — run output directory
-- `mode` — `fields` or `pages` in Review
+- `mode` — `fields`, `pages` or `pii` in Review
 - `doc` — selected manifest document index
 
 ## API additions
@@ -83,9 +85,10 @@ Everything else uses the existing `/api/config`, `/api/pdfs`, `/api/page`,
 - v1 fields are saved with `page`.
 - v2 fields are saved with `page_type`; an explicit `page` is preserved as a
   target-page pin.
-- Saving sends the **whole raw config** with only `fields` replaced, so
-  `recognition`, `preprocess`, `reference.pages`, defaults, anchors and unknown
-  keys survive a round trip. The backend validates before writing.
+- Saving sends the **whole raw config**, replacing only the sections the UI
+  edits (`fields`, plus `recognition`/`preprocess` when changed), so
+  `reference.pages`, defaults, anchors, PII settings and unknown keys survive a
+  round trip. The backend validates before writing.
 - The UI does not silently normalize anchors or generator options; edits are
   local until Save. Unsaved drafts survive step navigation and warn on unload;
   Run is blocked while the draft is dirty.
@@ -121,7 +124,6 @@ Manual alpha checklist:
 
 ## Deferred
 
-- Visual editing of recognition rules, sequence and page-map overrides.
 - Anchor auto-crop (`formmask anchors --auto` remains CLI-only).
 - Serving the built SPA from FastAPI; production static hosting.
 - Per-stage debug screens, evaluation dashboard, Playwright suite, dark mode,

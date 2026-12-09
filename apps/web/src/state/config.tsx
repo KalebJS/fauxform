@@ -16,6 +16,8 @@ import type {
   ConfigRaw,
   ConfigResponse,
   FieldConfig,
+  PreprocessConfig,
+  RecognitionConfig,
   ReferenceConfig,
 } from "@/api/types";
 import {
@@ -40,6 +42,8 @@ type ConfigContextValue = {
   select: (index: number) => void;
   updateField: (index: number, patch: Partial<FieldConfig>) => void;
   updateReference: (patch: Partial<ReferenceConfig>) => void;
+  updateRecognition: (patch: Partial<RecognitionConfig>) => void;
+  updatePreprocess: (patch: Partial<PreprocessConfig>) => void;
   addField: (field: FieldConfig) => void;
   deleteField: (index: number) => void;
   duplicateField: (index: number) => void;
@@ -147,6 +151,30 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     setDirty(true);
   }, []);
 
+  const updateRecognition = useCallback((patch: Partial<RecognitionConfig>) => {
+    setRaw((previous) => {
+      if (!previous) return previous;
+      const next = { ...(previous.recognition ?? {}), ...patch };
+      for (const key of Object.keys(next)) {
+        if (next[key as keyof RecognitionConfig] === undefined) delete next[key];
+      }
+      return { ...previous, recognition: next };
+    });
+    setDirty(true);
+  }, []);
+
+  const updatePreprocess = useCallback((patch: Partial<PreprocessConfig>) => {
+    setRaw((previous) => {
+      if (!previous) return previous;
+      const next = { ...(previous.preprocess ?? {}), ...patch };
+      for (const key of Object.keys(next)) {
+        if (next[key as keyof PreprocessConfig] === undefined) delete next[key];
+      }
+      return { ...previous, preprocess: next };
+    });
+    setDirty(true);
+  }, []);
+
   const addField = useCallback((field: FieldConfig) => {
     const next = [...fieldsRef.current, field];
     fieldsRef.current = next;
@@ -238,6 +266,8 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
       select: setSelected,
       updateField,
       updateReference,
+      updateRecognition,
+      updatePreprocess,
       addField,
       deleteField,
       duplicateField,
@@ -258,6 +288,8 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     selected,
     updateField,
     updateReference,
+    updateRecognition,
+    updatePreprocess,
     addField,
     deleteField,
     duplicateField,

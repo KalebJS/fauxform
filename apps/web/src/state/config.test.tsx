@@ -69,7 +69,15 @@ function Probe() {
       <span data-testid="name">{config.raw?.name ?? "none"}</span>
       <span data-testid="path">{config.configPath ?? "none"}</span>
       <span data-testid="dirty">{String(config.dirty)}</span>
+      <span data-testid="ocr">{config.raw?.recognition?.ocr ?? "none"}</span>
+      <span data-testid="crop">{config.raw?.preprocess?.crop ?? "none"}</span>
       <button onClick={() => config.updateField(0, { name: "changed" })}>edit</button>
+      <button onClick={() => config.updateRecognition({ ocr: "never" })}>
+        recognition
+      </button>
+      <button onClick={() => config.updatePreprocess({ crop: "off" })}>
+        preprocess
+      </button>
       <button onClick={() => void config.save()}>save</button>
     </div>
   );
@@ -137,5 +145,30 @@ describe("ConfigProvider", () => {
     const [, payload] = mockedSave.mock.calls[0];
     expect(payload.fields[0]?.name).toBe("changed");
     expect(payload.name).toBe("A");
+  });
+
+  it("persists recognition and preprocess edits in the raw payload", async () => {
+    routerState.config = "a.yaml";
+    mockedConfig.mockResolvedValueOnce(response("A", "a.yaml"));
+    mockedSave.mockResolvedValueOnce({ ok: true, path: "a.yaml" });
+
+    render(
+      <ConfigProvider>
+        <Probe />
+      </ConfigProvider>,
+    );
+    await screen.findByText("A");
+
+    fireEvent.click(screen.getByRole("button", { name: "recognition" }));
+    fireEvent.click(screen.getByRole("button", { name: "preprocess" }));
+    expect(screen.getByTestId("ocr")).toHaveTextContent("never");
+    expect(screen.getByTestId("crop")).toHaveTextContent("off");
+    expect(screen.getByTestId("dirty")).toHaveTextContent("true");
+
+    fireEvent.click(screen.getByRole("button", { name: "save" }));
+    await waitFor(() => expect(mockedSave).toHaveBeenCalledTimes(1));
+    const [, payload] = mockedSave.mock.calls[0];
+    expect(payload.recognition?.ocr).toBe("never");
+    expect(payload.preprocess?.crop).toBe("off");
   });
 });
