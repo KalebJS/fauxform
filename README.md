@@ -288,6 +288,7 @@ formmask stage   STAGE --config form.yaml --input FILE [--page N] [--out DIR] \
 formmask stage   verify --input FILE --out RUN_OUT [--page N] [--output PDF]
 formmask pii     --config form.yaml --input FILE [--page N] \
                  [--detector regex|presidio] [--accept N[,N]|all] [--json]
+formmask eval    REPORT_OR_DIR... [--out FILE] [--require-ok]
 formmask review  --out OUTDIR
 formmask serve   --config form.yaml [--port 8765]
 ```
@@ -321,6 +322,17 @@ single pages and return JSON `StageResult` envelopes. `ocr` honors
 config to make candidates field-ready. `stage preprocess` reports the detected
 orientation/crop/deskew and the normalized page size without writing a PDF. See
 `docs/architecture.md` for the stage table and roadmap.
+
+Aggregate the saved reports by stage:
+
+```bash
+formmask eval out/stages --out out/eval.json
+formmask eval out/stages --require-ok   # exit 1 if any report failed
+```
+
+`eval` reports per-stage count, successes, elapsed time, warning count and
+min/max/mean/sum for numeric metrics; `--require-ok` makes it usable as a CI
+gate.
 
 ## API and workbench
 

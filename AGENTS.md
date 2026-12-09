@@ -14,11 +14,12 @@ uv sync        # creates .venv, installs every workspace package plus dev tools
 - Full suite: `.venv/bin/python -m pytest -q` (~30 s). Focus with
   `.venv/bin/python -m pytest tests/test_deskew.py -q` or `-k <pattern>`.
 - Lint and import order: `.venv/bin/ruff check .` (fix with `--fix`).
-- CLI, from the repo root: `.venv/bin/formmask {init,anchors,doctor,run,stage,review,serve}`
+- CLI, from the repo root: `.venv/bin/formmask {init,anchors,doctor,run,stage,pii,eval,review,serve}`
   or `.venv/bin/python -m formmask_cli ...`. `.venv/bin/python -m formmask ...`
   still works through the umbrella package.
   `doctor --config X --input FILE` prints registration quality and anchor scores without writing.
   `stage NAME --input FILE [--config X] [--page N] [--out DIR]` runs one pipeline stage and writes `<stage>_report.json`.
+  `eval REPORT_OR_DIR...` aggregates those reports (`--require-ok` for a CI gate).
 - Smoke run:
   ```bash
   .venv/bin/formmask run --config examples/form4471c.yaml \

@@ -22,6 +22,7 @@ from formmask_pipeline import (
     STAGES,
     PipelineContext,
     accept_candidates,
+    aggregate_stage_reports,
     build_layout_scorer,
     generate_review,
     observe_page,
@@ -279,6 +280,42 @@ def cmd_stage(args: argparse.Namespace) -> int:
     )
     print(json.dumps(result.to_dict(), indent=2, default=str))
     return 0 if result.ok else 1
+
+
+def cmd_eval(args: argparse.Namespace) -> int:
+    paths: list[Path] = []
+    for raw in args.paths:
+        candidate = Path(raw)
+        if not candidate.exists():
+            print(f"error: path not found: {candidate}", file=sys.stderr)
+            return 2
+        if candidate.is_dir():
+            paths.extend(sorted(candidate.rglob("*_report.json")))
+        else:
+            paths.append(candidate)
+    unique = sorted({path.resolve() for path in paths})
+    if not unique:
+        print("error: no *_report.json files found", file=sys.stderr)
+        return 2
+    try:
+        summary = aggregate_stage_reports(unique)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+    text = json.dumps(summary, indent=2, default=str)
+    if args.out:
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text + "\n", encoding="utf-8")
+        print(out)
+    else:
+        print(text)
+    if args.require_ok and any(
+        stage["ok"] < stage["count"] for stage in summary["stages"].values()
+    ):
+        return 1
+    return 0
 
 
 def _parse_accept(value: str, count: int) -> list[int]:
@@ -566,6 +603,21 @@ def build_parser() -> argparse.ArgumentParser:
     p_review = sub.add_parser("review", help="write review.html")
     p_review.add_argument("--out", required=True)
     p_review.set_defaults(func=cmd_review)
+
+    p_eval = sub.add_parser("eval", help="aggregate stage report metrics")
+    p_eval.add_argument(
+        "paths",
+        nargs="+",
+        metavar="PATH",
+        help="stage report files or directories to scan",
+    )
+    p_eval.add_argument("--out", help="write the JSON summary to this file")
+    p_eval.add_argument(
+        "--require-ok",
+        action="store_true",
+        help="exit non-zero if any stage report failed",
+    )
+    p_eval.set_defaults(func=cmd_eval)
 
     p_serve = sub.add_parser("serve", help="run annotator web UI")
     p_serve.add_argument("--config")
