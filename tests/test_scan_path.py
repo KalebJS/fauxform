@@ -13,6 +13,7 @@ from PIL import Image
 
 from formmask_cli import main as cli_main
 from formmask_core import pt_to_px
+from formmask_masking import engine
 
 
 def _scan_config(samples: Path, tmp_path: Path) -> Path:
@@ -131,3 +132,28 @@ def test_scan_path(samples: Path, tmp_path: Path) -> None:
 
     in_doc.close()
     out_doc.close()
+
+
+def test_image_only_page_without_work_is_not_rendered(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """A page with no fields and no normalization skips the 300 dpi render."""
+    source = tmp_path / "blank.png"
+    pixels = np.full((200, 300, 3), 255, dtype=np.uint8)
+    Image.fromarray(pixels).save(source)
+
+    doc = pymupdf.open()
+    try:
+        page = doc.new_page(width=300, height=200)
+        page.insert_image(page.rect, filename=str(source))
+
+        def fail_render(*args, **kwargs):  # pragma: no cover - must not run
+            raise AssertionError("image-only page was rendered for no work")
+
+        monkeypatch.setattr(engine, "page_to_numpy", fail_render)
+        result = engine.mask_page(doc, 0, [], None, None)
+
+        assert result.image is None
+        assert result.raster is False
+    finally:
+        doc.close()

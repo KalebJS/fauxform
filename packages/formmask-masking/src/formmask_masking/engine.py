@@ -1264,7 +1264,6 @@ def mask_page(
         return result
 
     # Image-only pages: full-page raster path.
-    page_img = page_to_numpy(page, dpi=dpi)
     legacy = transform is None
     mode = "off"
     angle = 0.0
@@ -1286,12 +1285,6 @@ def mask_page(
         if mode in ("straighten", "rotate-back") and abs(applied) < DESKEW_MIN_DEG:
             mode = "off"
 
-    if has_transform:
-        page_img = apply_transform_to_image(page_img, transform, dpi)
-    elif legacy and mode in ("straighten", "rotate-back"):
-        # Legacy callers pass a raw image and expect the engine to deskew it.
-        page_img = rotate_about_center(page_img, angle)
-
     page_width = (
         float(transform.normalized_width)
         if transform is not None and transform.normalized_width is not None
@@ -1302,6 +1295,26 @@ def mask_page(
         if transform is not None and transform.normalized_height is not None
         else page.rect.height
     )
+
+    # Nothing to draw, deskew or normalize: leave the page untouched instead
+    # of rendering a full 300 dpi raster only to discard it.
+    if not located_fields and not has_transform and mode == "off":
+        _append_missing_expected_rows(
+            result,
+            expected_fields or [],
+            page_index,
+            page_type,
+            reference_page,
+        )
+        return result
+
+    page_img = page_to_numpy(page, dpi=dpi)
+    if has_transform:
+        page_img = apply_transform_to_image(page_img, transform, dpi)
+    elif legacy and mode in ("straighten", "rotate-back"):
+        # Legacy callers pass a raw image and expect the engine to deskew it.
+        page_img = rotate_about_center(page_img, angle)
+
     cx, cy = page_width / 2.0, page_height / 2.0
     field_boxes = [
         (item.field, item.box, item.anchor_score, item.box_source)
