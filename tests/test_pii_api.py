@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
+import pymupdf
 import yaml
 from fastapi.testclient import TestClient
 
@@ -229,4 +231,96 @@ def test_pii_accept_does_not_repoint_the_active_config(
     assert load_config(other).fields
     assert load_config(active).fields == []
     assert client.get("/api/config").json()["path"] == str(active.resolve())
+
+
+def _two_page_pdf(path: Path) -> None:
+    doc = pymupdf.open()
+    first = doc.new_page(width=612, height=792)
+    first.insert_text((135, 95), "ACCOUNT 1234 5678 9012", fontsize=12)
+    second = doc.new_page(width=612, height=792)
+    second.insert_text((140, 100), "Email: alice@example.com", fontsize=12)
+    doc.save(str(path))
+    doc.close()
+
+
+def _scan_config(tmp_path: Path, pdf: Path) -> Path:
+    path = tmp_path / "scan.yaml"
+    path.write_text(
+        yaml.safe_dump(
+            {
+                "version": 1,
+                "name": "api_scan",
+                "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
+                "preprocess": {
+                    "auto_rotate": False,
+                    "crop": "off",
+                    "deskew": "off",
+                },
+                "pii": {"scan_on_run": True, "detector": "regex"},
+                "fields": [
+                    {
+                        "name": "account",
+                        "page": 1,
+                        "kind": "text",
+                        "box": [130, 75, 320, 105],
+                        "generator": {
+                            "type": "digits",
+                            "groups": [4, 4, 4, 4],
+                            "separator": " ",
+                        },
+                        "verify": True,
+                    }
+                ],
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_api_run_scan_on_run_writes_run_queue_and_registers_empty_pages(
+    tmp_path: Path,
+) -> None:
+    pdf = tmp_path / "form.pdf"
+    _two_page_pdf(pdf)
+    config_path = _scan_config(tmp_path, pdf)
+    out = tmp_path / "out"
+    client = TestClient(create_app(config_path))
+
+    response = client.post(
+        "/api/run",
+        json={"config": str(config_path), "inputs": [str(pdf)], "seed": 2, "out": str(out)},
+    )
+    assert response.status_code == 200, response.text
+    job_id = response.json()["job_id"]
+
+    deadline = time.time() + 60
+    state = "running"
+    while state in ("running", "queued") and time.time() < deadline:
+        state = client.get(f"/api/run/{job_id}").json()["state"]
+        time.sleep(0.1)
+    assert state == "done"
+
+    run_dir = out / job_id
+    assert (run_dir / "pii_queue.jsonl").exists()
+    run_rows = client.get("/api/pii/queue", params={"out": str(run_dir)}).json()
+    assert {row["pii_type"] for row in run_rows} >= {"account", "email"}
+
+    # Pointing at the run root rebuilds the same rows from the manifest.
+    root_rows = client.get("/api/pii/queue", params={"out": str(out)}).json()
+    assert {row["input"] for row in root_rows} == {"form.pdf"}
+    assert {row["pii_type"] for row in root_rows} >= {"account", "email"}
+
+    record = json.loads(
+        (out / "manifest.jsonl").read_text(encoding="utf-8").splitlines()[0]
+    )
+    pages = {page["page"]: page for page in record["pages"]}
+    assert pages[1]["fields"] and pages[1]["registration"] is not None
+    # Page 2 has no configured fields, but recognition still registered it.
+    assert pages[2]["fields"] == []
+    assert pages[2]["registration"] is not None
+    assert pages[2]["status"] == "no-fields"
+    assert pages[2]["pii_candidates"]
 
