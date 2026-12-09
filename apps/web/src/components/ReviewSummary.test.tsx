@@ -86,6 +86,33 @@ describe("ReviewSummary", () => {
     expect(screen.getByText("verify-failed · 1")).toBeInTheDocument();
   });
 
+  it("counts the top-level/page warning union once per document", () => {
+    render(
+      <ReviewSummary
+        records={[
+          {
+            input: "d.pdf",
+            status: "done",
+            page_count: 1,
+            fields: [],
+            pages: [
+              {
+                page: 1,
+                page_type: "summary",
+                warnings: ["shared warning", "page-only warning"],
+              },
+            ],
+            warnings: ["shared warning", "top-only warning"],
+          },
+        ]}
+      />,
+    );
+
+    // shared + page-only + top-only, with the page copy of the shared string
+    // not counted twice.
+    expect(within(statValue("Warnings")).getByText("3")).toBeInTheDocument();
+  });
+
   it("renders nothing without records", () => {
     const { container } = render(<ReviewSummary records={[]} />);
     expect(container).toBeEmptyDOMElement();
