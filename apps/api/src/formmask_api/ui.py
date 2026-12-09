@@ -88,7 +88,7 @@ body.reviewmode #reviewtable img { max-height: 110px; }
     <div id="left">
       <div id="toolbar">
         <select id="pdfselect"></select>
-        <input id="pageinput" type="number" value="1" min="1">
+        <input id="pageinput" type="number" value="1" min="1" disabled title="The annotator is pinned to reference.page">
         <button id="zoomout">−</button>
         <button id="zoomfit">fit</button>
         <button id="zoom11">1:1</button>
@@ -787,7 +787,14 @@ function setupPii() {
 }
 
 $('img').onload = applyZoom;
-$('pageinput').onchange = e => { state.page = Number(e.target.value) || 1; state.reference.page = state.page; loadPage(); };
+$('pageinput').onchange = e => {
+  // Field boxes are reference-page points. Previewing another page must not
+  // rewrite reference.page (saveConfig would persist it), so pin the
+  // annotator to the reference page.
+  state.page = state.reference.page || 1;
+  e.target.value = state.page;
+  loadPage();
+};
 $('pdfselect').onchange = e => { state.reference.pdf = e.target.value; loadPage(); };
 $('zoomfit').onclick = () => { state.zoomMode = 'fit'; applyZoom(); };
 $('zoom11').onclick = () => { state.zoomMode = 1; applyZoom(); };

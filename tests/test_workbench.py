@@ -489,3 +489,13 @@ def test_inline_pii_accept_guards_unsaved_config() -> None:
     html = TestClient(create_app(None)).get("/").text
     assert "save or discard config changes before accepting PII" in html
     assert "state.unsaved" in html
+
+
+def test_inline_annotator_is_pinned_to_the_reference_page() -> None:
+    html = TestClient(create_app(None)).get("/").text
+    assert "state.reference.page = state.page" not in html
+    assert (
+        'id="pageinput" type="number" value="1" min="1" disabled'
+        in html
+    )
+    assert "state.page = state.reference.page || 1" in html
