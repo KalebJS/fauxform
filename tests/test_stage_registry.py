@@ -151,6 +151,44 @@ def test_stage_ocr_honors_the_language_option(
     assert captured["language"] == "deu"
 
 
+def test_cli_stage_ocr_passes_language(
+    tmp_path: Path, samples: Path, monkeypatch
+) -> None:
+    import formmask_pipeline.stages.basic as basic
+
+    pdf = samples / "form4471c.pdf"
+    config_path = _config(tmp_path, pdf)
+    captured: dict = {}
+    real_observe = basic.observe_page
+
+    def observe(config, page, page_number, **kwargs):
+        captured.update(kwargs)
+        return real_observe(config, page, page_number, **kwargs)
+
+    monkeypatch.setattr(basic, "observe_page", observe)
+
+    assert (
+        cli_main(
+            [
+                "stage",
+                "ocr",
+                "--config",
+                str(config_path),
+                "--input",
+                str(pdf),
+                "--page",
+                "1",
+                "--language",
+                "deu",
+                "--out",
+                str(tmp_path / "stage"),
+            ]
+        )
+        == 0
+    )
+    assert captured["language"] == "deu"
+
+
 def test_stage_preprocess_uses_reference_dpi(
     tmp_path: Path,
     samples: Path,
