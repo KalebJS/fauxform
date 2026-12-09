@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -84,3 +84,130 @@ def aggregate_stage_reports(paths: Iterable[Path]) -> dict[str, Any]:
             "metric_stats": _metric_stats(entry["metrics"]),
         }
     return {"reports": reports, "stages": stages}
+
+
+def _number_stats(values: list[float]) -> dict[str, float | int]:
+    if not values:
+        return {"count": 0}
+    return {
+        "count": len(values),
+        "min": round(min(values), 6),
+        "max": round(max(values), 6),
+        "mean": round(sum(values) / len(values), 6),
+    }
+
+
+def _read_manifest(path: Path) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError as exc:
+        raise ValueError(f"{path}: cannot read manifest: {exc}") from exc
+    for number, line in enumerate(lines, start=1):
+        if not line.strip():
+            continue
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"{path}:{number}: invalid manifest record: {exc}") from exc
+        if not isinstance(record, dict):
+            raise ValueError(f"{path}:{number}: manifest record must be a JSON object")
+        records.append(record)
+    return records
+
+
+def aggregate_manifests(paths: Iterable[Path]) -> dict[str, Any]:
+    """Summarize run manifests: documents, pages, fields and verification.
+
+    Unlike :func:`aggregate_stage_reports`, this reflects actual batch output.
+    It is a health summary rather than a labeled accuracy score: it reports
+    verification failures, field statuses and recognition routing, not
+    ground-truth correctness.
+    """
+    documents = 0
+    errors = 0
+    cancelled = 0
+    pages = 0
+    fields_total = 0
+    warnings = 0
+    verify_ok = 0
+    verify_failed = 0
+    fields_checked = 0
+    fields_failed = 0
+    field_status: Counter[str] = Counter()
+    recognition_methods: Counter[str] = Counter()
+    page_types: Counter[str] = Counter()
+    changed_outside: list[float] = []
+    inlier_ratios: list[float] = []
+    unmatched_pages = 0
+
+    for path in paths:
+        for record in _read_manifest(path):
+            documents += 1
+            if record.get("error"):
+                errors += 1
+            if record.get("status") == "cancelled":
+                cancelled += 1
+            warnings += len(record.get("warnings") or [])
+            page_rows = record.get("pages") or []
+            pages += len(page_rows) if page_rows else int(record.get("page_count") or 0)
+
+            verify = record.get("verify")
+            if isinstance(verify, dict) and verify:
+                if verify.get("ok") is False:
+                    verify_failed += 1
+                else:
+                    verify_ok += 1
+                value = verify.get("changed_outside_fields")
+                if isinstance(value, (int, float)) and not isinstance(value, bool):
+                    changed_outside.append(float(value))
+                checked = verify.get("fields_checked")
+                if isinstance(checked, int):
+                    fields_checked += checked
+                failed = verify.get("fields_failed")
+                if isinstance(failed, int):
+                    fields_failed += failed
+
+            fields = record.get("fields") or []
+            fields_total += len(fields)
+            for field in fields:
+                field_status[str(field.get("status") or "unknown")] += 1
+
+            for page in page_rows:
+                recognition = page.get("recognition") or {}
+                recognition_methods[str(recognition.get("method") or "unknown")] += 1
+                page_type = page.get("page_type")
+                page_types[str(page_type or "unmatched")] += 1
+                if not page_type:
+                    unmatched_pages += 1
+                registration = page.get("registration") or {}
+                ratio = registration.get("inlier_ratio")
+                if isinstance(ratio, (int, float)) and not isinstance(ratio, bool):
+                    inlier_ratios.append(float(ratio))
+                warnings += len(page.get("warnings") or [])
+
+    return {
+        "documents": documents,
+        "documents_with_errors": errors,
+        "documents_cancelled": cancelled,
+        "pages": pages,
+        "fields": fields_total,
+        "warnings": warnings,
+        "unmatched_pages": unmatched_pages,
+        "verify": {
+            "ok": verify_ok,
+            "failed": verify_failed,
+            "pass_rate": (
+                round(verify_ok / (verify_ok + verify_failed), 6)
+                if verify_ok + verify_failed
+                else None
+            ),
+            "fields_checked": fields_checked,
+            "fields_failed": fields_failed,
+            "changed_outside_fields": _number_stats(changed_outside),
+        },
+        "field_status": dict(sorted(field_status.items())),
+        "recognition_methods": dict(sorted(recognition_methods.items())),
+        "page_types": dict(sorted(page_types.items())),
+        "registration_inlier_ratio": _number_stats(inlier_ratios),
+    }

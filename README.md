@@ -321,7 +321,7 @@ formmask pii     --config form.yaml --input FILE [--page N] \
                  [--detector regex|presidio] [--language LANG] [--model MODEL] \
                  [--min-confidence N] [--accept N[,N]|all] [--json]
 formmask pii     --config form.yaml --queue FILE [--page N] [--accept N[,N]|all]
-formmask eval    REPORT_OR_DIR... [--out FILE] [--require-ok]
+formmask eval    REPORT_OR_DIR_OR_MANIFEST... [--out FILE] [--require-ok]
 formmask review  --out OUTDIR
 formmask serve   --config form.yaml [--port 8765]
 ```
@@ -356,11 +356,12 @@ config to make candidates field-ready. `stage preprocess` reports the detected
 orientation/crop/deskew and the normalized page size without writing a PDF. See
 `docs/architecture.md` for the stage table and roadmap.
 
-Aggregate the saved reports by stage:
+Aggregate saved stage reports and run manifests:
 
 ```bash
 formmask eval out/stages --out out/eval.json
-formmask eval out/stages --require-ok   # exit 1 if any report failed
+formmask eval out/run out/stages --out out/eval.json
+formmask eval out/run --require-ok   # also fails document errors/verify failures
 ```
 
 `eval` reports per-stage count, successes, elapsed time, warning count and

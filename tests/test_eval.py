@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from formmask_cli import main as cli_main
-from formmask_pipeline import aggregate_stage_reports
+from formmask_pipeline import aggregate_manifests, aggregate_stage_reports
 
 
 def _report(
@@ -111,9 +111,194 @@ def test_eval_rejects_missing_or_invalid_input(tmp_path: Path, capsys) -> None:
     empty = tmp_path / "empty"
     empty.mkdir()
     assert cli_main(["eval", str(empty)]) == 2
-    assert "no *_report.json" in capsys.readouterr().err
+    assert "no *_report.json or manifest.jsonl" in capsys.readouterr().err
 
     bad = tmp_path / "bad_report.json"
     bad.write_text("{not json", encoding="utf-8")
     assert cli_main(["eval", str(bad)]) == 2
     assert "invalid stage report" in capsys.readouterr().err
+
+
+def _manifest(directory: Path, records: list[dict]) -> Path:
+    path = directory / "manifest.jsonl"
+    path.write_text(
+        "".join(json.dumps(record) + "\n" for record in records),
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_aggregate_manifests_summarizes_runs(tmp_path: Path) -> None:
+    path = _manifest(
+        tmp_path,
+        [
+            {
+                "input": "a.pdf",
+                "status": "done",
+                "page_count": 2,
+                "fields": [
+                    {"name": "name", "status": "replaced"},
+                    {"name": "sig", "status": "replaced-signature"},
+                ],
+                "pages": [
+                    {
+                        "page": 1,
+                        "page_type": "summary",
+                        "recognition": {"method": "bookmark"},
+                        "registration": {"inlier_ratio": 0.98},
+                        "warnings": [],
+                    },
+                    {
+                        "page": 2,
+                        "page_type": "transactions",
+                        "recognition": {"method": "rule"},
+                        "registration": {"inlier_ratio": 0.9},
+                        "warnings": ["low contrast"],
+                    },
+                ],
+                "verify": {
+                    "ok": True,
+                    "changed_outside_fields": 0.001,
+                    "fields_checked": 2,
+                    "fields_failed": 0,
+                },
+                "warnings": [],
+            },
+            {
+                "input": "b.pdf",
+                "status": "done",
+                "page_count": 1,
+                "fields": [{"name": "ssn", "status": "replaced-raster"}],
+                "pages": [
+                    {
+                        "page": 1,
+                        "page_type": None,
+                        "recognition": {"method": "unmatched"},
+                        "registration": None,
+                        "warnings": [],
+                    }
+                ],
+                "verify": {
+                    "ok": False,
+                    "changed_outside_fields": 0.02,
+                    "fields_checked": 1,
+                    "fields_failed": 1,
+                },
+                "warnings": ["page 1 unmatched"],
+            },
+            {
+                "input": "c.pdf",
+                "status": "error",
+                "error": "StageError: boom",
+                "page_count": 0,
+                "fields": [],
+                "pages": [],
+                "warnings": [],
+            },
+        ],
+    )
+
+    summary = aggregate_manifests([path])
+
+    assert summary["documents"] == 3
+    assert summary["documents_with_errors"] == 1
+    assert summary["pages"] == 3
+    assert summary["fields"] == 3
+    assert summary["unmatched_pages"] == 1
+    assert summary["field_status"] == {
+        "replaced": 1,
+        "replaced-raster": 1,
+        "replaced-signature": 1,
+    }
+    assert summary["recognition_methods"] == {
+        "bookmark": 1,
+        "rule": 1,
+        "unmatched": 1,
+    }
+    assert summary["page_types"] == {
+        "summary": 1,
+        "transactions": 1,
+        "unmatched": 1,
+    }
+    verify = summary["verify"]
+    assert verify["ok"] == 1
+    assert verify["failed"] == 1
+    assert verify["pass_rate"] == 0.5
+    assert verify["fields_checked"] == 3
+    assert verify["fields_failed"] == 1
+    assert verify["changed_outside_fields"]["max"] == 0.02
+    assert summary["registration_inlier_ratio"]["max"] == 0.98
+    assert summary["warnings"] == 2
+
+
+def test_eval_accepts_a_manifest_directory(tmp_path: Path, capsys) -> None:
+    run = tmp_path / "run"
+    run.mkdir()
+    _manifest(
+        run,
+        [
+            {
+                "input": "a.pdf",
+                "status": "done",
+                "page_count": 1,
+                "fields": [{"name": "name", "status": "replaced"}],
+                "pages": [
+                    {
+                        "page": 1,
+                        "page_type": "summary",
+                        "recognition": {"method": "rule"},
+                    }
+                ],
+                "verify": {
+                    "ok": True,
+                    "changed_outside_fields": 0.0,
+                    "fields_checked": 1,
+                    "fields_failed": 0,
+                },
+            }
+        ],
+    )
+
+    assert cli_main(["eval", str(run)]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["reports"] == 0
+    assert payload["manifests"]["documents"] == 1
+    assert payload["manifests"]["field_status"]["replaced"] == 1
+    assert cli_main(["eval", str(run), "--require-ok"]) == 0
+
+
+def test_eval_require_ok_fails_on_a_failed_manifest(tmp_path: Path) -> None:
+    run = tmp_path / "run"
+    run.mkdir()
+    _manifest(
+        run,
+        [
+            {
+                "input": "a.pdf",
+                "status": "done",
+                "page_count": 1,
+                "fields": [{"name": "name", "status": "replaced-verify-failed"}],
+                "pages": [{"page": 1, "page_type": "summary"}],
+                "verify": {
+                    "ok": False,
+                    "changed_outside_fields": 0.3,
+                    "fields_checked": 1,
+                    "fields_failed": 1,
+                },
+            }
+        ],
+    )
+
+    assert cli_main(["eval", str(run)]) == 0
+    assert cli_main(["eval", str(run), "--require-ok"]) == 1
+
+
+def test_aggregate_manifests_rejects_invalid_jsonl(tmp_path: Path) -> None:
+    path = tmp_path / "manifest.jsonl"
+    path.write_text('{"input": "a.pdf"}\n{not json}\n', encoding="utf-8")
+    try:
+        aggregate_manifests([path])
+    except ValueError as exc:
+        assert "invalid manifest record" in str(exc)
+    else:  # pragma: no cover - the assertion above must fire
+        raise AssertionError("expected a ValueError")

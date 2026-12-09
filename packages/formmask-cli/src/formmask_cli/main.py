@@ -22,6 +22,7 @@ from formmask_pipeline import (
     STAGES,
     PipelineContext,
     accept_candidates,
+    aggregate_manifests,
     aggregate_stage_reports,
     build_layout_scorer,
     generate_review,
@@ -286,22 +287,31 @@ def cmd_stage(args: argparse.Namespace) -> int:
 
 
 def cmd_eval(args: argparse.Namespace) -> int:
-    paths: list[Path] = []
+    report_paths: list[Path] = []
+    manifest_paths: list[Path] = []
     for raw in args.paths:
         candidate = Path(raw)
         if not candidate.exists():
             print(f"error: path not found: {candidate}", file=sys.stderr)
             return 2
         if candidate.is_dir():
-            paths.extend(sorted(candidate.rglob("*_report.json")))
+            report_paths.extend(sorted(candidate.rglob("*_report.json")))
+            manifest_paths.extend(sorted(candidate.rglob("manifest.jsonl")))
+        elif candidate.name == "manifest.jsonl" or candidate.suffix == ".jsonl":
+            manifest_paths.append(candidate)
         else:
-            paths.append(candidate)
-    unique = sorted({path.resolve() for path in paths})
-    if not unique:
-        print("error: no *_report.json files found", file=sys.stderr)
+            report_paths.append(candidate)
+    reports = sorted({path.resolve() for path in report_paths})
+    manifests = sorted({path.resolve() for path in manifest_paths})
+    if not reports and not manifests:
+        print("error: no *_report.json or manifest.jsonl files found", file=sys.stderr)
         return 2
     try:
-        summary = aggregate_stage_reports(unique)
+        summary: dict[str, Any] = (
+            aggregate_stage_reports(reports) if reports else {"reports": 0, "stages": {}}
+        )
+        if manifests:
+            summary["manifests"] = aggregate_manifests(manifests)
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -314,10 +324,15 @@ def cmd_eval(args: argparse.Namespace) -> int:
         print(out)
     else:
         print(text)
-    if args.require_ok and any(
-        stage["ok"] < stage["count"] for stage in summary["stages"].values()
-    ):
-        return 1
+    if args.require_ok:
+        failed = any(
+            stage["ok"] < stage["count"] for stage in summary["stages"].values()
+        )
+        runs = summary.get("manifests") or {}
+        if runs.get("documents_with_errors") or (runs.get("verify") or {}).get("failed"):
+            failed = True
+        if failed:
+            return 1
     return 0
 
 
@@ -668,18 +683,21 @@ def build_parser() -> argparse.ArgumentParser:
     p_review.add_argument("--out", required=True)
     p_review.set_defaults(func=cmd_review)
 
-    p_eval = sub.add_parser("eval", help="aggregate stage report metrics")
+    p_eval = sub.add_parser(
+        "eval",
+        help="aggregate stage reports and run manifests",
+    )
     p_eval.add_argument(
         "paths",
         nargs="+",
         metavar="PATH",
-        help="stage report files or directories to scan",
+        help="stage report files, manifest.jsonl files or directories to scan",
     )
     p_eval.add_argument("--out", help="write the JSON summary to this file")
     p_eval.add_argument(
         "--require-ok",
         action="store_true",
-        help="exit non-zero if any stage report failed",
+        help="exit non-zero on failed stages, document errors or failed verification",
     )
     p_eval.set_defaults(func=cmd_eval)
 

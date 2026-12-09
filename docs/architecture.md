@@ -352,8 +352,9 @@ to the workbench/SPA.
 6. **React UI** — ✅ alpha landed in `apps/web`: document/template/fields/run/review,
    v1+v2 field editing, PII acceptance, full-page before/after viewer and
    field-crop review. Recognition/preprocess editing and production serving remain.
-7. **Evaluation harness** — ✅ report aggregation and `formmask eval`;
-   labeled fixtures and per-stage pass rates remain (see below).
+7. **Evaluation harness** — ✅ stage-report and run-manifest aggregation via
+   `formmask eval`; labeled fixtures and ground-truth pass rates remain (see
+   below).
 
 ## Independent testing and efficacy review
 
@@ -374,7 +375,11 @@ Metrics to capture per stage:
   page-count/missing-page errors
 
 `formmask_pipeline.eval.aggregate_stage_reports` aggregates saved stage report
-JSON files by stage, including numeric min/max/mean/sum summaries. The
-`formmask eval PATH...` command exposes it, with `--out FILE` and
-`--require-ok` for CI. Labeled benchmarks and per-stage pass rates are the
-next step.
+JSON files by stage, including numeric min/max/mean/sum summaries.
+`aggregate_manifests` summarizes run output instead: document/page/field
+counts, verification pass rate, field status counts, recognition methods,
+page types, unmatched pages, registration inlier ratios and
+`changed_outside_fields`. The `formmask eval PATH...` command scans directories
+for both `*_report.json` and `manifest.jsonl`, with `--out FILE` and
+`--require-ok` for CI (failed stages, document errors or failed verification).
+Labeled benchmarks against ground truth remain the next step.

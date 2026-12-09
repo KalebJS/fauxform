@@ -17,7 +17,7 @@ from formmask_pipeline.document import (
     recognize_path,
     verify_stage,
 )
-from formmask_pipeline.eval import aggregate_stage_reports
+from formmask_pipeline.eval import aggregate_manifests, aggregate_stage_reports
 from formmask_pipeline.pii import accept_candidates, candidate_to_field, target_box_to_reference
 from formmask_pipeline.registry import STAGES, describe_stages, run_stage
 from formmask_pipeline.review import generate_review
@@ -39,6 +39,7 @@ __all__ = [
     "PreparedPage",
     "StageResult",
     "accept_candidates",
+    "aggregate_manifests",
     "aggregate_stage_reports",
     "build_context",
     "build_layout_scorer",
