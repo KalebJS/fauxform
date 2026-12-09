@@ -198,8 +198,8 @@ function setStatus(s) {
   else if (s === 'running' || s === 'saving') el.classList.add('running');
   else if (s === 'error') el.classList.add('error');
 }
-function markUnsaved() { state.unsaved = true; setStatus('unsaved'); $('savebtn').disabled = state.isV2; }
-function markSaved() { state.unsaved = false; setStatus('ok'); $('savebtn').disabled = true; }
+function markUnsaved() { state.unsaved = true; setStatus('unsaved'); $('savebtn').disabled = state.isV2; updatePiiAccept(); }
+function markSaved() { state.unsaved = false; setStatus('ok'); $('savebtn').disabled = true; updatePiiAccept(); }
 
 function enc(s) { return encodeURIComponent(s); }
 function escHtml(s) {
@@ -673,7 +673,7 @@ function setupReview() {
 
 function updatePiiAccept() {
   const checked = document.querySelectorAll('.piicb:checked');
-  $('piiaccept').disabled = !checked.length;
+  $('piiaccept').disabled = !checked.length || state.unsaved;
 }
 function renderPii(result) {
   const candidates = state.piiCandidates;
@@ -757,6 +757,9 @@ async function acceptPii() {
   const selected = Array.from(document.querySelectorAll('.piicb:checked'))
     .map(cb => state.piiCandidates[Number(cb.dataset.index)]);
   if (!selected.length) { toast('select candidates first'); return; }
+  // Accepting writes the config on disk and reloads it; refuse while there
+  // are unsaved edits so accepted fields cannot be overwritten.
+  if (state.unsaved) { toast('save or discard config changes before accepting PII'); return; }
   try {
     const r = await api('/api/pii/accept', {
       method: 'POST',

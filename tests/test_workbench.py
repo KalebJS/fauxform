@@ -483,3 +483,9 @@ def test_api_config_post_preserves_v2_keys(tmp_path: Path) -> None:
     assert saved["fields"][0]["page_type"] == "page_1"
     assert saved["fields"][0]["source"] == "auto_pii"
     assert saved["fields"][0]["font_size_pt"] == 11.5
+
+
+def test_inline_pii_accept_guards_unsaved_config() -> None:
+    html = TestClient(create_app(None)).get("/").text
+    assert "save or discard config changes before accepting PII" in html
+    assert "state.unsaved" in html
