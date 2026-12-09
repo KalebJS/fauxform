@@ -234,11 +234,20 @@ def _parse_recognition(
     raw: dict[str, Any],
     page_types: dict[str, int],
 ) -> RecognitionConfig:
+    def require_page_type(page_type: str, where: str) -> str:
+        if page_type not in page_types:
+            raise ValueError(f"{where} refers to unknown page type {page_type!r}")
+        return page_type
+
     rules = []
     for rd in raw.get("rules", []):
+        page_type = require_page_type(
+            str(rd["page_type"]),
+            "recognition.rules",
+        )
         rules.append(
             RecognitionRule(
-                page_type=str(rd["page_type"]),
+                page_type=page_type,
                 text_any=[str(v) for v in rd.get("text_any", [])],
                 text_all=[str(v) for v in rd.get("text_all", [])],
                 text_none=[str(v) for v in rd.get("text_none", [])],
@@ -260,6 +269,8 @@ def _parse_recognition(
             )
         else:
             raise ValueError(f"recognition.sequence entries must be strings or mappings: {item!r}")
+    for entry in sequence:
+        require_page_type(entry.page_type, "recognition.sequence")
 
     page_map_raw = raw.get("page_map") or {}
     if not isinstance(page_map_raw, dict):

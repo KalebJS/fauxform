@@ -1,7 +1,8 @@
 """Cascade page recognition across a whole document.
 
 Priority: page-map override → text rules → sequence alignment → single-template
-fallback → ORB layout fallback → below-threshold rule → unmatched.
+fallback → ORB layout fallback → unmatched.  A rule match below
+``recognition.min_confidence`` is never accepted, even as a last resort.
 """
 
 from __future__ import annotations
@@ -175,7 +176,6 @@ def recognize_document(
             continue
 
         match = rule_matches[observation.page]
-        scores = _rule_scores(match)
         top_rule_type = match.page_type if match.confidence >= recognition.min_confidence else None
 
         if top_rule_type is not None:
@@ -272,10 +272,6 @@ def recognize_document(
             match.candidates = _merge_candidates(match.candidates, layout_match.candidates)
             match.warnings.extend(layout_match.warnings)
 
-        if scores:
-            outcome.matches[observation.page] = _with_source(match, observation)
-            continue
-
         outcome.matches[observation.page] = _with_source(
             PageMatch(
                 page=observation.page,
@@ -339,13 +335,17 @@ def recognize_page(
     ):
         return rule_match
 
+    sequence_candidates: list[dict[str, Any]] = []
+    sequence_warnings: list[str] = []
     if recognition.sequence:
         ordered = OrderedRecognizer(
             templates=templates,
             sequence=recognition.sequence,
         ).recognize(page, text)
+        sequence_candidates = list(ordered.candidates)
+        sequence_warnings = list(ordered.warnings)
         if ordered.page_type is not None:
-            ordered.warnings = list(ordered.warnings) + [
+            ordered.warnings = sequence_warnings + [
                 warning
                 for warning in rule_match.warnings
                 if warning != "no recognition rule matched"
@@ -374,17 +374,22 @@ def recognize_page(
                     "method": "single-template",
                 }
             ],
+            warnings=list(sequence_warnings),
         )
 
-    if rule_match.page_type is not None:
-        return rule_match
-
+    # Below-threshold rule evidence is reported for review, but it must not
+    # assign a page type: one weak phrase is not enough to pick a template.
     return PageMatch(
         page=page,
         page_type=None,
         confidence=0.0,
         method="unmatched",
-        warnings=["page type could not be determined"],
+        candidates=_merge_candidates(rule_match.candidates, sequence_candidates),
+        warnings=_merge_warnings(
+            rule_match.warnings,
+            sequence_warnings,
+            ["page type could not be determined"],
+        ),
     )
 
 

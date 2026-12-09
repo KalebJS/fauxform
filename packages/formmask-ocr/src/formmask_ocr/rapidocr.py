@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import pymupdf
@@ -10,9 +11,17 @@ from formmask_core.render import page_to_numpy
 from formmask_ocr.errors import MissingDependency
 from formmask_ocr.types import OcrLine, OcrPage, OcrWord
 
+_WORD = re.compile(r"\S+")
+
 
 class RapidOcrEngine:
-    """Extract text with the bundled RapidOCR ONNX models."""
+    """Extract text with the bundled RapidOCR ONNX models.
+
+    RapidOCR reports line-level boxes only.  Each line is split into word
+    tokens and the line box is sliced proportionally by character offset, so
+    a word-level PII span (for example an account number after its label)
+    does not have to mask the whole line.
+    """
 
     name = "rapidocr"
 
@@ -61,16 +70,25 @@ class RapidOcrEngine:
             y0 = float(points[:, 1].min()) * scale
             x1 = float(points[:, 0].max()) * scale
             y1 = float(points[:, 1].max()) * scale
-            word = OcrWord(
-                text=text,
-                box=[x0, y0, x1, y1],
-                confidence=float(score) if score is not None else None,
-            )
+            confidence = float(score) if score is not None else None
+            words = [
+                OcrWord(
+                    text=token.group(0),
+                    box=[
+                        x0 + (x1 - x0) * (token.start() / len(text)),
+                        y0,
+                        x0 + (x1 - x0) * (token.end() / len(text)),
+                        y1,
+                    ],
+                    confidence=confidence,
+                )
+                for token in _WORD.finditer(text)
+            ]
             lines.append(
                 OcrLine(
                     text=text,
                     box=[x0, y0, x1, y1],
-                    words=[word],
+                    words=words,
                 )
             )
         lines.sort(key=lambda line: (line.box[1], line.box[0]))

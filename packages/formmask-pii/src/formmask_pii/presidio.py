@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, Sequence
 
 from formmask_core.schemas import PiiCandidate
-from formmask_pii.boxes import text_span_box
+from formmask_pii.boxes import span_key, text_span_box
 from formmask_pii.errors import MissingDependency
 
 # Presidio entity types that have a deterministic formmask generator mapping.
@@ -110,15 +110,19 @@ class PresidioDetector:
         candidates: list[PiiCandidate] = []
         occupied: list[tuple[int, int]] = []
         seen: set[tuple[int, int, str]] = set()
+        occurrences: dict[str, int] = {}
         for start, end, entity_type, score in matches:
             key = (start, end, entity_type)
             if key in seen:
                 continue
             seen.add(key)
+            span = text[start:end]
+            span_id = span_key(span)
+            occurrence = occurrences.get(span_id, 0)
+            occurrences[span_id] = occurrence + 1
             if any(start < used_end and end > used_start for used_start, used_end in occupied):
                 continue
             occupied.append((start, end))
-            span = text[start:end]
             candidates.append(
                 PiiCandidate(
                     page=page,
@@ -126,7 +130,11 @@ class PresidioDetector:
                     text=span,
                     pii_type=ENTITY_PII_TYPES.get(entity_type, entity_type.lower()),
                     confidence=score,
-                    box=text_span_box(words, span) if words else [],
+                    box=(
+                        text_span_box(words, span, occurrence=occurrence)
+                        if words
+                        else []
+                    ),
                     source=self.name,
                 )
             )

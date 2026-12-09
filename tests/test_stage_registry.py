@@ -100,6 +100,45 @@ def test_stage_registry_exposes_the_pipeline(tmp_path: Path, samples: Path) -> N
     )
 
 
+def test_stage_preprocess_uses_reference_dpi(
+    tmp_path: Path,
+    samples: Path,
+    capsys,
+) -> None:
+    pdf = samples / "form4471c.pdf"
+    config_path = tmp_path / "dpi.yaml"
+    config_path.write_text(
+        yaml.safe_dump(
+            {
+                "version": 1,
+                "name": "dpi",
+                "reference": {"pdf": str(pdf), "page": 1, "dpi": 200},
+                "fields": [],
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+
+    assert (
+        cli_main(
+            [
+                "stage",
+                "preprocess",
+                "--config",
+                str(config_path),
+                "--input",
+                str(pdf),
+                "--out",
+                str(tmp_path / "stage"),
+            ]
+        )
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["data"]["dpi"] == 200
+
+
 def test_document_pipeline_runs_single_page_v1(tmp_path: Path, samples: Path) -> None:
     config_path = _config(tmp_path, samples / "form4471c.pdf")
     context = build_context(

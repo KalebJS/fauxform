@@ -296,9 +296,12 @@ already in the normalized frame. `box_ref` is produced by inverting the
 registration matrix, so it is only available when the stage runs with a config.
 
 Accepted candidates append fields with `source: auto_pii`, `pii_type`,
-`confidence` and the generator mapping from `formmask-pii`. v1 configs receive a
-`page`; v2 configs receive a `page_type` without an explicit `page`, so the
-field applies to every target page of that type. Acceptance is explicit through
+`confidence` and the generator mapping from `formmask-pii`. Both v1 and v2
+write the detected target page as an explicit `page`, so a per-transaction
+value is masked only where it was found; on v2, delete `page` to opt into
+applying the field to every target page of its `page_type`. Detection counts
+duplicate spans in document order, so two identical values map to two word
+boxes instead of collapsing onto the first. Acceptance is explicit through
 `formmask pii --accept`, `POST /api/pii/accept`, or the workbench PII tab; PII
 is never auto-applied during a batch run.
 

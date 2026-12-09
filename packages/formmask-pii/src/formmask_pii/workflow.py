@@ -58,6 +58,7 @@ def candidate_to_field(
 
     ``box_ref`` must be populated.  It is produced by running the PII stage
     with a config so the target page can be registered to its reference page.
+    v2 rows also pin ``page`` so the field applies to the detected page only.
     """
     box = [float(value) for value in candidate.box_ref]
     if len(box) != 4:
@@ -85,6 +86,11 @@ def candidate_to_field(
                 f"candidate page_type {candidate.page_type!r} is not in the config"
             )
         row["page_type"] = candidate.page_type
+        # Pin the exact target page.  A v2 field without an explicit page
+        # applies to every page of its type, which over-masks per-transaction
+        # values; delete this key to opt back into the fan-out behavior.
+        if candidate.page:
+            row["page"] = int(candidate.page)
     else:
         row["page"] = int(candidate.page)
     return row
@@ -107,8 +113,16 @@ def _is_duplicate(
         if str(field.get("source")) != str(row.get("source")):
             continue
         if config.version >= 2:
-            if field.get("page_type") != row.get("page_type"):
+            if str(field.get("page_type")) != str(row.get("page_type")):
                 continue
+            # A field without an explicit page covers every page of its type,
+            # so it already includes a pinned candidate.  Two pinned fields
+            # only collide on the same target page.
+            field_page = field.get("page")
+            row_page = row.get("page")
+            if field_page is not None and row_page is not None:
+                if int(field_page) != int(row_page):
+                    continue
         elif int(field.get("page", 0)) != int(row.get("page", 0)):
             continue
         if _same_box(field.get("box", []), row.get("box", [])):
@@ -126,7 +140,8 @@ def accept_candidates(
 
     Returns ``(accepted_rows, skipped_rows)``.  Existing fields are matched by
     PII type, route and reference box so re-accepting the same candidate is a
-    no-op instead of a duplicate.
+    no-op instead of a duplicate.  For v2 the route includes the pinned target
+    page, so equal values on different pages are accepted separately.
     """
     path = Path(config_path)
     config = load_config(path)
@@ -143,7 +158,7 @@ def accept_candidates(
             "pii_type": field.pii_type,
             "source": field.source,
             "page_type": field.page_type,
-            "page": field.page,
+            "page": field.page if field.page_explicit else None,
             "box": field.box,
         }
         for field in config.fields

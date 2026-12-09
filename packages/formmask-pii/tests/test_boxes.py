@@ -37,3 +37,27 @@ def test_span_box_returns_empty_when_no_word_matches() -> None:
     words = [("Alice", [10, 10, 40, 22])]
     assert text_span_box(words, "bob@example.com") == []
     assert text_span_box([], "anything") == []
+
+
+def test_span_box_selects_duplicate_occurrences() -> None:
+    words = [
+        ("Account", [10, 10, 60, 22]),
+        ("1234", [70, 10, 100, 22]),
+        ("5678", [105, 10, 135, 22]),
+        ("9012", [140, 10, 170, 22]),
+        ("Backup", [10, 40, 60, 52]),
+        ("1234", [70, 40, 100, 52]),
+        ("5678", [105, 40, 135, 52]),
+        ("9012", [140, 40, 170, 52]),
+    ]
+
+    assert text_span_box(words, "1234 5678 9012") == [70, 10, 170, 22]
+    assert text_span_box(words, "1234 5678 9012", occurrence=1) == [70, 40, 170, 52]
+    assert text_span_box(words, "1234 5678 9012", occurrence=2) == []
+
+
+def test_span_box_counts_mixed_case_duplicates_once_each() -> None:
+    words = [("Alice@Example.com", [10, 10, 130, 22]), ("alice@example.com", [150, 10, 270, 22])]
+
+    assert text_span_box(words, "ALICE@example.COM") == [10, 10, 130, 22]
+    assert text_span_box(words, "ALICE@example.COM", occurrence=1) == [150, 10, 270, 22]

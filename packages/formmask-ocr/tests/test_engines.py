@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
+import numpy as np
 import pymupdf
 import pytest
 
@@ -15,6 +17,7 @@ from formmask_ocr import (
     extract_text,
     get_engine,
 )
+from formmask_ocr.rapidocr import RapidOcrEngine
 
 
 def _text_pdf(path: Path, text: str = "Alice Smith") -> None:
@@ -48,6 +51,26 @@ def _has_tesseract() -> bool:
 
 def test_available_engines_always_includes_native() -> None:
     assert "native" in available_engines()
+
+
+def test_rapidocr_splits_line_boxes_into_word_boxes() -> None:
+    engine = object.__new__(RapidOcrEngine)
+    engine._engine = lambda _image: [
+        ([[0, 0], [200, 0], [200, 20], [0, 20]], "Account 1234", 0.9)
+    ]
+
+    result = engine.extract(
+        SimpleNamespace(number=0),
+        image=np.zeros((100, 200, 3), np.uint8),
+        dpi=72,
+    )
+
+    assert result.lines[0].box == [0.0, 0.0, 200.0, 20.0]
+    assert [word.text for word in result.words] == ["Account", "1234"]
+    account, number = result.words
+    assert account.box == pytest.approx([0.0, 0.0, 200.0 * 7 / 12, 20.0])
+    assert number.box == pytest.approx([200.0 * 8 / 12, 0.0, 200.0, 20.0])
+    assert all(word.confidence == 0.9 for word in result.words)
 
 
 def test_auto_uses_native_text_when_the_text_layer_is_present(tmp_path: Path) -> None:

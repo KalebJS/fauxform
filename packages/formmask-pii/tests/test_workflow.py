@@ -74,13 +74,33 @@ def test_v1_candidate_field_uses_page_and_generator(tmp_path: Path) -> None:
     assert row["pii_type"] == "account"
 
 
-def test_v2_candidate_field_uses_page_type_without_pinning_page(tmp_path: Path) -> None:
+def test_v2_candidate_field_pins_the_detected_page(tmp_path: Path) -> None:
     path = _v2(tmp_path)
     config = load_config(path)
     row = candidate_to_field(_candidate(), name="pii_account", config=config)
 
     assert row["page_type"] == "transactions"
-    assert "page" not in row
+    assert row["page"] == 2
+
+
+def test_v2_accept_keeps_equal_values_on_different_pages(tmp_path: Path) -> None:
+    path = _v2(tmp_path)
+    accepted, skipped = accept_candidates(
+        path,
+        [
+            _candidate(page=3),
+            _candidate(page=5),
+        ],
+    )
+
+    assert skipped == []
+    assert [row["page"] for row in accepted] == [3, 5]
+    assert [field.page for field in load_config(path).fields] == [3, 5]
+
+    again, duplicate = accept_candidates(path, [_candidate(page=3)])
+    assert again == []
+    assert len(duplicate) == 1
+    assert len(load_config(path).fields) == 2
 
 
 def test_candidate_without_reference_box_is_rejected(tmp_path: Path) -> None:

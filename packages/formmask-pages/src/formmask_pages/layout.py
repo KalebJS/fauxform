@@ -32,11 +32,18 @@ class LayoutTemplate:
 
 @dataclass
 class LayoutRecognizer:
-    """Score a target page image against every reference page type."""
+    """Score a target page image against every reference page type.
+
+    ``expected_templates`` records how many page types were configured before
+    unusable reference pages were dropped.  Relative confidence assumes every
+    competitor was scored, so a missing reference page scales the result down
+    (a single remaining template scores 0.0 instead of 1.0).
+    """
 
     templates: list[LayoutTemplate]
     min_inliers: int = 12
     min_coverage: float = _MIN_COVERAGE
+    expected_templates: int = 0
 
     @classmethod
     def from_images(
@@ -50,7 +57,10 @@ class LayoutRecognizer:
             if image is None:
                 continue
             layout_templates.append(LayoutTemplate.from_image(template.page_type, image))
-        return cls(templates=layout_templates)
+        return cls(
+            templates=layout_templates,
+            expected_templates=len(templates),
+        )
 
     def score(self, image: np.ndarray) -> list[dict]:
         """Return ranked layout candidates for one normalized target image."""
@@ -63,6 +73,8 @@ class LayoutRecognizer:
         scored.sort(key=lambda item: item[1].coverage, reverse=True)
         top_coverage = scored[0][1].coverage if scored else 0.0
         second_coverage = scored[1][1].coverage if len(scored) > 1 else 0.0
+        available = len(scored)
+        expected = max(available, self.expected_templates)
         candidates: list[dict] = []
         for index, (template, match) in enumerate(scored):
             if index == 0:
@@ -79,6 +91,11 @@ class LayoutRecognizer:
                 or match.coverage < self.min_coverage
             ):
                 confidence = 0.0
+            if expected > available > 0:
+                # Missing reference pages remove competitors, so relative
+                # confidence overstates certainty.  With one usable template
+                # the page cannot be discriminated at all.
+                confidence *= (available - 1) / (expected - 1)
             candidates.append(
                 {
                     "page_type": template.page_type,

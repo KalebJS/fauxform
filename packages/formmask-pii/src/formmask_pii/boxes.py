@@ -31,13 +31,45 @@ def _word_text_box(word: Any) -> tuple[str, list[float]]:
     return text, values
 
 
-def text_span_box(words: Sequence[Any], text: str) -> list[float]:
+def span_key(text: str) -> str:
+    """Return the occurrence-counting key for a detected span.
+
+    Detectors count equal keys in document order so duplicate values (two
+    identical account numbers) map to their own word boxes instead of
+    collapsing onto the first occurrence.  Detection is case-insensitive, so
+    the key is too; otherwise mixed-case duplicates would each restart at zero.
+    """
+    return _normalize(text).lower()
+
+
+def _nth_index(haystack: str, needle: str, occurrence: int) -> int:
+    """Return the ``occurrence``-th (0-based) non-overlapping match, or -1."""
+    if occurrence < 0:
+        return -1
+    start = 0
+    index = -1
+    for _ in range(occurrence + 1):
+        index = haystack.find(needle, start)
+        if index < 0:
+            return -1
+        start = index + len(needle)
+    return index
+
+
+def text_span_box(
+    words: Sequence[Any],
+    text: str,
+    *,
+    occurrence: int = 0,
+) -> list[float]:
     """Return the union of word boxes that cover ``text``.
 
     Whitespace is ignored when matching, so a candidate that wraps across
     lines still maps.  Word punctuation is allowed to extend the candidate
-    (``"alice@example.com,"`` covers ``"alice@example.com"``).  Returns an
-    empty list when the span cannot be located.
+    (``"alice@example.com,"`` covers ``"alice@example.com"``).  ``occurrence``
+    selects which identical span to map (0 is the first) so duplicate values
+    do not all resolve to the first box.  Returns an empty list when the span
+    cannot be located.
     """
     needle = _normalize(text)
     if not needle:
@@ -57,11 +89,9 @@ def text_span_box(words: Sequence[Any], text: str) -> list[float]:
         return []
 
     haystack = "".join(stream)
-    index = haystack.find(needle)
+    index = _nth_index(haystack.lower(), needle.lower(), occurrence)
     if index < 0:
-        index = haystack.lower().find(needle.lower())
-        if index < 0:
-            return []
+        return []
     end = index + len(needle)
 
     boxes = [
@@ -77,4 +107,4 @@ def text_span_box(words: Sequence[Any], text: str) -> list[float]:
     ]
 
 
-__all__ = ["text_span_box"]
+__all__ = ["span_key", "text_span_box"]

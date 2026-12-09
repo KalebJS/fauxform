@@ -66,3 +66,48 @@ def test_recognize_page_falls_back_to_single_template() -> None:
     )
     assert match.page_type == "page_1"
     assert match.method == "single-template"
+
+
+def test_recognize_page_rejects_below_threshold_rule_matches() -> None:
+    match = recognize_page(
+        page=1,
+        text="Account summary",
+        templates=_templates(),
+        recognition=RecognitionConfig(
+            rules=[
+                RecognitionRule(
+                    page_type="summary",
+                    text_any=["Account summary", "Statement period"],
+                )
+            ],
+        ),
+    )
+
+    assert match.page_type is None
+    assert match.method == "unmatched"
+    assert any("below" in warning for warning in match.warnings)
+
+
+def test_unknown_sequence_type_does_not_block_single_template_fallback() -> None:
+    match = recognize_page(
+        page=1,
+        text="anything",
+        templates=[PageTemplate("page_1", 1)],
+        recognition=RecognitionConfig(sequence=[SequenceEntry("missing")]),
+    )
+
+    assert match.page_type == "page_1"
+    assert match.method == "single-template"
+
+
+def test_ordered_recognizer_leaves_unknown_sequence_types_unresolved() -> None:
+    recognizer = OrderedRecognizer(
+        templates=_templates(),
+        sequence=[SequenceEntry("missing")],
+    )
+
+    match = recognizer.recognize(1, "")
+
+    assert match.page_type is None
+    assert match.confidence == 0.0
+    assert any("no reference page" in warning for warning in match.warnings)

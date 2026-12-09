@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any, Sequence
 
 from formmask_core.schemas import PiiCandidate
-from formmask_pii.boxes import text_span_box
+from formmask_pii.boxes import span_key, text_span_box
 
 _PATTERNS: dict[str, tuple[str, float]] = {
     "email": (r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b", 0.9),
@@ -33,27 +33,48 @@ class RegexDetector:
         page_type: str | None = None,
         words: Sequence[Any] | None = None,
     ) -> list[PiiCandidate]:
-        matches: list[tuple[int, int, PiiCandidate]] = []
+        raw: list[tuple[int, int, str, str, float]] = []
         for pii_type, (pattern, confidence) in _PATTERNS.items():
             for match in re.finditer(pattern, text, flags=re.IGNORECASE):
-                span = match.group(0)
-                matches.append(
+                raw.append(
                     (
                         match.start(),
                         match.end(),
-                        PiiCandidate(
-                            page=page,
-                            page_type=page_type,
-                            text=span,
-                            pii_type=pii_type,
-                            confidence=confidence,
-                            box=text_span_box(words, span) if words else [],
-                            source=self.name,
-                        ),
+                        match.group(0),
+                        pii_type,
+                        confidence,
                     )
                 )
 
-        matches.sort(key=lambda item: (item[0], -(item[1] - item[0])))
+        # Assign a per-span occurrence in document order before overlap
+        # filtering, so two equal values map to two different word boxes.
+        raw.sort(key=lambda item: (item[0], -(item[1] - item[0])))
+        occurrences: dict[str, int] = {}
+        matches: list[tuple[int, int, PiiCandidate]] = []
+        for start, end, span, pii_type, confidence in raw:
+            key = span_key(span)
+            occurrence = occurrences.get(key, 0)
+            occurrences[key] = occurrence + 1
+            matches.append(
+                (
+                    start,
+                    end,
+                    PiiCandidate(
+                        page=page,
+                        page_type=page_type,
+                        text=span,
+                        pii_type=pii_type,
+                        confidence=confidence,
+                        box=(
+                            text_span_box(words, span, occurrence=occurrence)
+                            if words
+                            else []
+                        ),
+                        source=self.name,
+                    ),
+                )
+            )
+
         candidates = []
         occupied: list[tuple[int, int]] = []
         for start, end, candidate in matches:

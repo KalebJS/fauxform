@@ -361,6 +361,45 @@ def test_stage_locate_uses_layout_fallback_for_page_type(
     assert result["metrics"]["resolved"] >= 1
 
 
+def test_stage_mask_uses_layout_fallback_for_page_type(
+    tmp_path: Path,
+    multipage_pdf: Path,
+    capsys,
+) -> None:
+    raster_pdf = tmp_path / "raster.pdf"
+    _rasterize(multipage_pdf, raster_pdf)
+    payload = _multipage_payload(multipage_pdf)
+    payload["recognition"] = {
+        "ocr": "never",
+        "rules": [],
+        "sequence": [],
+        "layout_fallback": True,
+        "min_confidence": 0.6,
+    }
+    config_path = _write_config(tmp_path, payload)
+
+    assert (
+        cli_main(
+            [
+                "stage",
+                "mask",
+                "--config",
+                str(config_path),
+                "--input",
+                str(raster_pdf),
+                "--page",
+                "4",
+                "--out",
+                str(tmp_path / "stage"),
+            ]
+        )
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["data"]["page_type"] == "signature"
+    assert result["metrics"]["field_count"] >= 1
+
+
 def test_stage_recognize_reports_document_sequence(
     tmp_path: Path,
     multipage_pdf: Path,

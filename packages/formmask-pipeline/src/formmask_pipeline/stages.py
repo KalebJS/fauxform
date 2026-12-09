@@ -120,11 +120,13 @@ def stage_inspect(context: PipelineContext, **options: Any) -> StageResult:
 def stage_preprocess(context: PipelineContext, **options: Any) -> StageResult:
     config = context.config
     preprocess_options = config.preprocess if config is not None else PreprocessConfig()
+    dpi = config.reference_dpi if config is not None else 150
     page_number = context.resolve_page(1)
     with _open_page(context.input_path, page_number) as (_doc, page):
-        result = preprocess_page(page, preprocess_options)
+        result = preprocess_page(page, preprocess_options, dpi=dpi)
         data = {
             "page": page_number,
+            "dpi": dpi,
             "transform": result.transform.to_dict(),
             "page_size": [page.rect.width, page.rect.height],
             "normalized_size": [

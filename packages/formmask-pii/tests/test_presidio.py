@@ -57,6 +57,27 @@ def test_presidio_maps_entities_and_boxes() -> None:
     assert "EMAIL_ADDRESS" in analyzer.calls[0]["entities"]
 
 
+def test_presidio_maps_duplicate_spans_to_distinct_boxes() -> None:
+    text = "alice@example.com and alice@example.com"
+    analyzer = FakeAnalyzer(
+        [
+            FakeResult("EMAIL_ADDRESS", 0, 17, 0.95),
+            FakeResult("EMAIL_ADDRESS", 22, 39, 0.95),
+        ]
+    )
+    words = [
+        ("alice@example.com", [20, 10, 140, 22]),
+        ("alice@example.com", [180, 10, 300, 22]),
+    ]
+
+    candidates = PresidioDetector(analyzer=analyzer).detect(text, page=1, words=words)
+
+    assert [candidate.box for candidate in candidates] == [
+        [20, 10, 140, 22],
+        [180, 10, 300, 22],
+    ]
+
+
 def test_presidio_drops_overlapping_results() -> None:
     text = "alice@example.com"
     analyzer = FakeAnalyzer(

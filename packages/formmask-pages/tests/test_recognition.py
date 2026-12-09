@@ -137,6 +137,63 @@ def test_page_map_override_wins_over_rules() -> None:
     assert outcome.matches[2].method == "override"
 
 
+def test_below_threshold_rule_does_not_assign_a_page_type() -> None:
+    recognition = RecognitionConfig(
+        rules=[
+            RecognitionRule(
+                page_type="summary",
+                text_any=["Account summary", "Statement period"],
+            )
+        ],
+        layout_fallback=False,
+    )
+
+    outcome = recognize_document(
+        [PageObservation(page=1, text="Account summary")],
+        _templates(),
+        recognition,
+    )
+
+    match = outcome.matches[1]
+    assert match.page_type is None
+    assert match.method == "unmatched"
+    assert any("below" in warning for warning in match.warnings)
+    assert match.candidates[0]["page_type"] == "summary"
+
+
+def test_layout_confidence_is_zero_when_reference_pages_are_missing() -> None:
+    reference_a = _pattern(1)
+    recognizer = LayoutRecognizer.from_images(
+        _templates()[:2],
+        {"summary": reference_a},
+    )
+
+    candidates = recognizer.score(reference_a)
+
+    assert candidates[0]["page_type"] == "summary"
+    assert candidates[0]["confidence"] == 0.0
+
+
+def test_sequence_alignment_handles_large_documents_iteratively() -> None:
+    recognition = RecognitionConfig(
+        sequence=[
+            SequenceEntry("summary"),
+            SequenceEntry("transactions", repeat=True),
+        ],
+        layout_fallback=False,
+    )
+
+    outcome = recognize_document(
+        _observations(1500),
+        _templates(),
+        recognition,
+    )
+
+    assert len(outcome.matches) == 1500
+    assert outcome.matches[1].page_type == "summary"
+    assert outcome.matches[1500].page_type == "transactions"
+
+
 def test_layout_recognizer_ranks_the_matching_page_type() -> None:
     reference_a = _pattern(1)
     reference_b = _pattern(2)

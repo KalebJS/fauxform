@@ -9,7 +9,6 @@ anywhere and ``optional`` entries may be skipped.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from functools import lru_cache
 
 from formmask_core.config import SequenceEntry
 from formmask_core.schemas import PageMatch, PageTemplate
@@ -50,6 +49,8 @@ def align_sequence(
     entry_types = [entry.page_type for entry in entries]
     entry_repeat = [entry.repeat for entry in entries]
     entry_optional = [entry.optional for entry in entries]
+    page_count = len(pages)
+    entry_count = len(entries)
 
     def page_score(page_index: int, entry_index: int) -> float:
         page_type = entry_types[entry_index]
@@ -57,53 +58,57 @@ def align_sequence(
         bonus = _ALIGN_PRIOR + (_RULE_BONUS if observed >= min_confidence else 0.0)
         return observed + bonus
 
-    @lru_cache(maxsize=None)
-    def best(
-        page_index: int,
-        entry_index: int,
-    ) -> tuple[float, tuple[tuple[int, str, float, int], ...]]:
-        if page_index >= len(pages):
-            remaining = sum(
-                1
-                for index in range(entry_index, len(entries))
-                if not entry_optional[index]
-            )
-            return (-_UNFULFILLED_PENALTY * remaining, ())
+    # Iterative dynamic program over (page_index, entry_index).  The previous
+    # memoized recursion overflowed Python's stack on documents with hundreds
+    # of pages.  ``next_scores`` holds the row for page_index + 1; the choice
+    # matrix is only needed to rebuild the path.
+    required = [0] * (entry_count + 1)
+    for index in range(entry_count - 1, -1, -1):
+        required[index] = required[index + 1] + (0 if entry_optional[index] else 1)
 
-        if entry_index >= len(entries):
-            return 0.0, ()
+    choice: list[list[tuple[bool, int]]] = [
+        [(False, 0)] * entry_count for _ in range(page_count)
+    ]
+    next_scores = [-_UNFULFILLED_PENALTY * required[e] for e in range(entry_count + 1)]
+    for page_index in range(page_count - 1, -1, -1):
+        current = [0.0] * (entry_count + 1)
+        for entry_index in range(entry_count - 1, -1, -1):
+            gain = page_score(page_index, entry_index)
+            if entry_repeat[entry_index]:
+                next_entries = [entry_index, entry_index + 1]
+            else:
+                next_entries = [entry_index + 1]
 
-        page = pages[page_index]
-        page_type = entry_types[entry_index]
+            options: list[tuple[float, bool, int]] = [
+                (gain + next_scores[next_entry], True, next_entry)
+                for next_entry in next_entries
+            ]
+            if entry_optional[entry_index]:
+                options.append(
+                    (current[entry_index + 1], False, entry_index + 1)
+                )
+            best_score, consume, next_entry = max(options, key=lambda item: item[0])
+            current[entry_index] = best_score
+            choice[page_index][entry_index] = (consume, next_entry)
+        next_scores = current
 
-        options: list[tuple[float, tuple[tuple[int, str, float, int], ...]]] = []
-
-        observed = scores[page_index].get(page_type, 0.0)
-
-        # Consume the page for this entry.  A repeated entry may either stay on
-        # the same entry or advance to the next one after this page.
-        next_entries = [entry_index + 1]
-        if entry_repeat[entry_index]:
-            next_entries.insert(0, entry_index)
-        for next_entry in next_entries:
-            tail_score, tail = best(page_index + 1, next_entry)
-            options.append(
+    path: list[tuple[int, str, float, int]] = []
+    page_index = 0
+    entry_index = 0
+    while page_index < page_count and entry_index < entry_count:
+        consume, next_entry = choice[page_index][entry_index]
+        if consume:
+            page_type = entry_types[entry_index]
+            path.append(
                 (
-                    page_score(page_index, entry_index) + tail_score,
-                    ((page, page_type, observed, entry_index),) + tail,
+                    pages[page_index],
+                    page_type,
+                    scores[page_index].get(page_type, 0.0),
+                    entry_index,
                 )
             )
-
-        # Skip an optional entry without consuming a page.
-        if entry_optional[entry_index]:
-            tail_score, tail = best(page_index, entry_index + 1)
-            options.append((tail_score, tail))
-
-        best_score, best_path = max(options, key=lambda item: item[0])
-        return best_score, best_path
-
-    score, path = best(0, 0)
-    del score
+            page_index += 1
+        entry_index = next_entry
 
     alignment = SequenceAlignment()
     for page, page_type, _observed, _entry_index in path:
@@ -183,12 +188,28 @@ class OrderedRecognizer:
                     warnings=warnings + ["sequence does not define this page"],
                 )
         elif page_type not in known:
-            warnings.append(f"sequence page type {page_type!r} has no reference page")
+            # Report the unknown assignment but leave the page unresolved so
+            # single-template and layout fallbacks still get a chance.
+            return PageMatch(
+                page=page,
+                page_type=None,
+                confidence=0.0,
+                method="sequence",
+                candidates=[
+                    {
+                        "page_type": page_type,
+                        "confidence": confidence,
+                        "method": "sequence",
+                    }
+                ],
+                warnings=warnings
+                + [f"sequence page type {page_type!r} has no reference page"],
+            )
 
         return PageMatch(
             page=page,
             page_type=page_type,
-            confidence=confidence if page_type in known else 0.0,
+            confidence=confidence,
             method="sequence",
             candidates=[{"page_type": page_type, "confidence": confidence, "method": "sequence"}],
             warnings=warnings,

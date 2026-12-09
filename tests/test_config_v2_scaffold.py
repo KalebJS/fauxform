@@ -140,6 +140,40 @@ def test_page_map_must_reference_a_configured_page_type(tmp_path: Path) -> None:
         load_config(path)
 
 
+def test_rule_page_types_must_be_configured(tmp_path: Path) -> None:
+    path = _write(
+        tmp_path,
+        {
+            "version": 2,
+            "name": "statement",
+            "reference": {"pdf": "statement.pdf", "pages": {"summary": 1}},
+            "recognition": {
+                "rules": [{"page_type": "transactions", "text_any": ["Transactions"]}]
+            },
+            "fields": [],
+        },
+    )
+
+    with pytest.raises(ValueError, match="recognition.rules.*unknown page type"):
+        load_config(path)
+
+
+def test_sequence_page_types_must_be_configured(tmp_path: Path) -> None:
+    path = _write(
+        tmp_path,
+        {
+            "version": 2,
+            "name": "statement",
+            "reference": {"pdf": "statement.pdf", "pages": {"summary": 1}},
+            "recognition": {"sequence": ["summary", "transactions"]},
+            "fields": [],
+        },
+    )
+
+    with pytest.raises(ValueError, match="recognition.sequence.*unknown page type"):
+        load_config(path)
+
+
 def test_ocr_always_cannot_use_the_native_engine(tmp_path: Path) -> None:
     path = _write(
         tmp_path,

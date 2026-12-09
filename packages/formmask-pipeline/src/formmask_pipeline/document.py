@@ -882,6 +882,7 @@ def mask_page_stage(context: PipelineContext, page_type: str | None = None) -> S
     page_number = context.resolve_page(1)
     config_dir = context.config_dir or Path(".")
     context.out_dir.mkdir(parents=True, exist_ok=True)
+    recognition: RecognitionOutcome | None = None
 
     reference_doc = pymupdf.open(str(config.reference_pdf.resolve()))
     try:
@@ -892,6 +893,36 @@ def mask_page_stage(context: PipelineContext, page_type: str | None = None) -> S
                 raise StageError(
                     f"page {page_number} is outside the input page count {input_page_count}"
                 )
+            # Sequence alignment needs the whole document; page_map warnings
+            # are per-document too.  Layout fallback only needs the pages it
+            # may score.  Using document-level recognition keeps `stage mask`
+            # consistent with `run`; calling prepare_page without it leaves
+            # layout-only and sequence-dependent pages unrecognized.
+            numbers = (
+                list(range(1, input_page_count + 1))
+                if page_type is None
+                and (config.recognition.sequence or config.recognition.page_map)
+                else [page_number]
+            )
+            observed_pages = [
+                observe_page(config, input_doc[number - 1], number)
+                for number in numbers
+            ]
+            if page_type is None:
+                recognition = recognize_document(
+                    [
+                        observed.recognition_observation()
+                        for observed in observed_pages
+                    ],
+                    page_templates(config),
+                    config.recognition,
+                    layout_scorer=build_layout_scorer(
+                        config,
+                        reference_doc,
+                        input_doc,
+                        observed_pages,
+                    ),
+                )
             prepared = prepare_page(
                 config,
                 reference_doc,
@@ -899,11 +930,20 @@ def mask_page_stage(context: PipelineContext, page_type: str | None = None) -> S
                 page_number,
                 config_dir,
                 page_type_override=page_type,
+                observed=observed_pages[numbers.index(page_number)],
+                match=(
+                    recognition.matches.get(page_number)
+                    if recognition is not None
+                    else None
+                ),
             )
         finally:
             input_doc.close()
     finally:
         reference_doc.close()
+
+    if recognition is not None:
+        prepared.warnings = _dedupe(prepared.warnings + recognition.warnings)
 
     if prepared.status == "unrecognized":
         return StageResult(
