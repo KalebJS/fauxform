@@ -119,6 +119,34 @@ def test_stage_page_bounds_are_validated(tmp_path: Path, samples: Path) -> None:
         assert "out of range" in (preprocess.error or "")
 
 
+def test_stage_ocr_honors_the_language_option(
+    tmp_path: Path, samples: Path, monkeypatch
+) -> None:
+    import formmask_pipeline.stages.basic as basic
+
+    pdf = samples / "form4471c.pdf"
+    config_path = _config(tmp_path, pdf)
+    context = build_context(
+        input_path=pdf,
+        out_dir=tmp_path / "out",
+        config_path=config_path,
+        page=1,
+    )
+    captured: dict = {}
+    real_observe = basic.observe_page
+
+    def observe(config, page, page_number, **kwargs):
+        captured.update(kwargs)
+        return real_observe(config, page, page_number, **kwargs)
+
+    monkeypatch.setattr(basic, "observe_page", observe)
+
+    result = run_stage("ocr", context, language="deu")
+
+    assert result.ok
+    assert captured["language"] == "deu"
+
+
 def test_stage_preprocess_uses_reference_dpi(
     tmp_path: Path,
     samples: Path,

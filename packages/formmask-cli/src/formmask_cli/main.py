@@ -637,7 +637,7 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("regex", "presidio"),
         help="PII detector for stage pii (default: config pii.detector)",
     )
-    p_stage.add_argument("--language", help="OCR/Presidio language code")
+    p_stage.add_argument("--language", help="OCR language code (for example eng, deu)")
     p_stage.add_argument("--model", help="Presidio spaCy model name")
     p_stage.add_argument(
         "--min-confidence",
@@ -667,7 +667,7 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("regex", "presidio"),
         help="PII detector (default: config pii.detector)",
     )
-    p_pii.add_argument("--language", help="OCR/Presidio language code")
+    p_pii.add_argument("--language", help="Presidio/OCR language code")
     p_pii.add_argument("--model", help="Presidio spaCy model name")
     p_pii.add_argument(
         "--min-confidence",

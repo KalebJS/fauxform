@@ -108,6 +108,7 @@ def observe_page(
     page_number: int,
     *,
     bookmark: str | None = None,
+    language: str | None = None,
 ) -> ObservedPage:
     """Preprocess a page and extract recognition text exactly once."""
     preprocess = _preprocess_result(config, target_page)
@@ -130,7 +131,7 @@ def observe_page(
         image=image,
         dpi=config.reference_dpi,
         native=native,
-        language=recognition.ocr_language,
+        language=language or recognition.ocr_language,
     )
     return ObservedPage(
         page=page_number,

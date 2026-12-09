@@ -115,7 +115,14 @@ def stage_ocr(context: PipelineContext, **options: Any) -> StageResult:
         if config is None:
             ocr = NativeTextEngine().extract(page)
         else:
-            observed = observe_page(config, page, page_number)
+            observed = observe_page(
+                config,
+                page,
+                page_number,
+                language=(
+                    str(options["language"]) if options.get("language") else None
+                ),
+            )
             ocr = observed.ocr
             warnings = observed.warnings
         data = ocr.to_dict()
