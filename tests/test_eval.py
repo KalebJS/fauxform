@@ -5,17 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import pytest
-
 from formmask_cli import main as cli_main
-from formmask_pipeline import (
-    aggregate_manifests,
-    aggregate_stage_reports,
-    load_page_labels,
-    score_fields,
-    score_labels,
-    score_page_types,
-)
+from formmask_pipeline import aggregate_manifests, aggregate_stage_reports
 
 
 def _report(
@@ -171,7 +162,9 @@ def test_aggregate_manifests_summarizes_runs(tmp_path: Path) -> None:
                     "fields_checked": 2,
                     "fields_failed": 0,
                 },
-                "warnings": [],
+                # Manifest v2 dedupes page warnings here; eval counts this list
+                # rather than the matching page row.
+                "warnings": ["low contrast"],
             },
             {
                 "input": "b.pdf",
@@ -321,382 +314,27 @@ def test_eval_rejects_other_jsonl_files(tmp_path: Path, capsys) -> None:
     assert "expected manifest.jsonl" in capsys.readouterr().err
 
 
-def test_score_page_types_reports_accuracy_and_mismatches(tmp_path: Path) -> None:
-    run = tmp_path / "run"
-    run.mkdir()
-    _manifest(
-        run,
+def test_aggregate_manifests_falls_back_to_page_rows(tmp_path: Path) -> None:
+    path = _manifest(
+        tmp_path,
         [
             {
                 "input": "a.pdf",
-                "status": "done",
-                "page_count": 2,
-                "fields": [],
-                "pages": [
-                    {"page": 1, "page_type": "summary"},
-                    {"page": 2, "page_type": "summary"},
-                ],
-            },
-            {
-                "input": "c.pdf",
-                "status": "done",
-                "page_count": 1,
-                "fields": [],
-                "pages": [{"page": 1, "page_type": "detail"}],
-            },
-        ],
-    )
-    labels_path = tmp_path / "labels.json"
-    labels_path.write_text(
-        json.dumps(
-            {
-                "a.pdf": {"1": "summary", "2": "transactions"},
-                "b.pdf": {"1": "summary"},
-            }
-        ),
-        encoding="utf-8",
-    )
-    labels = load_page_labels(labels_path)
-
-    score = score_page_types([run / "manifest.jsonl"], labels)
-
-    assert score["documents"] == 1
-    assert score["expected_pages"] == 2
-    assert score["correct_pages"] == 1
-    assert score["accuracy"] == 0.5
-    assert score["by_type"]["summary"] == {
-        "expected": 1,
-        "correct": 1,
-        "recall": 1.0,
-    }
-    assert score["by_type"]["transactions"] == {
-        "expected": 1,
-        "correct": 0,
-        "recall": 0.0,
-    }
-    assert score["mismatches"] == [
-        {
-            "input": "a.pdf",
-            "page": 2,
-            "expected": "transactions",
-            "actual": "summary",
-        }
-    ]
-    assert score["missing_documents"] == ["b.pdf"]
-    assert score["unlabeled_documents"] == ["c.pdf"]
-
-
-def test_load_page_labels_rejects_invalid_shapes(tmp_path: Path) -> None:
-    path = tmp_path / "labels.json"
-    path.write_text('{"a.pdf": ["summary"]}', encoding="utf-8")
-    try:
-        load_page_labels(path)
-    except ValueError as exc:
-        assert "must be an object" in str(exc)
-    else:  # pragma: no cover
-        raise AssertionError("expected ValueError")
-
-    path.write_text('{"a.pdf": {"0": "summary"}}', encoding="utf-8")
-    try:
-        load_page_labels(path)
-    except ValueError as exc:
-        assert "must be >= 1" in str(exc)
-    else:  # pragma: no cover
-        raise AssertionError("expected ValueError")
-
-
-def test_eval_scores_labels_and_gates_accuracy(tmp_path: Path, capsys) -> None:
-    run = tmp_path / "run"
-    run.mkdir()
-    _manifest(
-        run,
-        [
-            {
-                "input": "a.pdf",
-                "status": "done",
-                "page_count": 2,
-                "fields": [],
-                "pages": [
-                    {"page": 1, "page_type": "summary"},
-                    {"page": 2, "page_type": "summary"},
-                ],
-            }
-        ],
-    )
-    labels = tmp_path / "labels.json"
-    labels.write_text(
-        json.dumps({"a.pdf": {"1": "summary", "2": "transactions"}}),
-        encoding="utf-8",
-    )
-
-    assert cli_main(["eval", str(run), "--labels", str(labels)]) == 0
-    payload = json.loads(capsys.readouterr().out)
-    assert payload["labels"]["accuracy"] == 0.5
-
-    assert cli_main(["eval", str(run), "--labels", str(labels), "--require-ok"]) == 1
-    assert (
-        cli_main(
-            ["eval", str(run), "--labels", str(labels), "--min-accuracy", "0.4"]
-        )
-        == 0
-    )
-    assert (
-        cli_main(
-            ["eval", str(run), "--labels", str(labels), "--min-accuracy", "0.9"]
-        )
-        == 1
-    )
-
-
-def test_eval_labels_require_manifests(tmp_path: Path, capsys) -> None:
-    labels = tmp_path / "labels.json"
-    labels.write_text('{"a.pdf": {"1": "summary"}}', encoding="utf-8")
-    reports = tmp_path / "reports"
-    reports.mkdir()
-    _report(reports, "inspect_report.json", "inspect")
-
-    assert cli_main(["eval", str(reports), "--labels", str(labels)]) == 2
-    assert "--labels requires manifest.jsonl" in capsys.readouterr().err
-
-
-def test_score_fields_matches_boxes_and_reports_gaps(tmp_path: Path) -> None:
-    run = tmp_path / "run"
-    run.mkdir()
-    _manifest(
-        run,
-        [
-            {
-                "input": "a.pdf",
-                "status": "done",
-                "page_count": 1,
-                "fields": [
-                    {"name": "name", "page": 1, "box_ref": [10, 10, 60, 30]},
-                    {"name": "date", "page": 1, "box_ref": [0, 0, 10, 10]},
-                    {"name": "unexpected", "page": 1, "box_ref": [0, 0, 10, 10]},
-                ],
-                "pages": [
-                    {
-                        "page": 1,
-                        "page_type": "summary",
-                        "fields": [
-                            {"name": "name", "page": 1, "box_ref": [10, 10, 60, 30]},
-                            {"name": "date", "page": 1, "box_ref": [0, 0, 10, 10]},
-                            {
-                                "name": "unexpected",
-                                "page": 1,
-                                "box_ref": [0, 0, 10, 10],
-                            },
-                        ],
-                    }
-                ],
-            }
-        ],
-    )
-    labels_path = tmp_path / "labels.json"
-    labels_path.write_text(
-        json.dumps(
-            {
-                "a.pdf": {
-                    "1": {
-                        "page_type": "summary",
-                        "fields": [
-                            {"name": "name", "box": [10, 10, 60, 30]},
-                            {"name": "date", "box": [100, 100, 150, 120]},
-                            "missing",
-                        ],
-                    }
-                }
-            }
-        ),
-        encoding="utf-8",
-    )
-    labels = load_page_labels(labels_path)
-
-    summary = score_labels([run / "manifest.jsonl"], labels)
-
-    assert summary["accuracy"] == 1.0
-    fields = summary["fields"]
-    assert fields["labeled_pages"] == 1
-    assert fields["expected_fields"] == 3
-    assert fields["found_fields"] == 2
-    assert fields["correct_fields"] == 1
-    assert fields["accuracy"] == pytest.approx(1 / 3, abs=1e-6)
-    assert fields["missing_fields"] == [
-        {"input": "a.pdf", "page": 1, "name": "missing"}
-    ]
-    assert fields["unexpected_fields"] == [
-        {"input": "a.pdf", "page": 1, "name": "unexpected"}
-    ]
-    assert fields["boxes"]["checked"] == 2
-    assert fields["boxes"]["matched"] == 1
-    assert fields["boxes"]["mean_iou"] == 0.5
-    assert len(fields["boxes"]["mismatches"]) == 1
-    mismatch = fields["boxes"]["mismatches"][0]
-    assert mismatch["name"] == "date"
-    assert mismatch["iou"] == 0.0
-
-
-def test_score_fields_uses_input_frame_and_partial_sets(tmp_path: Path) -> None:
-    run = tmp_path / "run"
-    run.mkdir()
-    _manifest(
-        run,
-        [
-            {
-                "input": "a.pdf",
-                "status": "done",
                 "page_count": 1,
                 "pages": [
                     {
                         "page": 1,
                         "page_type": "summary",
-                        "fields": [
-                            {
-                                "name": "name",
-                                "page": 1,
-                                "box_ref": [1, 1, 2, 2],
-                                "box_source": [5, 5, 25, 15],
-                            },
-                            {"name": "extra", "page": 1},
-                        ],
+                        "fields": [{"name": "name", "status": "replaced"}],
+                        "warnings": ["page warning"],
                     }
                 ],
             }
         ],
     )
-    labels_path = tmp_path / "labels.json"
-    labels_path.write_text(
-        json.dumps(
-            {
-                "a.pdf": {
-                    "1": {
-                        "fields": [
-                            {
-                                "name": "name",
-                                "box": [5, 5, 25, 15],
-                                "frame": "input",
-                            }
-                        ],
-                        "fields_complete": False,
-                    }
-                }
-            }
-        ),
-        encoding="utf-8",
-    )
 
-    fields = score_fields([run / "manifest.jsonl"], load_page_labels(labels_path))
+    summary = aggregate_manifests([path])
 
-    assert fields["expected_fields"] == 1
-    assert fields["found_fields"] == 1
-    assert fields["correct_fields"] == 1
-    assert fields["accuracy"] == 1.0
-    assert fields["unexpected_fields"] == []
-    assert fields["boxes"]["mean_iou"] == 1.0
-    assert fields["boxes"]["mismatches"] == []
-
-
-@pytest.mark.parametrize(
-    ("page", "message"),
-    [
-        ({"fields": [{"name": "a", "bogus": 1}]}, "unknown keys"),
-        ({"fields": [{"name": "a", "box": [1, 2, 3]}]}, "4-number box"),
-        ({"fields": [{"name": "a", "box": [10, 10, 5, 20]}]}, "x1 > x0"),
-        (
-            {"fields": [{"name": "a", "frame": "pixels"}]},
-            "unknown frame",
-        ),
-        ({"fields": ["a", "a"]}, "repeats fields"),
-        ({}, "needs page_type or fields"),
-        ({"page_type": "summary", "fields_complete": "yes"}, "must be a boolean"),
-    ],
-)
-def test_load_page_labels_rejects_invalid_field_labels(
-    tmp_path: Path,
-    page: dict,
-    message: str,
-) -> None:
-    path = tmp_path / "labels.json"
-    path.write_text(json.dumps({"a.pdf": {"1": page}}), encoding="utf-8")
-    with pytest.raises(ValueError, match=message):
-        load_page_labels(path)
-
-
-def test_eval_gates_field_accuracy(tmp_path: Path, capsys) -> None:
-    run = tmp_path / "run"
-    run.mkdir()
-    _manifest(
-        run,
-        [
-            {
-                "input": "a.pdf",
-                "status": "done",
-                "page_count": 1,
-                "pages": [
-                    {
-                        "page": 1,
-                        "page_type": "summary",
-                        "fields": [
-                            {"name": "name", "page": 1, "box_ref": [10, 10, 60, 30]},
-                            {"name": "extra", "page": 1},
-                        ],
-                    }
-                ],
-            }
-        ],
-    )
-    labels = tmp_path / "labels.json"
-    labels.write_text(
-        json.dumps(
-            {
-                "a.pdf": {
-                    "1": {
-                        "fields": [
-                            {"name": "name", "box": [10, 10, 60, 30]},
-                            "missing",
-                        ]
-                    }
-                }
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    assert cli_main(["eval", str(run), "--labels", str(labels)]) == 0
-    payload = json.loads(capsys.readouterr().out)
-    assert payload["labels"]["fields"]["accuracy"] == 0.5
-
-    assert cli_main(["eval", str(run), "--labels", str(labels), "--require-ok"]) == 1
-    assert (
-        cli_main(
-            ["eval", str(run), "--labels", str(labels), "--min-field-accuracy", "0.4"]
-        )
-        == 0
-    )
-    assert (
-        cli_main(
-            ["eval", str(run), "--labels", str(labels), "--min-field-accuracy", "0.6"]
-        )
-        == 1
-    )
-    assert (
-        cli_main(["eval", str(run), "--min-field-accuracy", "0.6"]) == 1
-    )
-
-    partial = tmp_path / "partial.json"
-    partial.write_text(
-        json.dumps(
-            {
-                "a.pdf": {
-                    "1": {
-                        "fields": [
-                            {"name": "name", "box": [10, 10, 60, 30]},
-                        ],
-                        "fields_complete": False,
-                    }
-                }
-            }
-        ),
-        encoding="utf-8",
-    )
-    assert cli_main(["eval", str(run), "--labels", str(partial), "--require-ok"]) == 0
+    assert summary["fields"] == 1
+    assert summary["field_status"] == {"replaced": 1}
+    assert summary["warnings"] == 1

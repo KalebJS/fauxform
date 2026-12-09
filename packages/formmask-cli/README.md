@@ -12,6 +12,7 @@ formmask stage   STAGE --input FILE [--config form.yaml] [--page N] [--out DIR]
 formmask stage   verify --input FILE --out RUN_OUT [--page N] [--output PDF]
 formmask pii     --config form.yaml --input FILE [--page N] \
                  [--detector regex|presidio] [--accept N[,N]|all] [--json]
+formmask eval    REPORT_OR_DIR_OR_MANIFEST... [--out FILE] [--require-ok]
 formmask review  --out OUTDIR
 formmask serve   --config form.yaml [--port 8765]
 ```

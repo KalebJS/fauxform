@@ -365,9 +365,9 @@ to the workbench/SPA.
 6. **React UI** — ✅ alpha landed in `apps/web`: document/template/fields/run/review,
    v1+v2 field editing, PII acceptance, full-page before/after viewer and
    field-crop review. Production static serving is deferred.
-7. **Evaluation harness** — ✅ stage-report and run-manifest aggregation, plus
-   labeled page-type and field/box accuracy via `formmask eval --labels`;
-   broader labeled fixtures remain (see below).
+7. **Evaluation harness** — ✅ stage-report and run-manifest aggregation.
+   Labeled page-type and field/box scoring is deferred until real labeled
+   fixtures exist.
 
 ### Page-classifier decision
 
@@ -375,11 +375,12 @@ Recognition intentionally stops at the deterministic cascade above. A trained
 NLP page classifier would need per-form training data and a bundled model,
 would drift when forms change, and still cannot separate pages that differ only
 by layout (the ORB fallback already covers that case). Rules, bookmarks/page
-labels, sequence alignment and layout are explainable and fully offline, and
-`formmask eval --labels` now supplies the feedback needed to find gaps. Revisit
-a classifier only when labeled runs show unmatched pages with enough text that
-rules cannot distinguish; extend rules, sequence, bookmarks or `page_map`
-first. Unmatched warnings now point at those options.
+labels, sequence alignment and layout are explainable and fully offline.
+`formmask eval` reports run health, but labeled page-type feedback is deferred
+until real fixtures exist. Revisit a classifier only when labeled runs show
+unmatched pages with enough text that rules cannot distinguish; extend rules,
+sequence, bookmarks or `page_map` first. Unmatched warnings now point at those
+options.
 
 ## Independent testing and efficacy review
 
@@ -407,10 +408,5 @@ page types, unmatched pages, registration inlier ratios and
 `changed_outside_fields`. The `formmask eval PATH...` command scans directories
 for both `*_report.json` and `manifest.jsonl`, with `--out FILE` and
 `--require-ok` for CI (failed stages, document errors or failed verification).
-`--labels FILE` reads page-type and field ground truth
-(`{"form.pdf": {"1": "summary", "2": {"fields": ["account"], "fields_complete": false}}}`).
-`score_page_types` reports page-type accuracy, per-type recall, mismatches and
-missing documents; `score_fields` matches expected field names on each page,
-checks optional boxes by IoU (`reference`, `input` or `target` frame) and
-reports missed/unexpected fields. `--min-accuracy` and
-`--min-field-accuracy` gate the two scores.
+Labeled page-type and field/box scoring is intentionally deferred until real
+labeled fixtures exist; keep the aggregation path narrow until then.

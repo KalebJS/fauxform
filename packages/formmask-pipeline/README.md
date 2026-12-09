@@ -11,7 +11,8 @@ Batch orchestration shared by the CLI and the FastAPI workbench:
 - `routing` maps page types to reference pages and applicable fields
 - `pii` maps target boxes to reference boxes and writes accepted candidates
   into config YAML
-- `eval` aggregates stage reports for independent efficacy review
+- `eval` aggregates stage reports and run manifests for efficacy review
+  (labeled page/field scoring is deferred until real fixtures exist)
 
 The batch writes one `<name>.masked.pdf` per input plus `manifest.jsonl` with a
 `pages` array and flattened compatibility fields. See `docs/architecture.md`
