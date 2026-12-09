@@ -21,6 +21,7 @@ def _font_size_config(samples: Path, tmp_path: Path) -> Path:
         "name": "font_size_test",
         "reference": {"pdf": str(samples / "form4471c_scan.pdf"), "page": 1, "dpi": 150},
         "defaults": {"search_radius": 60, "min_anchor_score": 0.72, "font_family": "auto"},
+        "preprocess": {"auto_rotate": False, "crop": "off", "deskew": "off"},
         "fields": [
             {
                 "name": "holder_name",

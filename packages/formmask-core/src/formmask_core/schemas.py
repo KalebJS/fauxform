@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from typing import Any
+
+DESKEW_MIN_DEG = 0.15
 
 
 @dataclass(frozen=True)
@@ -24,9 +27,20 @@ class PageTemplate:
 class PageTransform:
     """Geometry change applied while normalizing a page.
 
-    Coordinates are PDF points unless a consumer documents otherwise.  The
-    mapping helpers are intentionally left for the preprocess implementation;
-    identity transforms are valid today and are used by the scaffold.
+    Composition order is **rotate -> crop -> deskew**:
+
+    * ``rotation_deg`` is an extra clockwise quarter-turn (0/90/180/270)
+      applied to the source *displayed* page, on top of any PDF ``/Rotate``
+      already reflected in ``page.rect``.
+    * ``crop_box`` is ``[x0, y0, x1, y1]`` in PDF points in the oriented
+      (post-rotation) frame.
+    * ``deskew_deg`` is the corrective OpenCV angle about the cropped page
+      centre.  Positive values rotate counter-clockwise, matching
+      ``registration.angle_deg`` and the raster deskew path.
+
+    ``map_point``/``map_box`` map source displayed-page coordinates to the
+    normalized page.  ``unmap_point``/``unmap_box`` go the other way and are
+    used by previews that need to crop the original input PDF.
     """
 
     rotation_deg: int = 0
@@ -34,6 +48,30 @@ class PageTransform:
     deskew_deg: float = 0.0
     source_width: float | None = None
     source_height: float | None = None
+
+    def __post_init__(self) -> None:
+        rotation = int(round(self.rotation_deg))
+        if rotation % 90:
+            raise ValueError(f"rotation_deg must be a multiple of 90, got {self.rotation_deg!r}")
+        object.__setattr__(self, "rotation_deg", rotation % 360)
+        object.__setattr__(self, "deskew_deg", float(self.deskew_deg))
+        if not math.isfinite(self.deskew_deg):
+            raise ValueError(f"deskew_deg must be finite, got {self.deskew_deg!r}")
+        if self.crop_box is not None:
+            if len(self.crop_box) != 4:
+                raise ValueError(f"crop_box must have 4 values, got {self.crop_box!r}")
+            x0, y0, x1, y1 = (float(value) for value in self.crop_box)
+            if x1 <= x0 or y1 <= y0:
+                raise ValueError(f"crop_box must have positive width/height, got {self.crop_box!r}")
+            object.__setattr__(self, "crop_box", (x0, y0, x1, y1))
+        for name in ("source_width", "source_height"):
+            value = getattr(self, name)
+            if value is None:
+                continue
+            value = float(value)
+            if not math.isfinite(value) or value <= 0:
+                raise ValueError(f"{name} must be positive, got {value!r}")
+            object.__setattr__(self, name, value)
 
     @property
     def is_identity(self) -> bool:
@@ -43,15 +81,135 @@ class PageTransform:
             and abs(self.deskew_deg) < 1e-9
         )
 
+    @property
+    def oriented_width(self) -> float | None:
+        if self.source_width is None:
+            return None
+        if self.source_height is None:
+            return self.source_width
+        if self.rotation_deg in (90, 270):
+            return self.source_height
+        return self.source_width
+
+    @property
+    def oriented_height(self) -> float | None:
+        if self.source_height is None:
+            return None
+        if self.source_width is None:
+            return self.source_height
+        if self.rotation_deg in (90, 270):
+            return self.source_width
+        return self.source_height
+
+    @property
+    def normalized_width(self) -> float | None:
+        if self.crop_box is not None:
+            return self.crop_box[2] - self.crop_box[0]
+        return self.oriented_width
+
+    @property
+    def normalized_height(self) -> float | None:
+        if self.crop_box is not None:
+            return self.crop_box[3] - self.crop_box[1]
+        return self.oriented_height
+
+    def _require_source_size(self) -> tuple[float, float]:
+        if self.source_width is None or self.source_height is None:
+            raise ValueError("PageTransform rotation mapping requires source_width/source_height")
+        return self.source_width, self.source_height
+
+    def _rotation_point(self, x: float, y: float) -> tuple[float, float]:
+        width, height = self._require_source_size()
+        if self.rotation_deg == 0:
+            return float(x), float(y)
+        if self.rotation_deg == 90:
+            return height - y, x
+        if self.rotation_deg == 180:
+            return width - x, height - y
+        return y, width - x
+
+    def _unrotation_point(self, x: float, y: float) -> tuple[float, float]:
+        width, height = self._require_source_size()
+        if self.rotation_deg == 0:
+            return float(x), float(y)
+        if self.rotation_deg == 90:
+            return y, height - x
+        if self.rotation_deg == 180:
+            return width - x, height - y
+        return width - y, x
+
+    def _deskew_point(
+        self,
+        x: float,
+        y: float,
+        angle_deg: float,
+    ) -> tuple[float, float]:
+        width = self.normalized_width
+        height = self.normalized_height
+        if width is None or height is None:
+            raise ValueError("PageTransform deskew mapping requires a page size")
+        cx, cy = width / 2.0, height / 2.0
+        radians = math.radians(angle_deg)
+        cos_a, sin_a = math.cos(radians), math.sin(radians)
+        dx, dy = x - cx, y - cy
+        return (
+            cx + cos_a * dx + sin_a * dy,
+            cy - sin_a * dx + cos_a * dy,
+        )
+
     def map_point(self, x: float, y: float) -> tuple[float, float]:
         if self.is_identity:
             return float(x), float(y)
-        raise NotImplementedError("non-identity PageTransform mapping lands with preprocess")
+        rx, ry = self._rotation_point(float(x), float(y))
+        if self.crop_box is not None:
+            rx -= self.crop_box[0]
+            ry -= self.crop_box[1]
+        if abs(self.deskew_deg) >= 1e-9:
+            rx, ry = self._deskew_point(rx, ry, self.deskew_deg)
+        return float(rx), float(ry)
 
-    def map_box(self, box: list[float]) -> list[float]:
+    def unmap_point(self, x: float, y: float) -> tuple[float, float]:
+        if self.is_identity:
+            return float(x), float(y)
+        rx, ry = float(x), float(y)
+        if abs(self.deskew_deg) >= 1e-9:
+            rx, ry = self._deskew_point(rx, ry, -self.deskew_deg)
+        if self.crop_box is not None:
+            rx += self.crop_box[0]
+            ry += self.crop_box[1]
+        return self._unrotation_point(rx, ry)
+
+    def map_box(self, box: list[float] | tuple[float, ...]) -> list[float]:
         if self.is_identity:
             return [float(value) for value in box]
-        raise NotImplementedError("non-identity PageTransform mapping lands with preprocess")
+        if len(box) != 4:
+            raise ValueError(f"box must have 4 values, got {box!r}")
+        x0, y0, x1, y1 = (float(value) for value in box)
+        corners = [
+            self.map_point(x0, y0),
+            self.map_point(x1, y0),
+            self.map_point(x1, y1),
+            self.map_point(x0, y1),
+        ]
+        xs = [point[0] for point in corners]
+        ys = [point[1] for point in corners]
+        return [min(xs), min(ys), max(xs), max(ys)]
+
+    def unmap_box(self, box: list[float] | tuple[float, ...]) -> list[float]:
+        if self.is_identity:
+            return [float(value) for value in box]
+        if len(box) != 4:
+            raise ValueError(f"box must have 4 values, got {box!r}")
+        x0, y0, x1, y1 = (float(value) for value in box)
+        corners = [
+            self.unmap_point(x0, y0),
+            self.unmap_point(x1, y0),
+            self.unmap_point(x1, y1),
+            self.unmap_point(x0, y1),
+        ]
+        xs = [point[0] for point in corners]
+        ys = [point[1] for point in corners]
+        return [min(xs), min(ys), max(xs), max(ys)]
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -60,7 +218,27 @@ class PageTransform:
             "deskew_deg": self.deskew_deg,
             "source_width": self.source_width,
             "source_height": self.source_height,
+            "normalized_width": self.normalized_width,
+            "normalized_height": self.normalized_height,
         }
+
+    @classmethod
+    def from_dict(cls, raw: dict[str, Any] | None) -> PageTransform:
+        """Build a transform from a manifest mapping, ignoring extra keys."""
+        if not isinstance(raw, dict):
+            return cls()
+        crop = raw.get("crop_box")
+        return cls(
+            rotation_deg=int(raw.get("rotation_deg", 0) or 0),
+            crop_box=tuple(float(value) for value in crop) if crop is not None else None,
+            deskew_deg=float(raw.get("deskew_deg", 0.0) or 0.0),
+            source_width=(
+                float(raw["source_width"]) if raw.get("source_width") is not None else None
+            ),
+            source_height=(
+                float(raw["source_height"]) if raw.get("source_height") is not None else None
+            ),
+        )
 
 
 @dataclass

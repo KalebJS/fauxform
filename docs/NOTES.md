@@ -38,7 +38,8 @@
 - The current workbench is a hand-written FastAPI + vanilla JS UI with no build step or CDN assets. It is a placeholder for the planned React app in `apps/web`.
 - Registration is computed per target page against the reference page for its recognized page type. v1 configs use `reference.page`; v2 configs use `reference.pages`.
 - Page recognition uses native text and the declared rule/sequence order. Image-only pages need a `sequence`; OCR and layout similarity are not implemented yet.
-- Preprocessing is identity: crop, auto-rotation and perspective correction are not applied.
+- Perspective correction is not implemented. `perspective: true` is recorded as a warning and ignored.
+- Image-only orientation uses Tesseract OSD through the optional `tesseract` extra. Without `pytesseract` and a local `tesseract` binary those pages keep their original orientation.
 
 ## Deskew and box mapping (measured)
 
@@ -57,10 +58,39 @@ the first round of tests and the demo form looked perfect. The moment a page act
 offset is multiplied by `dpi/72` (~2× at 150 dpi). `anchors.py` always converted correctly;
 `_resolve_box` now does too.
 
-**Box size after rotation.** Rotating a mapped box and taking its axis-aligned bounds inflates it
-(a 202×18 pt field at 3° becomes ~202×29). That fed a too-large font size into the raster text
-measurement, so after rotation the box keeps the rotated centre but is reset to
+**Box size after rotation.** In the preprocess pipeline registration sees the deskewed target,
+so the similarity has no residual rotation and absolute boxes map to a tight AABB. The legacy
+`process_document` path still deskews after mapping; there, rotating a box and taking its
+axis-aligned bounds inflates it (a 202×18 pt field at 3° becomes ~202×29), which fed a too-large
+font size into the raster text measurement. That path keeps the rotated centre but resets the box to
 `reference size × scale`.
+
+## Preprocessing (measured)
+
+- **Composition order** is rotate → crop → deskew. `rotation_deg` is an extra
+  clockwise quarter-turn on top of any PDF `/Rotate`; `crop_box` is in the
+  oriented frame; `deskew_deg` is the corrective OpenCV angle about the cropped
+  centre, matching `registration.angle_deg`.
+- **Reference pages stay raw.** Config boxes and anchor patches are authored in
+  reference-page points. The registration matrix maps reference pixels to
+  normalized target pixels, so cropping/rotating the target does not require
+  recomputing field boxes.
+- **Text pages are never flattened.** Orientation/crop are applied to the output
+  PDF with `/Rotate` and `/CropBox` after masking, so spans remain editable and
+  rules survive. Deskew is skipped on text pages; registration already moves
+  the boxes.
+- **Raster pages** are rendered, transformed, masked, and replaced at the
+  normalized size. Raster replacement remains deferred and reverse-ordered.
+- **Crop guard.** A detected crop is ignored when it would keep less than 5%
+  of the page (usually a stray mark) or more than 99.5% (nothing to trim).
+  `margin_pt` is added before clamping. After registration, if any configured
+  field would fall outside the cropped page, the crop is disabled for that page
+  and the fields are re-registered; the manifest carries a warning.
+- **Deskew sign.** Projection-profile search returns the corrective angle; a
+  page rotated `+3°` estimates about `-3°`, exactly what `_rotate_image` expects.
+- **Preview mapping.** Field rows carry `box_source` (raw input) and `box_target`
+  (normalized output). `review.html`, the workbench review crops and the
+  pipeline inspector use the matching box for each side.
 
 ## Known issues after the deskew work
 

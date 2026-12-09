@@ -20,6 +20,7 @@ def _text_config(samples: Path, tmp_path: Path) -> Path:
         "name": "text_roundtrip",
         "reference": {"pdf": str(samples / "form4471c.pdf"), "page": 1, "dpi": 150},
         "defaults": {"search_radius": 60, "min_anchor_score": 0.72, "font_family": "auto"},
+        "preprocess": {"auto_rotate": False, "crop": "off", "deskew": "off"},
         "fields": [
             {
                 "name": "holder_name",

@@ -311,7 +311,7 @@ def test_manifest_records_absolute_input_path_and_crop_loads(tmp_path: Path) -> 
     assert Path(rec["input_path"]).resolve() == pdf.resolve()
 
     fld = rec["fields"][0]
-    box = ",".join(str(v) for v in fld["box_target"])
+    box = ",".join(str(v) for v in fld.get("box_source", fld["box_target"]))
     crop = client.get(
         "/api/crop",
         params={"pdf": rec["input_path"], "page": 1, "box": box, "dpi": 200, "pad": 4},

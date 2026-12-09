@@ -18,7 +18,9 @@ from formmask_core.config import (
 )
 from formmask_core.manifest import write_manifest
 from formmask_core.render import (
+    apply_page_geometry,
     numpy_to_pil,
+    page_has_text_layer,
     page_rect_in_points,
     page_to_numpy,
     pdf_to_image_pdf,
@@ -26,7 +28,13 @@ from formmask_core.render import (
     pt_to_px,
     px_to_pt,
 )
-from formmask_core.schemas import PageMatch, PageTemplate, PageTransform, PiiCandidate
+from formmask_core.schemas import (
+    DESKEW_MIN_DEG,
+    PageMatch,
+    PageTemplate,
+    PageTransform,
+    PiiCandidate,
+)
 from formmask_core.stages import (
     Artifact,
     PipelineContext,
@@ -38,6 +46,7 @@ from formmask_core.stages import (
 __version__ = "0.2.0"
 
 __all__ = [
+    "DESKEW_MIN_DEG",
     "GENERATORS",
     "KINDS",
     "AnchorConfig",
@@ -57,11 +66,13 @@ __all__ = [
     "StageNotImplemented",
     "StageResult",
     "__version__",
+    "apply_page_geometry",
     "cache_dir",
     "ensure_cache",
     "file_digest",
     "load_config",
     "numpy_to_pil",
+    "page_has_text_layer",
     "page_rect_in_points",
     "page_to_numpy",
     "pdf_to_image_pdf",

@@ -20,7 +20,7 @@ packages/
   formmask-core/            config, PDF rendering, geometry, cache, manifest, stage contracts
   formmask-generators/      deterministic fake values and signatures
   formmask-registration/    ORB registration + anchor search
-  formmask-preprocess/      orientation, content crop, deskew (identity for now)
+  formmask-preprocess/      orientation, content crop, deskew, PageTransform
   formmask-ocr/             native text + optional OCR adapters (native only)
   formmask-pages/           page templates, rules, sequence mapping
   formmask-pii/             PII candidate detection (scaffold)
@@ -62,7 +62,9 @@ uv sync                    # creates .venv and installs the workspace + dev tool
 ```
 
 `uv sync` installs every workspace package in editable mode, plus `pytest`,
-`httpx`, `reportlab` and `ruff`.
+`httpx`, `reportlab`, `pytesseract` and `ruff`. Image-only orientation also
+needs the `tesseract` binary on `PATH`; without it those pages keep their
+original orientation.
 
 ## Quickstart
 
@@ -85,6 +87,8 @@ uv run formmask run --config ~/docs/acct/acct.yaml \
 ```
 
 Output: `<name>.masked.pdf` per input, `manifest.jsonl`, `review.html`.
+Pages are normalized by default (orientation, content crop, raster deskew);
+`preprocess.crop: off` / `deskew: off` keeps the original geometry.
 
 ## How it works
 
@@ -95,16 +99,20 @@ Output: `<name>.masked.pdf` per input, `manifest.jsonl`, `review.html`.
 2. **Page recognition** — native text is matched against `recognition.rules`,
    then the declared `sequence`, then the single-template v1 fallback. Pages
    that cannot be matched are recorded in the manifest and left untouched.
-3. **Per-page registration** — each target page is registered against the
-   reference page for its recognized page type. ORB +
-   `cv2.estimateAffinePartial2D` estimates a 4-DOF similarity (translation,
-   uniform scale, rotation). Measured on a 150-dpi scan: 0.1 px centre error for
+3. **Preprocessing** — each page gets a `PageTransform`:
+   clockwise quarter-turn orientation (native text direction, or optional
+   Tesseract OSD for image-only pages), content crop with `margin_pt`, and
+   raster deskew. Reference pages stay raw; field boxes and anchor patches are
+   still authored in reference-page points. Text pages are never rasterized:
+   orientation and crop are applied with PDF `/Rotate` and `/CropBox`, and
+   deskew is skipped (`formmask-preprocess`).
+4. **Per-page registration** — each target page, rendered in its normalized
+   frame, is registered against the reference page for its recognized page
+   type. ORB + `cv2.estimateAffinePartial2D` estimates a 4-DOF similarity
+   (translation, uniform scale, rotation). The matrix maps reference pixels to
+   normalized target pixels. Measured on a 150-dpi scan: 0.1 px centre error for
    shifts up to 80 px, 0.0001 scale error for ±3 %, ≤0.01° angle error
    (`formmask-registration`).
-4. **Deskew** — when the page arrives rotated, the raster is straightened by
-   that angle before any masking, so boxes stay axis-aligned.
-   `deskew: straighten` (default), `rotate-back` (restore the tilt afterwards),
-   or `off` (`formmask-masking`).
 5. **Masking, two paths** (`formmask-masking`)
    - **text layer**: redact the span with `fill=False`, re-insert at the original
      baseline with the same size/colour — form rules survive.
@@ -114,11 +122,14 @@ Output: `<name>.masked.pdf` per input, `manifest.jsonl`, `review.html`.
      signature unless the generator is `blank`.
 6. **Verification** — every page is checked: old values are asserted absent from
    the output text layer, and pixels changed outside field boxes are counted
-   (`changed_outside_fields`), normalizing for deskew.
+   (`changed_outside_fields`), normalizing the input through its
+   `PageTransform` before the pixel diff.
 7. **Manifest v2** — one JSONL record per document with a `pages` array,
-   per-page recognition/registration/verification, flattened fields for
-   review/workbench compatibility, boxes in PDF points, old/new values, anchor
-   scores, deskew angle and warnings (`formmask-pipeline`).
+   per-page preprocess/recognition/registration/verification, flattened fields
+   for review/workbench compatibility, boxes in PDF points, old/new values,
+   anchor scores, deskew angle and warnings (`formmask-pipeline`). Field rows
+   carry `box_ref` (reference), `box_target` (normalized output) and
+   `box_source` (raw input page) so previews can crop both PDFs correctly.
 
 ## Config
 
@@ -132,7 +143,11 @@ reference:
 defaults:
   search_radius: 60
   min_anchor_score: 0.72
+preprocess:
+  auto_rotate: true         # native text direction + optional Tesseract OSD
+  crop: content             # content | off
   deskew: straighten        # straighten | rotate-back | off
+  margin_pt: 6
 fields:
   - name: holder_name
     page: 1
@@ -235,10 +250,11 @@ formmask stage verify    --input doc.pdf --out out/run
 formmask stage pii       --input doc.pdf --page 1
 ```
 
-`recognize`, `register`, `locate`, `mask` and `verify` work on single pages and
-return JSON `StageResult` envelopes. `preprocess` is identity, `ocr` is native
-text only, and `pii` is a review scaffold. See `docs/architecture.md` for the
-stage table and roadmap.
+`preprocess`, `recognize`, `register`, `locate`, `mask` and `verify` work on
+single pages and return JSON `StageResult` envelopes. `ocr` is native text only
+and `pii` is a review scaffold. `stage preprocess` reports the detected
+orientation/crop/deskew and the normalized page size without writing a PDF. See
+`docs/architecture.md` for the stage table and roadmap.
 
 ## API and workbench
 
@@ -289,6 +305,9 @@ Vite on `http://localhost:5173`. See `apps/web/README.md`.
  "output":"statement.masked.pdf","seed":7,"page_count":4,
  "pages":[{"page":1,"page_type":"summary","status":"masked",
            "recognition":{"method":"rule","confidence":1.0},
+           "preprocess":{"rotation_deg":0,"crop_box":[66,39,310,749],
+                         "deskew_deg":0.0,"source_width":612,"source_height":792,
+                         "normalized_width":244,"normalized_height":710},
            "reference_page":1,
            "registration":{"inliers":0.98,"inlier_count":412,"inlier_ratio":0.98,
                            "scale":0.9999,"angle_deg":-0.01,"method":"similarity",
@@ -297,7 +316,8 @@ Vite on `http://localhost:5173`. See `apps/web/README.md`.
            "fields":[{"name":"holder_name","page":1,"page_type":"summary",
                       "reference_page":1,"kind":"text",
                       "box_ref":[218,186,420,204],
-                      "box_target":[218.1,186.2,420.0,204.0],
+                      "box_target":[152,147,354,165],
+                      "box_source":[218.1,186.2,420.0,204.0],
                       "old_text":"Kaleb Smith","new_text":"Jordan Alvarez",
                       "generator":"person_name","status":"replaced",
                       "anchor_score":null}],
@@ -339,10 +359,12 @@ Package-local tests live under `packages/<name>/tests/`; root `tests/` covers
 cross-package behavior. Coverage worth knowing about: text-path round-trip (old
 value gone, rules intact), scan-path ink masking, registration against a known
 affine, banded region redaction (signature gone, rule kept), signature
-replacement, deskew at 3° (straighten / rotate-back / off), config v2 parsing,
-multi-page routing/repeated page types/mixed text+raster order, per-page
-manifest verification, stage mask/verify, and that the served inline JS actually
-parses (`node --check`).
+replacement, transform map/unmap round-trips, crop/orientation detection,
+deskew at 3° (straighten / rotate-back / off), end-to-end page crop on text and
+raster pages, quarter-turn orientation correction, config v2 parsing, multi-page
+routing/repeated page types/mixed text+raster order, per-page manifest
+verification, stage mask/verify/preprocess, and that the served inline JS
+actually parses (`node --check`).
 
 The target architecture and remaining pipeline phases are in
 `docs/architecture.md`.
@@ -357,7 +379,11 @@ See `docs/NOTES.md`. The ones that matter in practice:
   original; the straight-page case is guarded by a test.
 - Page recognition uses native text and the declared rule/sequence order. Image
   pages need a `sequence`; OCR adapters and layout-similarity fallback are still
-  scaffolds. Preprocessing is identity, so crop/orientation are not normalized.
+  scaffolds.
+- Text-layer pages are never deskewed; applying it would require rasterization.
+  Their boxes already follow registration. Image-only orientation uses the
+  optional Tesseract OSD extra in `formmask-preprocess`; without it those pages
+  keep their original orientation.
 - Fields shared by repeated page types reuse one generated value. Add distinct
   per-page field definitions if a repeated page needs different values.
 - Blank fields are not detected as blank; a field with no old value is filled

@@ -1,11 +1,11 @@
 # formmask pipeline architecture
 
-Status: **multi-page orchestration landed**. `formmask run` now executes
-`DocumentPipeline`: native-text page recognition, per-page registration against
-the recognized page type's reference page, page-level masking, all-page
-verification and manifest v2. Preprocessing is still identity, OCR is native
-PyMuPDF extraction, layout fallback is not implemented, and PII remains a
-review scaffold.
+Status: **preprocessing and multi-page orchestration landed**. `formmask run`
+executes `DocumentPipeline`: per-page `PageTransform` (orientation, content
+crop, raster deskew), native-text page recognition, per-page registration
+against the recognized page type's reference page, page-level masking, all-page
+verification and manifest v2. OCR is native PyMuPDF extraction, layout fallback
+is not implemented, and PII remains a review scaffold.
 
 ## Package map
 
@@ -66,7 +66,7 @@ The registry lives in `formmask_pipeline.registry`:
 | Stage | Status | Purpose |
 |---|---|---|
 | `inspect` | working | page count, sizes, labels, text preview |
-| `preprocess` | identity | records `PageTransform`; detection is scaffolded |
+| `preprocess` | working | orientation, content crop, raster deskew, `PageTransform` |
 | `ocr` | native | PyMuPDF text/words; external OCR adapters scaffolded |
 | `recognize` | rules/order | text/regex rules, sequence fallback, single-template fallback |
 | `register` | working | ORB registration against the chosen reference page |
@@ -144,24 +144,37 @@ target page.
 ```
 Input PDF
   → inspect metadata/native text
-  → preprocess each page (identity today; records PageTransform)
+  → preprocess each page: orientation → content crop → raster deskew
   → OCR only when native text is missing and enabled (native text today)
   → recognize page type:
        rules → sequence → single-template fallback
   → resolve the matched reference page template
   → select v2 fields by page_type (v1 fields by page number; explicit page pins)
-  → register that target page to that reference page
+  → register the normalized target page to that reference page
   → resolve field boxes through registration and anchors
+       (box_target = normalized; box_source = raw input page)
   → mask the page with the text-layer or raster engine
+       text pages: edit in the raw frame, then apply /Rotate and /CropBox
+       raster pages: edit the normalized raster and replace the page
   → defer raster page replacement, then apply in reverse page order
   → verify every page (old text removed, pixels changed outside fields)
   → write output PDF, manifest v2, review assets
 ```
 
-`PageTransform` maps source page coordinates to the normalized page. The same
-transform must be used by previews, field boxes, masking and verification. In
-the current phase it is identity, so non-identity mapping remains a preprocess
-task.
+`PageTransform` maps source displayed-page coordinates (PDF points) to the
+normalized page with **rotate → crop → deskew** composition. Reference pages
+stay raw: config boxes and anchor patches remain reference-page points, and the
+registration matrix maps reference pixels to normalized target pixels. The same
+transform is used by registration, field-box mapping, previews and
+verification.
+
+Text pages are never flattened. Orientation and crop are applied with PDF
+`/Rotate` and `/CropBox` after masking; deskew stays off for text pages because
+it would require rasterization. Image-only pages use the raster path and are
+replaced with the normalized image. Orientation detection uses native text
+direction where available and the optional Tesseract OSD extra for image-only
+pages. If a detected crop would exclude a configured field, the page is
+re-registered without the crop so a blank field is never trimmed away.
 
 ## Manifest v2
 
@@ -179,7 +192,15 @@ task.
       "page_type": "summary",
       "status": "masked",
       "recognition": {"method": "rule", "confidence": 0.98, "candidates": []},
-      "preprocess": {"rotation_deg": 0, "crop_box": null, "deskew_deg": 0.0},
+      "preprocess": {
+        "rotation_deg": 0,
+        "crop_box": [66, 39, 310, 749],
+        "deskew_deg": 0.0,
+        "source_width": 612,
+        "source_height": 792,
+        "normalized_width": 244,
+        "normalized_height": 710
+      },
       "reference_page": 1,
       "registration": {
         "inliers": 0.94,
@@ -213,14 +234,17 @@ task.
 `pages` is the authoritative per-page record. The top-level `fields`,
 `registration`, `deskew`, `verify` and `warnings` keys remain for review,
 workbench and legacy consumers; `fields` is the flattened page field list.
-Every page, including unmatched and no-field pages, gets a record. Raster page
-replacements are deferred until all pages are prepared and then applied in
-reverse page order so page indices stay stable.
+Every page, including unmatched and no-field pages, gets a record and is
+normalized in the output. Field rows also carry `box_source` (the raw input
+page region used for before-crops), while `box_target` is the normalized output
+region. Raster page replacements are deferred until all pages are prepared and
+then applied in reverse page order so page indices stay stable.
 
 ## Feature roadmap
 
 1. **Config v2 + transforms** — shared schemas, v1 migration, box mapping tests.
-2. **Preprocessing** — orientation, crop, raster deskew, transform composition.
+2. **Preprocessing** — ✅ done: orientation, crop, raster deskew, transform
+   mapping, normalized-target registration, box_source/box_target previews.
 3. **Recognition + registration** — rule/layout/sequence matching, per-page
    registration against the matched reference page.
 4. **Multi-page orchestration** — ✅ done: page-level masking, safe raster page

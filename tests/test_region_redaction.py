@@ -50,6 +50,7 @@ def _config_for(tmp_path: Path, pdf: Path) -> Path:
         "name": "region_redaction",
         "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
         "defaults": {"search_radius": 60, "min_anchor_score": 0.72, "font_family": "auto"},
+        "preprocess": {"auto_rotate": False, "crop": "off", "deskew": "off"},
         "fields": [
             {
                 "name": "signature",
@@ -150,6 +151,7 @@ def test_region_real_text_page_keeps_rule_and_text_layer(tmp_path: Path) -> None
         "name": "region_real",
         "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
         "defaults": {"search_radius": 45, "min_anchor_score": 0.7, "font_family": "auto"},
+        "preprocess": {"auto_rotate": False, "crop": "off", "deskew": "off"},
         "fields": [
             {
                 "name": "signature",
@@ -256,6 +258,7 @@ def test_region_with_scribble_draws_replacement_signature(tmp_path: Path) -> Non
         "name": "sigdraw",
         "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
         "defaults": {"search_radius": 45, "min_anchor_score": 0.7, "font_family": "auto"},
+        "preprocess": {"auto_rotate": False, "crop": "off", "deskew": "off"},
         "fields": [
             {
                 "name": "signature",

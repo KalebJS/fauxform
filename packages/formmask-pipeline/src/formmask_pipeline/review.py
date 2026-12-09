@@ -43,16 +43,20 @@ def generate_review(out_dir: Path, input_dir: Path | None = None) -> Path:
         output_name = rec["output"]
         in_pdf = (input_dir or out_dir) / input_name
         out_pdf = out_dir / output_name
-        if not in_pdf.exists():
+        input_is_output = not in_pdf.exists()
+        if input_is_output:
             in_pdf = out_pdf
         fields = rec.get("fields", [])
         for fld in fields:
             page_index = fld.get("page", 1) - 1
-            box = fld.get("box_target", fld.get("box_ref", []))
-            if len(box) != 4:
+            box_target = fld.get("box_target", fld.get("box_ref", []))
+            box_source = fld.get("box_source", box_target)
+            if len(box_target) != 4:
                 continue
-            before = _crop_pdf_page(in_pdf, page_index, box, dpi=200)
-            after = _crop_pdf_page(out_pdf, page_index, box, dpi=200)
+            if len(box_source) != 4 or input_is_output:
+                box_source = box_target
+            before = _crop_pdf_page(in_pdf, page_index, box_source, dpi=200)
+            after = _crop_pdf_page(out_pdf, page_index, box_target, dpi=200)
             b64_before = base64.b64encode(before).decode("ascii")
             b64_after = base64.b64encode(after).decode("ascii")
             display_fld = dict(fld)

@@ -393,7 +393,7 @@ function fieldColor(status) {
   return '#455a64';
 }
 
-function drawOverlay(canvas, img, page) {
+function drawOverlay(canvas, img, page, boxKey, sizeKey) {
   if (!img.complete || !img.naturalWidth) return;
   const width = img.clientWidth;
   const height = img.clientHeight;
@@ -404,13 +404,14 @@ function drawOverlay(canvas, img, page) {
   const ctx = canvas.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
-  const sourceWidth = Number((page.preprocess && page.preprocess.source_width) || 612);
-  const sourceHeight = Number((page.preprocess && page.preprocess.source_height) || 792);
+  const preprocess = page.preprocess || {};
+  const sourceWidth = Number((sizeKey === 'normalized' ? preprocess.normalized_width : preprocess.source_width) || preprocess.source_width || 612);
+  const sourceHeight = Number((sizeKey === 'normalized' ? preprocess.normalized_height : preprocess.source_height) || preprocess.source_height || 792);
   const sx = width / sourceWidth;
   const sy = height / sourceHeight;
   const fields = page.fields || [];
   fields.forEach((field, index) => {
-    const box = field.box_target;
+    const box = field[boxKey] || field.box_source || field.box_target;
     if (!Array.isArray(box) || box.length !== 4) return;
     const selected = index === state.highlight;
     const color = fieldColor(field.status);
@@ -442,19 +443,11 @@ function drawOverlay(canvas, img, page) {
   });
 }
 
-function clearCanvas(canvas) {
-  const ctx = canvas.getContext('2d');
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-}
-
 function redrawOverlays() {
   const page = currentPage();
   if (!page) return;
-  const straightened = page.deskew && page.deskew.mode === 'straighten';
-  if (straightened) clearCanvas($('beforecanvas'));
-  else drawOverlay($('beforecanvas'), $('beforeimg'), page);
-  drawOverlay($('aftercanvas'), $('afterimg'), page);
+  drawOverlay($('beforecanvas'), $('beforeimg'), page, 'box_source', 'source');
+  drawOverlay($('aftercanvas'), $('afterimg'), page, 'box_target', 'normalized');
 }
 
 function renderDetail() {

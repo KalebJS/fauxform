@@ -6,19 +6,23 @@ import hashlib
 import json
 import time
 from dataclasses import dataclass, field
+from dataclasses import replace as dataclass_replace
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pymupdf
 
 from formmask_core import (
     Artifact,
     Config,
+    FieldConfig,
     PageMatch,
     PageTransform,
     PipelineContext,
     StageError,
     StageResult,
+    page_to_numpy,
 )
 from formmask_generators import ValueCache, seed_for
 from formmask_masking import (
@@ -36,7 +40,11 @@ from formmask_pipeline.routing import (
     fields_for_target_page,
     page_templates,
 )
-from formmask_preprocess import IdentityPreprocessor
+from formmask_preprocess import (
+    PreprocessResult,
+    apply_transform_to_image,
+    preprocess_page,
+)
 from formmask_registration import Registration, register_reference_to_target
 
 PLANNED_STAGE_ORDER = (
@@ -65,6 +73,7 @@ class PreparedPage:
     fields: list[ResolvedField] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     text_excerpt: str = ""
+    deskew: dict[str, Any] | None = None
 
 
 @dataclass
@@ -115,6 +124,92 @@ def _registration_dict(registration: Registration | None) -> dict[str, Any] | No
     return registration.to_dict()
 
 
+def _preprocess_result(
+    config: Config,
+    target_page: pymupdf.Page,
+) -> PreprocessResult:
+    return preprocess_page(
+        target_page,
+        config.preprocess,
+        dpi=config.reference_dpi,
+    )
+
+
+def normalized_target_image(
+    target_page: pymupdf.Page,
+    preprocess: PreprocessResult,
+    dpi: int,
+) -> np.ndarray:
+    """Render the target page in the frame registration and anchors use."""
+    image = page_to_numpy(target_page, dpi=dpi)
+    return apply_transform_to_image(image, preprocess.transform, dpi=dpi)
+
+
+def _fields_outside_page(
+    preprocess: PreprocessResult,
+    fields: list[ResolvedField],
+) -> list[str]:
+    width = preprocess.transform.normalized_width
+    height = preprocess.transform.normalized_height
+    if width is None or height is None:
+        return []
+    names = []
+    for resolved in fields:
+        x0, y0, x1, y1 = resolved.box
+        if x0 < -1.0 or y0 < -1.0 or x1 > width + 1.0 or y1 > height + 1.0:
+            names.append(resolved.field.name)
+    return names
+
+
+def _register_and_resolve(
+    config: Config,
+    reference_page: pymupdf.Page,
+    target_page: pymupdf.Page,
+    page_number: int,
+    config_dir: Path,
+    preprocess: PreprocessResult,
+    fields: list[FieldConfig],
+    page_type: str,
+    reference_number: int,
+) -> tuple[Registration, list[ResolvedField], list[str]]:
+    target_image = normalized_target_image(target_page, preprocess, config.reference_dpi)
+    registration = register_reference_to_target(
+        reference_page,
+        target_page,
+        config.reference_dpi,
+        tgt_image=target_image,
+    )
+    warnings: list[str] = []
+    if registration.warning:
+        warnings.append(registration.warning)
+    resolved: list[ResolvedField] = []
+    for field_config in fields:
+        box, score, warning = resolve_field_box(
+            field_config,
+            target_page,
+            config,
+            registration,
+            config_dir,
+            tgt_image=target_image,
+        )
+        if warning:
+            warnings.append(warning)
+        if box is None:
+            warnings.append(f"could not locate field {field_config.name}")
+            continue
+        resolved.append(
+            ResolvedField(
+                field=field_config,
+                box=box,
+                anchor_score=score,
+                page_type=page_type,
+                reference_page=reference_number,
+                box_source=preprocess.transform.unmap_box(box),
+            )
+        )
+    return registration, resolved, warnings
+
+
 def prepare_page(
     config: Config,
     reference_doc: pymupdf.Document,
@@ -125,6 +220,7 @@ def prepare_page(
 ) -> PreparedPage:
     """Recognize, register and locate fields for one target page."""
     templates = page_templates(config)
+    preprocess = _preprocess_result(config, target_page)
     text = NativeTextEngine().extract(target_page).text
     if page_type_override is not None:
         if config.page_template(page_type_override) is None:
@@ -148,9 +244,10 @@ def prepare_page(
     prepared = PreparedPage(
         page=page_number,
         match=match,
-        transform=IdentityPreprocessor().normalize(target_page, config.preprocess),
-        warnings=list(match.warnings),
+        transform=preprocess.transform,
+        warnings=list(preprocess.warnings) + list(match.warnings),
         text_excerpt=text.strip()[:240],
+        deskew=preprocess.deskew.to_manifest(page_number) if preprocess.raster else None,
     )
 
     if match.page_type is None:
@@ -178,38 +275,58 @@ def prepare_page(
         prepared.status = "no-fields"
         return prepared
 
-    registration = register_reference_to_target(
-        reference_doc[template.reference_page - 1],
+    reference_page = reference_doc[template.reference_page - 1]
+    registration, resolved, field_warnings = _register_and_resolve(
+        config,
+        reference_page,
         target_page,
-        config.reference_dpi,
+        page_number,
+        config_dir,
+        preprocess,
+        fields,
+        match.page_type,
+        template.reference_page,
     )
     prepared.registration = registration
-    if registration.warning:
-        prepared.warnings.append(registration.warning)
+    prepared.warnings.extend(field_warnings)
 
-    resolved: list[ResolvedField] = []
-    for field_config in fields:
-        box, score, warning = resolve_field_box(
-            field_config,
+    # A content crop must never cut through a configured field.  If it does,
+    # retry once without cropping rather than silently mask the wrong region.
+    outside = _fields_outside_page(preprocess, resolved) if preprocess.transform.crop_box else []
+    if outside:
+        prepared.warnings.append(
+            f"page {page_number}: content crop would exclude field(s) "
+            f"{', '.join(outside)}; leaving page geometry uncropped"
+        )
+        preprocess = preprocess_page(
             target_page,
+            dataclass_replace(config.preprocess, crop="off"),
+            dpi=config.reference_dpi,
+        )
+        prepared.warnings.extend(preprocess.warnings)
+        prepared.transform = preprocess.transform
+        prepared.deskew = (
+            preprocess.deskew.to_manifest(page_number) if preprocess.raster else None
+        )
+        registration, resolved, field_warnings = _register_and_resolve(
             config,
-            registration,
+            reference_page,
+            target_page,
+            page_number,
             config_dir,
+            preprocess,
+            fields,
+            match.page_type,
+            template.reference_page,
         )
-        if warning:
-            prepared.warnings.append(warning)
-        if box is None:
-            prepared.warnings.append(f"could not locate field {field_config.name}")
-            continue
-        resolved.append(
-            ResolvedField(
-                field=field_config,
-                box=box,
-                anchor_score=score,
-                page_type=match.page_type,
-                reference_page=template.reference_page,
+        prepared.registration = registration
+        prepared.warnings.extend(field_warnings)
+        still_outside = _fields_outside_page(preprocess, resolved)
+        if still_outside:
+            prepared.warnings.append(
+                f"page {page_number}: field(s) {', '.join(still_outside)} fall outside "
+                "the target page"
             )
-        )
 
     prepared.fields = resolved
     if not resolved:
@@ -273,9 +390,10 @@ class DocumentPipeline:
                 registration=page.registration,
                 page_type=page.match.page_type,
                 reference_page=page.reference_page,
+                transform=page.transform,
+                deskew=page.deskew,
             )
             for page in prepared_pages
-            if page.status == "ready" and page.registration is not None
         ]
 
         masked = mask_document(
@@ -301,9 +419,10 @@ class DocumentPipeline:
             warnings = list(prepared.warnings)
             if page_result is not None:
                 fields = page_result.fields
-                deskew = page_result.deskew
+                deskew = page_result.deskew or prepared.deskew
                 warnings.extend(page_result.warnings)
-                status = "masked"
+                if fields:
+                    status = "masked"
             outcomes.append(
                 PageOutcome(
                     page=prepared.page,
@@ -419,7 +538,16 @@ class DocumentPipeline:
                         "page": outcome.page,
                         "transform": outcome.transform.to_dict(),
                     },
-                    metrics={"identity": outcome.transform.is_identity},
+                    metrics={
+                        "identity": outcome.transform.is_identity,
+                        "rotation_deg": outcome.transform.rotation_deg,
+                        "crop_box": (
+                            list(outcome.transform.crop_box)
+                            if outcome.transform.crop_box is not None
+                            else None
+                        ),
+                        "deskew_deg": outcome.transform.deskew_deg,
+                    },
                 )
             )
             results.append(
@@ -593,6 +721,8 @@ def mask_page_stage(context: PipelineContext, page_type: str | None = None) -> S
                 registration=prepared.registration,
                 page_type=prepared.match.page_type,
                 reference_page=prepared.reference_page,
+                transform=prepared.transform,
+                deskew=prepared.deskew,
             )
         ],
         cache,
@@ -660,12 +790,18 @@ def _masked_from_record(record: dict[str, Any]) -> tuple[MaskedDocument, int]:
             page_number = int(page_record.get("page", 0))
             if page_number < 1:
                 continue
+            raw_transform = page_record.get("preprocess")
             page_result = PageMaskResult(
                 page=page_number,
                 page_type=page_record.get("page_type"),
                 reference_page=page_record.get("reference_page"),
                 fields=list(page_record.get("fields", [])),
                 deskew=page_record.get("deskew"),
+                transform=(
+                    PageTransform.from_dict(raw_transform)
+                    if raw_transform is not None
+                    else None
+                ),
             )
             masked.page_results[page_number - 1] = page_result
             masked.fields.extend(page_result.fields)

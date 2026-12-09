@@ -57,10 +57,17 @@ def register_reference_to_target(
     ref_page: pymupdf.Page,
     tgt_page: pymupdf.Page,
     dpi: int,
+    ref_image: np.ndarray | None = None,
+    tgt_image: np.ndarray | None = None,
 ) -> Registration:
-    """Compute 4-DOF similarity between reference and target pages."""
-    ref_img = page_to_numpy(ref_page, dpi=dpi)
-    tgt_img = page_to_numpy(tgt_page, dpi=dpi)
+    """Compute 4-DOF similarity between reference and target pages.
+
+    The matrix maps **reference pixels** to **normalized target pixels** at
+    ``dpi``.  Callers that preprocess the target (orientation, crop, deskew)
+    should pass the normalized ``tgt_image`` so the matrix stays in that frame.
+    """
+    ref_img = ref_image if ref_image is not None else page_to_numpy(ref_page, dpi=dpi)
+    tgt_img = tgt_image if tgt_image is not None else page_to_numpy(tgt_page, dpi=dpi)
     ref_gray = _to_gray(ref_img)
     tgt_gray = _to_gray(tgt_img)
 

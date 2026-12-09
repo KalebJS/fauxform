@@ -254,6 +254,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                     f"method={match.method} confidence={match.confidence:.3f} "
                     f"status={prepared.status}"
                 )
+                transform = prepared.transform
+                print(
+                    f"  preprocess: rotation={transform.rotation_deg} "
+                    f"crop={transform.crop_box} deskew={transform.deskew_deg:.2f} "
+                    f"size={transform.normalized_width:.1f}x{transform.normalized_height:.1f}"
+                )
                 if prepared.registration is not None:
                     reg = prepared.registration
                     print(

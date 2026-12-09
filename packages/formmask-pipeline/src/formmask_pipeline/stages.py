@@ -19,13 +19,17 @@ from formmask_masking import resolve_field_box
 from formmask_ocr import NativeTextEngine
 from formmask_pages import recognize_page
 from formmask_pii import RegexDetector
-from formmask_pipeline.document import mask_page_stage, verify_stage
+from formmask_pipeline.document import (
+    mask_page_stage,
+    normalized_target_image,
+    verify_stage,
+)
 from formmask_pipeline.routing import (
     fields_for_target_page,
     page_templates,
     reference_page_for,
 )
-from formmask_preprocess import IdentityPreprocessor
+from formmask_preprocess import preprocess_page
 from formmask_registration import register_reference_to_target
 
 
@@ -105,17 +109,49 @@ def stage_preprocess(context: PipelineContext, **options: Any) -> StageResult:
     preprocess_options = config.preprocess if config is not None else PreprocessConfig()
     page_number = context.resolve_page(1)
     with _open_page(context.input_path, page_number) as (_doc, page):
-        transform = IdentityPreprocessor().normalize(page, preprocess_options)
+        result = preprocess_page(page, preprocess_options)
         data = {
             "page": page_number,
-            "transform": transform.to_dict(),
+            "transform": result.transform.to_dict(),
             "page_size": [page.rect.width, page.rect.height],
+            "normalized_size": [
+                result.transform.normalized_width,
+                result.transform.normalized_height,
+            ],
+            "raster": result.raster,
+            "orientation": {
+                "rotation_deg": result.orientation.rotation_deg,
+                "confidence": result.orientation.confidence,
+                "method": result.orientation.method,
+            },
+            "crop": {
+                "box": list(result.crop.box) if result.crop.box is not None else None,
+                "coverage": result.crop.coverage,
+                "method": result.crop.method,
+            },
+            "deskew": {
+                "mode": result.deskew.mode,
+                "angle_deg": result.deskew.angle_deg,
+                "applied_deg": result.deskew.applied_deg,
+                "method": result.deskew.method,
+            },
         }
     return StageResult(
         stage="preprocess",
         ok=True,
         data=data,
-        metrics={"identity": transform.is_identity},
+        metrics={
+            "identity": result.transform.is_identity,
+            "raster": result.raster,
+            "rotation_deg": result.transform.rotation_deg,
+            "crop_box": list(result.transform.crop_box)
+            if result.transform.crop_box is not None
+            else None,
+            "crop_coverage": result.crop.coverage,
+            "deskew_deg": result.deskew.angle_deg,
+            "deskew_applied_deg": result.deskew.applied_deg,
+        },
+        warnings=list(result.warnings),
     )
 
 
@@ -175,10 +211,22 @@ def stage_register(context: PipelineContext, **options: Any) -> StageResult:
     try:
         tgt_doc = pymupdf.open(str(context.input_path))
         try:
+            target_page = tgt_doc[page_number - 1]
+            preprocess = preprocess_page(
+                target_page,
+                config.preprocess,
+                dpi=config.reference_dpi,
+            )
+            target_image = normalized_target_image(
+                target_page,
+                preprocess,
+                config.reference_dpi,
+            )
             registration = register_reference_to_target(
                 ref_doc[reference_page - 1],
-                tgt_doc[page_number - 1],
+                target_page,
                 config.reference_dpi,
+                tgt_image=target_image,
             )
         finally:
             tgt_doc.close()
@@ -189,6 +237,7 @@ def stage_register(context: PipelineContext, **options: Any) -> StageResult:
         "page": page_number,
         "page_type": page_type,
         "reference_page": reference_page,
+        "preprocess": preprocess.transform.to_dict(),
         "inlier_ratio": registration.inlier_ratio,
         "inliers": registration.inliers,
         "scale": registration.scale,
@@ -208,7 +257,8 @@ def stage_register(context: PipelineContext, **options: Any) -> StageResult:
             "angle_deg": registration.angle_deg,
             "method": registration.method,
         },
-        warnings=[registration.warning] if registration.warning else [],
+        warnings=list(preprocess.warnings)
+        + ([registration.warning] if registration.warning else []),
     )
 
 
@@ -230,15 +280,26 @@ def stage_locate(context: PipelineContext, **options: Any) -> StageResult:
         tgt_doc = pymupdf.open(str(context.input_path))
         try:
             target_page = tgt_doc[page_number - 1]
+            preprocess = preprocess_page(
+                target_page,
+                config.preprocess,
+                dpi=config.reference_dpi,
+            )
+            target_image = normalized_target_image(
+                target_page,
+                preprocess,
+                config.reference_dpi,
+            )
             registration = register_reference_to_target(
                 ref_doc[reference_page - 1],
                 target_page,
                 config.reference_dpi,
+                tgt_image=target_image,
             )
             fields = fields_for_target_page(config, page_number, page_type)
 
             rows = []
-            warnings = []
+            warnings = list(preprocess.warnings)
             for field in fields:
                 box, score, warning = resolve_field_box(
                     field,
@@ -246,12 +307,14 @@ def stage_locate(context: PipelineContext, **options: Any) -> StageResult:
                     config,
                     registration,
                     config_dir,
+                    tgt_image=target_image,
                 )
                 rows.append(
                     {
                         "name": field.name,
                         "page_type": field.page_type,
                         "box": box,
+                        "box_source": preprocess.transform.unmap_box(box) if box else None,
                         "anchor_score": score,
                         "warning": warning,
                     }
@@ -266,7 +329,12 @@ def stage_locate(context: PipelineContext, **options: Any) -> StageResult:
     return StageResult(
         stage="locate",
         ok=True,
-        data={"page": page_number, "page_type": page_type, "fields": rows},
+        data={
+            "page": page_number,
+            "page_type": page_type,
+            "preprocess": preprocess.transform.to_dict(),
+            "fields": rows,
+        },
         metrics={
             "field_count": len(rows),
             "resolved": sum(1 for row in rows if row["box"] is not None),

@@ -31,7 +31,7 @@ uv sync        # creates .venv, installs every workspace package plus dev tools
 - `packages/formmask-core/src/formmask_core/` — config parsing (v1 + v2), PDF rendering, point/pixel geometry, cache, manifest writing, shared `schemas.py` and `stages.py` contracts.
 - `packages/formmask-generators/src/formmask_generators/values.py` — deterministic values, `ValueCache`, `seed_for`, procedural signatures.
 - `packages/formmask-registration/src/formmask_registration/registration.py` — ORB + RANSAC similarity; `anchors.py` — NCC anchor search.
-- `packages/formmask-preprocess/` — identity preprocessor now; orientation/crop/deskew stubs for the normalization phase.
+- `packages/formmask-preprocess/` — orientation (native text direction + optional Tesseract OSD), content crop, projection deskew, and `PageTransform` mapping/application to PDF pages and rasters.
 - `packages/formmask-ocr/` — native PyMuPDF extraction; Tesseract/RapidOCR adapters are optional extras.
 - `packages/formmask-pages/` — page templates, rule/sequence recognition, layout fallback stub.
 - `packages/formmask-pii/` — regex candidates, optional Presidio stub, PII→generator mapping.
@@ -56,7 +56,8 @@ layout, then run `uv lock && uv sync`.
 
 ## Non-obvious rules
 
-- Config boxes and `anchor.search` are **PDF points, top-left origin, y down**. The registration matrix is **pixels at `reference.dpi`**; convert with `formmask_core.render.pt_to_px`/`px_to_pt` around `Registration.apply`. Unit errors are invisible with identity registration and scale offsets by `dpi/72` otherwise.
+- Config boxes and `anchor.search` are **PDF points, top-left origin, y down**. The registration matrix is **reference pixels → normalized target pixels at `reference.dpi`**; convert with `formmask_core.render.pt_to_px`/`px_to_pt` around `Registration.apply`. Unit errors are invisible with identity registration and scale offsets by `dpi/72` otherwise.
+- `PageTransform` composition is **rotate → crop → deskew**. `rotation_deg` is an extra clockwise quarter-turn on top of PDF `/Rotate`; `crop_box` is in the oriented frame; `deskew_deg` is the corrective OpenCV angle. Reference pages stay raw; field rows carry `box_ref`, normalized `box_target`, and raw-input `box_source` for previews. Text pages are never deskewed or flattened: apply `/Rotate`/`/CropBox` after masking. Image-only orientation uses the optional `pytesseract` extra plus a local Tesseract binary.
 - `anchor.search` is `[x, y, width, height]`, not `[x0, y0, x1, y1]`. Anchor patches resolve against the config file's directory, but `reference.pdf` resolves against the process cwd — run from the repo root or use absolute reference paths.
 - Text-layer pages must not be flattened: redact spans with `fill=False` and re-insert at the original span origin/size/font. A `region` field may add a local patch, but never a full-page image. White fills or `text=` redaction destroy form rules.
 - Image-only pages: 300 dpi ink-mask + `cv2.inpaint`; never erase with a filled rectangle. On text pages, `region` uses rule-aware banded redaction (`erase_graphics: bands|touched|none`).
@@ -67,8 +68,8 @@ layout, then run `uv lock && uv sync`.
 - `formmask anchors --auto` assigns missing anchors before cropping and updates the parsed YAML in place, so optional keys survive. Anchors are cropped from each field's reference page (`page_type` template or `config.reference_page`), not always page 1.
 - `formmask review --out DIR` resolves before-crops from `DIR`; if inputs lived elsewhere, rerun with `run --review` or before/after crops will be identical.
 - Config v2 (`reference.pages`, `recognition`, `preprocess`, `page_type` fields) is now executed by `DocumentPipeline`. v1 configs synthesize a `page_1` template; v2 fields without an explicit `page` apply to every page of their `page_type`, while an explicit `page` pins the field to that target page.
-- Manifest v2: `pages` is a per-page array and `page_count` is the integer count. Top-level `fields` is the flattened page field list kept for review/workbench compatibility; `registration`, `deskew` and `verify` also have top-level compatibility views. Field rows use the actual target page in `page`, plus `page_type` and `reference_page`.
-- Every stage returns `formmask_core.StageResult` with `data`, `metrics`, `warnings`, `artifacts`, `elapsed_s` and `error`. Use `formmask stage NAME` to run one stage; `mask` writes `<stem>.page<N>.masked.pdf`, `verify` reads a run's `manifest.jsonl`. Preprocess is identity, OCR is native text only, and PII remains a review scaffold.
+- Manifest v2: `pages` is a per-page array and `page_count` is the integer count. Top-level `fields` is the flattened page field list kept for review/workbench compatibility; `registration`, `deskew` and `verify` also have top-level compatibility views. Field rows use the actual target page in `page`, plus `page_type` and `reference_page`; boxes are `box_ref` (reference), `box_target` (normalized output) and `box_source` (raw input).
+- Every stage returns `formmask_core.StageResult` with `data`, `metrics`, `warnings`, `artifacts`, `elapsed_s` and `error`. Use `formmask stage NAME` to run one stage; `mask` writes `<stem>.page<N>.masked.pdf`, `verify` reads a run's `manifest.jsonl`. Preprocess reports orientation/crop/deskew and normalized size, OCR is native text only, and PII remains a review scaffold.
 - Stage registry lives in `formmask_pipeline.registry`; keep the CLI and future API on that registry rather than reimplementing stage calls. The multi-page plan and stage table are in `docs/architecture.md`.
 
 ## Workbench

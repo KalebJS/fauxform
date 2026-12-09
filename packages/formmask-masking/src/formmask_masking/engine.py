@@ -14,8 +14,16 @@ import numpy as np
 import pymupdf
 from PIL import Image, ImageDraw, ImageFont
 
+from formmask_core import DESKEW_MIN_DEG, PageTransform
 from formmask_core.config import Config, FieldConfig
-from formmask_core.render import page_to_numpy, pixmap_to_numpy, pt_to_px, px_to_pt
+from formmask_core.render import (
+    apply_page_geometry,
+    page_has_text_layer,
+    page_to_numpy,
+    pixmap_to_numpy,
+    pt_to_px,
+    px_to_pt,
+)
 from formmask_generators import ValueCache, generate_value, make_signature_image, seed_for
 from formmask_registration import Registration, search_anchor
 
@@ -29,6 +37,7 @@ class ResolvedField:
     anchor_score: float | None = None
     page_type: str | None = None
     reference_page: int | None = None
+    box_source: list[float] | None = None
 
 
 @dataclass
@@ -37,9 +46,11 @@ class PageJob:
 
     page_index: int
     fields: list[ResolvedField]
-    registration: Registration
+    registration: Registration | None = None
     page_type: str | None = None
     reference_page: int | None = None
+    transform: PageTransform | None = None
+    deskew: dict[str, Any] | None = None
 
 
 @dataclass
@@ -53,6 +64,8 @@ class PageMaskResult:
     deskew: dict[str, Any] | None = None
     image: Image.Image | None = None
     raster: bool = False
+    transform: PageTransform | None = None
+    page_size: tuple[float, float] | None = None
     warnings: list[str] = dc_field(default_factory=list)
 
 
@@ -119,8 +132,20 @@ def find_span(page: pymupdf.Page, text: str) -> dict[str, Any] | None:
     return None
 
 
-def page_has_text_layer(page: pymupdf.Page) -> bool:
-    return len(page.get_text().strip()) > 0
+def _display_box_to_text_frame(page: pymupdf.Page, box: list[float]) -> list[float]:
+    """Convert a displayed-page box to PyMuPDF's unrotated text frame."""
+    if int(page.rotation) % 360 == 0:
+        return [float(value) for value in box]
+    mapped = pymupdf.Rect(box) * page.derotation_matrix
+    return [float(mapped.x0), float(mapped.y0), float(mapped.x1), float(mapped.y1)]
+
+
+def _patch_for_text_frame(page: pymupdf.Page, patch: Image.Image) -> Image.Image:
+    """Rotate a displayed-frame patch back into the page's text frame."""
+    rotation = int(page.rotation) % 360
+    if rotation == 0:
+        return patch
+    return patch.rotate(rotation, expand=True, resample=Image.Resampling.BICUBIC)
 
 
 def _pil_font(size: float) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
@@ -213,6 +238,8 @@ def _raster_inpaint_and_draw(
     font_size_pt: float | None = None,
 ) -> np.ndarray:
     """Apply ink-mask inpaint and draw replacement text on a full-page RGB image."""
+    if page_img is None or page_img.size == 0:
+        return page_img
     img = page_img.copy()
     H, W = img.shape[:2]
     gray = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
@@ -304,17 +331,23 @@ def _paste_overlay_image(
     return np.array(pil.convert("RGB"))
 
 
-def _replace_page_with_image(doc: pymupdf.Document, page_index: int, image: Image.Image) -> None:
+def _replace_page_with_image(
+    doc: pymupdf.Document,
+    page_index: int,
+    image: Image.Image,
+    page_size: tuple[float, float] | None = None,
+) -> None:
     """Replace a page in doc with a new page containing only the given image."""
     page = doc[page_index]
-    rect = page.rect
+    width, height = page_size or (page.rect.width, page.rect.height)
+    rect = pymupdf.Rect(0.0, 0.0, width, height)
     bio = io.BytesIO()
     image.save(bio, format="PNG")
     img_bytes = bio.getvalue()
 
     # Insert new page after, then delete old to preserve order.
     new_index = page_index + 1
-    new_page = doc.new_page(width=rect.width, height=rect.height, pno=new_index)
+    new_page = doc.new_page(width=width, height=height, pno=new_index)
     new_page.insert_image(rect, stream=img_bytes)
     doc.delete_page(page_index)
 
@@ -325,27 +358,35 @@ def _resolve_box(
     config: Config,
     registration: Registration,
     config_dir: Path,
+    tgt_image: np.ndarray | None = None,
 ) -> tuple[list[float] | None, float | None, str | None]:
-    """Return target box in points, anchor score, warning.
+    """Return the normalized target box in points, anchor score and warning.
 
-    Score is ``None`` for absolute boxes because no anchor matching happened.
+    The registration matrix maps reference pixels to normalized target pixels,
+    so absolute boxes are mapped corner-by-corner and reduced to their
+    axis-aligned bounds.  Score is ``None`` for absolute boxes because no
+    anchor matching happened.
     """
     if field.anchor is None:
-        # Map absolute reference box through registration.  The registration
-        # matrix is estimated on pixels, so convert in and out of pixel space;
-        # feeding it points silently scales the offset by dpi/72.
-        scale = max(registration.scale, 0.001)
         dpi = config.reference_dpi
-        x0, y0 = registration.apply(pt_to_px(field.box[0], dpi), pt_to_px(field.box[1], dpi))
-        x1, y1 = registration.apply(pt_to_px(field.box[2], dpi), pt_to_px(field.box[3], dpi))
-        x0, y0 = px_to_pt(x0, dpi), px_to_pt(y0, dpi)
-        x1, y1 = px_to_pt(x1, dpi), px_to_pt(y1, dpi)
-        # Enforce positive width/height by scaling sizes.
-        cx = (x0 + x1) / 2
-        cy = (y0 + y1) / 2
-        hw = (field.box[2] - field.box[0]) / 2 * scale
-        hh = (field.box[3] - field.box[1]) / 2 * scale
-        return [cx - hw, cy - hh, cx + hw, cy + hh], None, None
+        corners = [
+            (field.box[0], field.box[1]),
+            (field.box[2], field.box[1]),
+            (field.box[2], field.box[3]),
+            (field.box[0], field.box[3]),
+        ]
+        mapped = [
+            registration.apply(pt_to_px(x, dpi), pt_to_px(y, dpi))
+            for x, y in corners
+        ]
+        xs = [point[0] for point in mapped]
+        ys = [point[1] for point in mapped]
+        return [
+            px_to_pt(min(xs), dpi),
+            px_to_pt(min(ys), dpi),
+            px_to_pt(max(xs), dpi),
+            px_to_pt(max(ys), dpi),
+        ], None, None
 
     search_radius = int(config.get_default("search_radius", 60))
     min_score = float(config.get_default("min_anchor_score", 0.72))
@@ -358,6 +399,7 @@ def _resolve_box(
         config_dir,
         search_radius=search_radius,
         min_anchor_score=min_score,
+        tgt_image=tgt_image,
     )
     return box, score, warn
 
@@ -368,9 +410,17 @@ def resolve_field_box(
     config: Config,
     registration: Registration,
     config_dir: Path,
+    tgt_image: np.ndarray | None = None,
 ) -> tuple[list[float] | None, float | None, str | None]:
     """Public field-box resolver used by stage harnesses and the pipeline."""
-    return _resolve_box(field, tgt_page, config, registration, config_dir)
+    return _resolve_box(
+        field,
+        tgt_page,
+        config,
+        registration,
+        config_dir,
+        tgt_image=tgt_image,
+    )
 
 
 def _redact_spans_in_box(page: pymupdf.Page, box: list[float]) -> bool:
@@ -481,6 +531,7 @@ def _redact_region_bands(
     erase_graphics: str,
     dpi: int = 300,
     font_size_pt: float | None = None,
+    render_box: list[float] | None = None,
 ) -> None:
     """Erase the inside of a region field while keeping crossing rules."""
     rect = pymupdf.Rect(box)
@@ -507,15 +558,20 @@ def _redact_region_bands(
     # Always paste a local, inpainted raster patch over the whole box. This
     # covers any 1-2 px slivers left at band edges and guarantees the visual
     # result even if a path object survived.
-    patch = _raster_box_patch(page, box, "", box[3], dpi=dpi, font_size_pt=font_size_pt)
+    patch = _raster_box_patch(
+        page,
+        render_box or box,
+        "",
+        (render_box or box)[3],
+        dpi=dpi,
+        font_size_pt=font_size_pt,
+    )
+    patch = _patch_for_text_frame(page, patch)
     bio = io.BytesIO()
     patch.save(bio, format="PNG")
     page.insert_image(rect, stream=bio.getvalue())
 
 
-
-
-DESKEW_MIN_DEG = 0.15
 
 
 def _rotate_image(img: np.ndarray, angle_deg: float) -> np.ndarray:
@@ -541,6 +597,49 @@ def _rotate_box(box: list[float], angle_deg: float, cx: float, cy: float) -> lis
     )
     t = cv2.transform(corners, m).reshape(-1, 2)
     return [float(t[:, 0].min()), float(t[:, 1].min()), float(t[:, 0].max()), float(t[:, 1].max())]
+
+
+_ROTATE_CODES = {
+    90: cv2.ROTATE_90_CLOCKWISE,
+    180: cv2.ROTATE_180,
+    270: cv2.ROTATE_90_COUNTERCLOCKWISE,
+}
+
+
+def _rotate_quarter(image: np.ndarray, rotation_deg: int) -> np.ndarray:
+    rotation = int(rotation_deg) % 360
+    if rotation == 0:
+        return image
+    code = _ROTATE_CODES.get(rotation)
+    if code is None:
+        raise ValueError(f"rotation must be 0/90/180/270, got {rotation_deg!r}")
+    return cv2.rotate(image, code)
+
+
+def _apply_transform_to_image(
+    image: np.ndarray,
+    transform: PageTransform,
+    dpi: int,
+) -> np.ndarray:
+    """Mirror of the preprocess image transform used by the raster path."""
+    if transform.is_identity:
+        return image
+    result = _rotate_quarter(image, transform.rotation_deg)
+    if transform.crop_box is not None:
+        height, width = result.shape[:2]
+        x0 = int(round(pt_to_px(transform.crop_box[0], dpi)))
+        y0 = int(round(pt_to_px(transform.crop_box[1], dpi)))
+        x1 = int(round(pt_to_px(transform.crop_box[2], dpi)))
+        y1 = int(round(pt_to_px(transform.crop_box[3], dpi)))
+        x0 = max(0, min(width, x0))
+        y0 = max(0, min(height, y0))
+        x1 = max(x0, min(width, x1))
+        y1 = max(y0, min(height, y1))
+        if x1 > x0 and y1 > y0:
+            result = result[y0:y1, x0:x1]
+    if abs(transform.deskew_deg) >= DESKEW_MIN_DEG:
+        result = _rotate_image(result, transform.deskew_deg)
+    return np.ascontiguousarray(result)
 
 
 def _deskew_mode(config) -> str:
@@ -591,7 +690,9 @@ def _raster_box_patch(
     font_size_pt: float | None = None,
 ) -> Image.Image:
     """Render only ``box``, erase existing ink, draw ``text``, and return a PIL image."""
-    rect = pymupdf.Rect(box)
+    rect = pymupdf.Rect(box) & page.rect
+    if rect.is_empty:
+        return Image.new("RGB", (1, 1), "white")
     matrix = pymupdf.Matrix(dpi / 72.0, dpi / 72.0)
     pix = page.get_pixmap(matrix=matrix, clip=rect)
     patch = pixmap_to_numpy(pix)
@@ -687,8 +788,15 @@ def process_field_text_layer(
     warnings: list[str],
     dpi: int = 300,
 ) -> dict[str, Any]:
-    """Apply masking for one field on a text-layer page; return manifest row."""
-    old_text = page.get_textbox(pymupdf.Rect(box)).strip()
+    """Apply masking for one field on a text-layer page; return manifest row.
+
+    ``box`` is in the page's displayed frame.  PyMuPDF text and redaction APIs
+    expect the unrotated text frame, so boxes are converted before text
+    lookups and mapped back for patches.
+    """
+    display_box = [float(value) for value in box]
+    text_box = _display_box_to_text_frame(page, display_box)
+    old_text = page.get_textbox(pymupdf.Rect(text_box)).strip()
     value = generate_value(field.name, field.generator, cache, old_text=old_text)
     status = "unknown"
     new_text = ""
@@ -697,15 +805,23 @@ def process_field_text_layer(
     if field.kind == "text":
         ok = False
         if old_text:
-            ok = _mask_text_path(page, box, old_text, value)
+            ok = _mask_text_path(page, text_box, old_text, value)
         if ok:
             status = "replaced"
             new_text = value
         else:
-            patch = _raster_box_patch(page, box, value, box[3], dpi=dpi, font_size_pt=field.font_size_pt)
+            patch = _raster_box_patch(
+                page,
+                display_box,
+                value,
+                display_box[3],
+                dpi=dpi,
+                font_size_pt=field.font_size_pt,
+            )
+            patch = _patch_for_text_frame(page, patch)
             bio = io.BytesIO()
             patch.save(bio, format="PNG")
-            page.insert_image(pymupdf.Rect(box), stream=bio.getvalue())
+            page.insert_image(pymupdf.Rect(text_box), stream=bio.getvalue())
             status = "replaced-raster"
             new_text = value
             raster_fallback = True
@@ -713,17 +829,25 @@ def process_field_text_layer(
     elif field.kind == "blank":
         ok = False
         if old_text:
-            ok = _mask_text_path(page, box, old_text, "")
+            ok = _mask_text_path(page, text_box, old_text, "")
         if not ok:
-            ok = _redact_spans_in_box(page, box)
+            ok = _redact_spans_in_box(page, text_box)
         if ok:
             status = "erased"
             new_text = ""
         else:
-            patch = _raster_box_patch(page, box, "", box[3], dpi=dpi, font_size_pt=field.font_size_pt)
+            patch = _raster_box_patch(
+                page,
+                display_box,
+                "",
+                display_box[3],
+                dpi=dpi,
+                font_size_pt=field.font_size_pt,
+            )
+            patch = _patch_for_text_frame(page, patch)
             bio = io.BytesIO()
             patch.save(bio, format="PNG")
-            page.insert_image(pymupdf.Rect(box), stream=bio.getvalue())
+            page.insert_image(pymupdf.Rect(text_box), stream=bio.getvalue())
             status = "erased-raster"
             new_text = ""
             raster_fallback = True
@@ -731,14 +855,15 @@ def process_field_text_layer(
     elif field.kind == "region":
         _redact_region_bands(
             page,
-            box,
+            text_box,
             field.erase_graphics,
             dpi=dpi,
             font_size_pt=field.font_size_pt,
+            render_box=display_box,
         )
-        png = _signature_png(field, cache, box, dpi=dpi)
+        png = _signature_png(field, cache, text_box, dpi=dpi)
         if png:
-            page.insert_image(pymupdf.Rect(box), stream=png)
+            page.insert_image(pymupdf.Rect(text_box), stream=png)
             status = "replaced-signature"
         else:
             status = "erased"
@@ -746,7 +871,7 @@ def process_field_text_layer(
     elif field.kind == "overlay_image":
         image_path = Path(field.generator.get("image", ""))
         if image_path.exists():
-            page.insert_image(pymupdf.Rect(box), filename=str(image_path))
+            page.insert_image(pymupdf.Rect(text_box), filename=str(image_path))
             status = "overlay"
             new_text = value
         else:
@@ -758,7 +883,7 @@ def process_field_text_layer(
         "page": field.page,
         "kind": field.kind,
         "box_ref": field.box,
-        "box_target": box,
+        "box_target": display_box,
         "old_text": old_text,
         "new_text": new_text,
         "generator": field.generator.get("type", "blank"),
@@ -778,14 +903,17 @@ def mask_page(
     resolved_fields: list[ResolvedField],
     cache: ValueCache,
     config: Config,
-    registration: Registration,
+    registration: Registration | None = None,
     page_type: str | None = None,
     reference_page: int | None = None,
     dpi: int = 300,
+    transform: PageTransform | None = None,
+    deskew: dict[str, Any] | None = None,
 ) -> PageMaskResult:
-    """Apply one page's fields and return its masking result.
+    """Apply one page's fields and normalization, returning its result.
 
-    Text-layer pages are edited in PDF space.  Image-only pages return a new
+    Text-layer pages are edited in the page's original text frame and then
+    normalized with ``/Rotate``/``/CropBox``.  Image-only pages return a new
     full-page raster; the caller replaces the page after every page has been
     prepared so document page indices stay stable during the loop.
     """
@@ -794,15 +922,20 @@ def mask_page(
         page=page_index + 1,
         page_type=page_type,
         reference_page=reference_page,
+        transform=transform,
     )
-    if not resolved_fields:
-        return result
+    has_transform = transform is not None and not transform.is_identity
 
     if page_has_text_layer(page):
+        if transform is not None and abs(transform.deskew_deg) >= DESKEW_MIN_DEG:
+            result.warnings.append(
+                f"page {page_index + 1}: deskew is not applied to text-layer pages"
+            )
         for resolved in resolved_fields:
+            source_box = resolved.box_source if resolved.box_source is not None else resolved.box
             row = process_field_text_layer(
                 resolved.field,
-                resolved.box,
+                source_box,
                 cache,
                 page,
                 result.warnings,
@@ -812,62 +945,105 @@ def mask_page(
             row["page_type"] = page_type
             row["reference_page"] = reference_page
             row["anchor_score"] = resolved.anchor_score
+            row["box_target"] = list(resolved.box)
+            row["box_source"] = list(source_box)
             result.fields.append(row)
+        if has_transform:
+            apply_page_geometry(page, transform)
+        result.page_size = (page.rect.width, page.rect.height)
         return result
 
     # Image-only pages: full-page raster path.
     page_img = page_to_numpy(page, dpi=dpi)
-    angle = float(registration.angle_deg or 0.0)
-    mode = _deskew_mode(config) if abs(angle) >= DESKEW_MIN_DEG else "off"
-    cx, cy = page.rect.width / 2.0, page.rect.height / 2.0
-    field_boxes = [(item.field, item.box, item.anchor_score) for item in resolved_fields]
+    legacy = transform is None
+    mode = "off"
+    angle = 0.0
+    applied = 0.0
 
-    if mode in ("straighten", "rotate-back"):
-        # Undo the page's rotation so every box is axis-aligned again.
+    if legacy:
+        angle = float(registration.angle_deg or 0.0) if registration is not None else 0.0
+        mode = _deskew_mode(config) if abs(angle) >= DESKEW_MIN_DEG else "off"
+        applied = angle
+    else:
+        if deskew is not None:
+            mode = str(deskew.get("mode") or "off")
+            angle = float(deskew.get("angle_deg") or 0.0)
+            applied = float(transform.deskew_deg or 0.0)
+        elif abs(transform.deskew_deg) >= DESKEW_MIN_DEG:
+            mode = _deskew_mode(config)
+            angle = float(transform.deskew_deg)
+            applied = angle
+        if mode in ("straighten", "rotate-back") and abs(applied) < DESKEW_MIN_DEG:
+            mode = "off"
+
+    if has_transform:
+        page_img = _apply_transform_to_image(page_img, transform, dpi)
+    elif legacy and mode in ("straighten", "rotate-back"):
+        # Legacy callers pass a raw image and expect the engine to deskew it.
         page_img = _rotate_image(page_img, angle)
-        # Rotating the mapped box and taking its bounds inflates the box
-        # (a tilted 202x18 rect becomes ~202x29), which then feeds a too-large
-        # font size to the raster text measurement.  The deskewed frame is
-        # pure translation+scale, so keep the rotated centre and restore the
-        # exact reference size x scale.
+
+    page_width = (
+        float(transform.normalized_width)
+        if transform is not None and transform.normalized_width is not None
+        else page.rect.width
+    )
+    page_height = (
+        float(transform.normalized_height)
+        if transform is not None and transform.normalized_height is not None
+        else page.rect.height
+    )
+    cx, cy = page_width / 2.0, page_height / 2.0
+    field_boxes = [
+        (item.field, item.box, item.anchor_score, item.box_source)
+        for item in resolved_fields
+    ]
+
+    if legacy and mode in ("straighten", "rotate-back") and registration is not None:
+        # Rotating the mapped box and taking its bounds inflates the box, which
+        # feeds a too-large font size to the raster text measurement.  Keep
+        # the rotated centre but restore the reference size x scale.
         resized = []
-        for field, box, score in field_boxes:
+        for field, box, score, source_box in field_boxes:
             rotated_box = _rotate_box(box, angle, cx, cy)
             box_w = (field.box[2] - field.box[0]) * registration.scale
             box_h = (field.box[3] - field.box[1]) * registration.scale
-            rcx, rcy = (rotated_box[0] + rotated_box[2]) / 2.0, (
-                rotated_box[1] + rotated_box[3]
-            ) / 2.0
+            rcx = (rotated_box[0] + rotated_box[2]) / 2.0
+            rcy = (rotated_box[1] + rotated_box[3]) / 2.0
             resized.append(
                 (
                     field,
                     [rcx - box_w / 2, rcy - box_h / 2, rcx + box_w / 2, rcy + box_h / 2],
                     score,
+                    source_box,
                 )
             )
         field_boxes = resized
 
-    for field, box, score in field_boxes:
+    for field, box, score, source_box in field_boxes:
         row, page_img = process_field(field, box, cache, page_img, page, dpi=dpi)
         row["page"] = page_index + 1
         row["page_type"] = page_type
         row["reference_page"] = reference_page
         row["anchor_score"] = score
+        row["box_target"] = list(box)
+        row["box_source"] = list(source_box) if source_box is not None else list(box)
         result.fields.append(row)
 
-    if mode == "rotate-back":
-        page_img = _rotate_image(page_img, -angle)
+    if mode == "rotate-back" and abs(applied) >= DESKEW_MIN_DEG:
+        page_img = _rotate_image(page_img, -applied)
         for row in result.fields:
             if row.get("box_target"):
-                row["box_target"] = _rotate_box(row["box_target"], -angle, cx, cy)
+                row["box_target"] = _rotate_box(row["box_target"], -applied, cx, cy)
 
-    result.deskew = {
-        "page": page_index + 1,
-        "mode": mode,
-        "angle_deg": round(angle, 2),
-    }
-    result.image = Image.fromarray(page_img)
-    result.raster = True
+    if resolved_fields or has_transform or mode != "off":
+        result.deskew = {
+            "page": page_index + 1,
+            "mode": mode,
+            "angle_deg": round(angle, 2),
+        }
+        result.image = Image.fromarray(page_img)
+        result.raster = True
+        result.page_size = (page_width, page_height)
     return result
 
 
@@ -882,7 +1058,7 @@ def mask_document(
     """Apply prepared page jobs and save the masked document."""
     doc = pymupdf.open(str(input_path))
     result = MaskedDocument()
-    pending_images: list[tuple[int, Image.Image]] = []
+    pending_images: list[tuple[int, Image.Image, tuple[float, float] | None]] = []
     try:
         for job in sorted(jobs, key=lambda item: item.page_index):
             page_result = mask_page(
@@ -895,6 +1071,8 @@ def mask_document(
                 page_type=job.page_type,
                 reference_page=job.reference_page,
                 dpi=dpi,
+                transform=job.transform,
+                deskew=job.deskew,
             )
             result.page_results[job.page_index] = page_result
             result.fields.extend(page_result.fields)
@@ -902,12 +1080,14 @@ def mask_document(
             if page_result.deskew is not None:
                 result.deskew.append(page_result.deskew)
             if page_result.image is not None:
-                pending_images.append((job.page_index, page_result.image))
+                pending_images.append((job.page_index, page_result.image, page_result.page_size))
 
         # Raster replacement inserts and deletes a page.  Apply replacements
         # in reverse order so earlier page indices remain valid.
-        for page_index, image in sorted(pending_images, key=lambda item: item[0], reverse=True):
-            _replace_page_with_image(doc, page_index, image)
+        for page_index, image, page_size in sorted(
+            pending_images, key=lambda item: item[0], reverse=True
+        ):
+            _replace_page_with_image(doc, page_index, image, page_size)
 
         doc.save(str(output_path), garbage=4, deflate=True)
     finally:
@@ -922,22 +1102,40 @@ def _changed_outside_fields(
     deskew: dict[str, Any] | None,
     warnings: list[str],
     dpi: int = 150,
+    transform: PageTransform | None = None,
 ) -> float:
-    """Mean pixel change outside field boxes, after normalizing deskew."""
+    """Mean pixel change outside field boxes, after normalizing the input."""
     in_img = page_to_numpy(in_page, dpi=dpi)
     out_img = page_to_numpy(out_page, dpi=dpi)
 
-    if deskew and deskew.get("mode") == "straighten":
+    if transform is not None:
+        in_img = _apply_transform_to_image(in_img, transform, dpi)
+        if (
+            deskew
+            and deskew.get("mode") == "rotate-back"
+            and abs(transform.deskew_deg) >= DESKEW_MIN_DEG
+        ):
+            in_img = _rotate_image(in_img, -transform.deskew_deg)
+    elif deskew and deskew.get("mode") == "straighten":
         angle = float(deskew.get("angle_deg") or 0.0)
         if abs(angle) >= DESKEW_MIN_DEG:
             in_img = _rotate_image(in_img, angle)
 
     if in_img.shape != out_img.shape:
-        warnings.append(
-            f"page {in_page.number + 1}: input/output render shapes differ; "
-            "changed_outside_fields not measured"
-        )
-        return 0.0
+        delta_h = abs(in_img.shape[0] - out_img.shape[0])
+        delta_w = abs(in_img.shape[1] - out_img.shape[1])
+        if delta_h <= 2 and delta_w <= 2:
+            out_img = cv2.resize(
+                out_img,
+                (in_img.shape[1], in_img.shape[0]),
+                interpolation=cv2.INTER_AREA,
+            )
+        else:
+            warnings.append(
+                f"page {in_page.number + 1}: input/output render shapes differ; "
+                "changed_outside_fields not measured"
+            )
+            return 0.0
 
     diff = np.abs(in_img.astype(np.float32) - out_img.astype(np.float32)).mean(axis=2)
     mask = np.zeros_like(diff, dtype=bool)
@@ -1012,6 +1210,7 @@ def verify_document(
                     page_result.deskew if page_result is not None else None,
                     report.warnings,
                     dpi=dpi,
+                    transform=page_result.transform if page_result is not None else None,
                 )
                 changed_values.append(changed_outside)
 

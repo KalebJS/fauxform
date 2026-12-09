@@ -68,6 +68,10 @@ def test_stage_registry_exposes_the_pipeline(tmp_path: Path, samples: Path) -> N
     preprocess = run_stage("preprocess", context)
     assert preprocess.ok
     assert preprocess.data["transform"]["rotation_deg"] == 0
+    assert "crop" in preprocess.data and "orientation" in preprocess.data
+    assert preprocess.data["crop"]["box"] is not None
+    assert preprocess.data["normalized_size"][0] <= preprocess.data["page_size"][0]
+    assert preprocess.data["normalized_size"][1] <= preprocess.data["page_size"][1]
 
     recognize = run_stage("recognize", context)
     assert recognize.ok

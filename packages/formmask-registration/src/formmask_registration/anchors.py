@@ -51,8 +51,9 @@ def search_anchor(
     config_dir: Path,
     search_radius: int = 60,
     min_anchor_score: float = 0.72,
+    tgt_image: np.ndarray | None = None,
 ) -> tuple[list[float] | None, float, str | None]:
-    """Return (target box in points, score, warning)."""
+    """Return (normalized target box in points, score, warning)."""
     patch = load_anchor_patch(config_dir, anchor)
     if patch is None:
         return None, 0.0, f"anchor patch {anchor.patch!r} not found"
@@ -69,7 +70,7 @@ def search_anchor(
 
     cx_map, cy_map = registration.apply(cx_ref, cy_ref)
 
-    tgt_img = page_to_numpy(tgt_page, dpi=dpi)
+    tgt_img = tgt_image if tgt_image is not None else page_to_numpy(tgt_page, dpi=dpi)
     tgt_gray = cv2.cvtColor(tgt_img, cv2.COLOR_RGB2GRAY)
     H, W = tgt_gray.shape
 

@@ -585,7 +585,8 @@ async function loadReview() {
     reviewRecords.forEach(rec => {
       rec.fields.forEach(f => {
         const box = (f.box_target || f.box_ref || []).join(',');
-        const before = `/api/crop?pdf=${enc(rec.input_path || '')}&page=${f.page}&box=${box}&dpi=200&pad=4`;
+        const sourceBox = (f.box_source || f.box_target || f.box_ref || []).join(',');
+        const before = `/api/crop?pdf=${enc(rec.input_path || '')}&page=${f.page}&box=${sourceBox}&dpi=200&pad=4`;
         const after = `/api/crop?pdf=${enc(out + '/' + rec.output)}&page=${f.page}&box=${box}&dpi=200&pad=4`;
         const oldt = (f.old_text||'').replace(/</g,'&lt;');
         const newt = (f.new_text||'').replace(/</g,'&lt;');
