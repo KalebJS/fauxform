@@ -137,7 +137,12 @@ def run_batch(
             )
             result = DocumentPipeline(context).run()
             record = result.record
-            record["status"] = "done"
+            verify = record.get("verify")
+            record["status"] = (
+                "verify-failed"
+                if isinstance(verify, dict) and verify.get("ok") is False
+                else "done"
+            )
             record["input_path"] = str(input_path.resolve())
             record["elapsed_s"] = round(time.time() - start, 2)
         except Exception as exc:

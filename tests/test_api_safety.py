@@ -304,6 +304,86 @@ def test_a_late_cancel_does_not_rewrite_a_finished_job(
     assert [doc["status"] for doc in body["docs"]] == ["done"]
 
 
+def test_run_batch_marks_verification_failures(tmp_path: Path, monkeypatch) -> None:
+    import formmask_pipeline.runner as runner_module
+    from formmask_pipeline import DocumentResult
+
+    pdf = tmp_path / "form.pdf"
+    _make_pdf(pdf)
+    config = _write_config(tmp_path, pdf, "verify-failed-record")
+
+    class FakePipeline:
+        def __init__(self, context):
+            self.context = context
+
+        def run(self):
+            return DocumentResult(
+                {
+                    "manifest_version": 2,
+                    "input": pdf.name,
+                    "input_path": str(pdf.resolve()),
+                    "output": "form.masked.pdf",
+                    "page_count": 1,
+                    "pages": [],
+                    "fields": [],
+                    "warnings": [],
+                    "verify": {"ok": False, "fields_failed": 1},
+                }
+            )
+
+    monkeypatch.setattr(runner_module, "DocumentPipeline", FakePipeline)
+    records = run_batch(
+        config, config.parent, [pdf], tmp_path / "out", 1
+    )
+
+    assert records[0]["status"] == "verify-failed"
+
+
+def test_verify_failed_batch_marks_the_job(
+    tmp_path: Path, monkeypatch
+) -> None:
+    pdf = tmp_path / "form.pdf"
+    _make_pdf(pdf)
+    config = _write_config(tmp_path, pdf, "verify-failed-job")
+    import formmask_api.app as app_module
+
+    def fake_run_batch(config, config_dir, input_paths, out_dir, seed, **kwargs):
+        records = []
+        for index, input_path in enumerate(input_paths):
+            record = {
+                "manifest_version": 2,
+                "input": input_path.name,
+                "input_path": str(input_path.resolve()),
+                "output": "",
+                "page_count": 0,
+                "pages": [],
+                "status": "verify-failed",
+                "fields": [],
+                "warnings": [],
+                "verify": {"ok": False, "fields_failed": 1},
+                "elapsed_s": 0.0,
+            }
+            records.append(record)
+            progress = kwargs.get("progress")
+            if progress is not None:
+                progress(
+                    {"index": index, "total": len(input_paths), "record": record}
+                )
+        return records
+
+    monkeypatch.setattr(app_module, "run_batch", fake_run_batch)
+    client = TestClient(create_app(config))
+    response = client.post(
+        "/api/run",
+        json={"inputs": [str(pdf)], "seed": 1, "out": str(tmp_path / "out")},
+    )
+    assert response.status_code == 200, response.text
+    body = _wait_for_job(client, response.json()["job_id"])
+
+    assert body["state"] == "verify-failed"
+    assert [doc["status"] for doc in body["docs"]] == ["verify-failed"]
+
+
 def test_pdf_list_can_follow_a_non_active_config(tmp_path: Path) -> None:
     active_dir = tmp_path / "active"
     requested_dir = tmp_path / "requested"

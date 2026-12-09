@@ -67,6 +67,7 @@ export function RunStep() {
     if (!job.data) return;
     if (
       job.data.state === "done" ||
+      job.data.state === "verify-failed" ||
       job.data.state === "cancelled" ||
       job.data.state === "error"
     ) {
@@ -141,9 +142,13 @@ export function RunStep() {
   const running = jobData?.state === "running" || jobData?.state === "queued";
   const finished =
     jobData?.state === "done" ||
+    jobData?.state === "verify-failed" ||
     jobData?.state === "cancelled" ||
     jobData?.state === "error";
-  const doneCount = jobData?.docs.filter((doc) => doc.status === "done").length ?? 0;
+  const doneCount =
+    jobData?.docs.filter(
+      (doc) => doc.status === "done" || doc.status === "verify-failed",
+    ).length ?? 0;
   const warningCount =
     jobData?.docs.reduce((total, doc) => total + (doc.warnings?.length ?? 0), 0) ?? 0;
 

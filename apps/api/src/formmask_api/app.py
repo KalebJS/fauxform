@@ -641,7 +641,16 @@ def create_app(config_path: Path | None = None) -> FastAPI:
                 cancelled = any(
                     rec.get("status") == "cancelled" for rec in records
                 )
-                job.state = "cancelled" if cancelled else "done"
+                verify_failed = any(
+                    rec.get("status") == "verify-failed" for rec in records
+                )
+                job.state = (
+                    "cancelled"
+                    if cancelled
+                    else "verify-failed"
+                    if verify_failed
+                    else "done"
+                )
             except Exception as exc:
                 for doc in job.docs:
                     if doc["status"] in ("queued", "running"):
