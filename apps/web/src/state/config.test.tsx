@@ -78,6 +78,7 @@ function Probe() {
       <button onClick={() => config.updatePreprocess({ crop: "off" })}>
         preprocess
       </button>
+      <button onClick={() => config.updatePii({ scan_on_run: true })}>pii</button>
       <button onClick={() => void config.save()}>save</button>
     </div>
   );
@@ -161,6 +162,7 @@ describe("ConfigProvider", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "recognition" }));
     fireEvent.click(screen.getByRole("button", { name: "preprocess" }));
+    fireEvent.click(screen.getByRole("button", { name: "pii" }));
     expect(screen.getByTestId("ocr")).toHaveTextContent("never");
     expect(screen.getByTestId("crop")).toHaveTextContent("off");
     expect(screen.getByTestId("dirty")).toHaveTextContent("true");
@@ -170,5 +172,6 @@ describe("ConfigProvider", () => {
     const [, payload] = mockedSave.mock.calls[0];
     expect(payload.recognition?.ocr).toBe("never");
     expect(payload.preprocess?.crop).toBe("off");
+    expect(payload.pii?.scan_on_run).toBe(true);
   });
 });

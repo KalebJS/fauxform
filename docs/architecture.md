@@ -104,7 +104,7 @@ process); the inline workbench at `/` remains the fallback.
 | Step | Alpha coverage |
 |---|---|
 | Document | config path switch, reference PDF, page sizes/thumbnails |
-| Template | page types, editable OCR/rules/sequence/page-map and preprocess |
+| Template | page types, editable OCR/rules/sequence/page-map, preprocess and PII policy |
 | Fields | draw/move/resize on the reference page, v1 target `page` + v2 `page_type`, generator options, PII scan/accept, save |
 | Run | input scan, test one/batch, poll, cancel, per-doc status |
 | Review | before/after crops with filters and reviewed state; full-page before/after with field overlays and page metrics |

@@ -67,6 +67,15 @@ export type PreprocessConfig = {
   [key: string]: unknown;
 };
 
+export type PiiConfig = {
+  detector?: string;
+  language?: string;
+  model?: string | null;
+  min_confidence?: number | null;
+  scan_on_run?: boolean;
+  [key: string]: unknown;
+};
+
 export type ConfigRaw = {
   version?: number;
   name?: string;
@@ -74,6 +83,7 @@ export type ConfigRaw = {
   defaults?: Record<string, unknown>;
   recognition?: RecognitionConfig;
   preprocess?: PreprocessConfig;
+  pii?: PiiConfig;
   fields: FieldConfig[];
   [key: string]: unknown;
 };

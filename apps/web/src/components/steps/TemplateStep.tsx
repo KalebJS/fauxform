@@ -1,6 +1,7 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowRight, FileSearch, LayoutTemplate } from "lucide-react";
 
+import { PiiSettingsEditor } from "@/components/PiiSettingsEditor";
 import { PreprocessEditor } from "@/components/PreprocessEditor";
 import { RecognitionEditor } from "@/components/RecognitionEditor";
 import {
@@ -123,6 +124,8 @@ export function TemplateStep() {
             preprocess={config.raw.preprocess}
             onChange={config.updatePreprocess}
           />
+
+          <PiiSettingsEditor pii={config.raw.pii} onChange={config.updatePii} />
 
           <Card>
             <CardHeader title="Defaults" description="Fallback search and font settings." />

@@ -5,7 +5,8 @@ local FastAPI backend and covers the first end-to-end loop:
 
 1. **Document** — open a config path, choose the reference PDF, inspect pages.
 2. **Template** — page types and field counts, editable recognition settings,
-   text rules, sequence, page-map overrides and preprocessing.
+   text rules, sequence, page-map overrides, preprocessing and PII policy
+   (detector, language/model, threshold, run-time queue scanning).
 3. **Fields** — draw/move/resize boxes, edit names, kinds, generators, page
    types/pins and generator options; toggle canvas labels; scan/accept PII
    candidates; save YAML.

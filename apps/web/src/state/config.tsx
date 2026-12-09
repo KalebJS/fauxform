@@ -16,6 +16,7 @@ import type {
   ConfigRaw,
   ConfigResponse,
   FieldConfig,
+  PiiConfig,
   PreprocessConfig,
   RecognitionConfig,
   ReferenceConfig,
@@ -44,6 +45,7 @@ type ConfigContextValue = {
   updateReference: (patch: Partial<ReferenceConfig>) => void;
   updateRecognition: (patch: Partial<RecognitionConfig>) => void;
   updatePreprocess: (patch: Partial<PreprocessConfig>) => void;
+  updatePii: (patch: Partial<PiiConfig>) => void;
   addField: (field: FieldConfig) => void;
   deleteField: (index: number) => void;
   duplicateField: (index: number) => void;
@@ -175,6 +177,18 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     setDirty(true);
   }, []);
 
+  const updatePii = useCallback((patch: Partial<PiiConfig>) => {
+    setRaw((previous) => {
+      if (!previous) return previous;
+      const next = { ...(previous.pii ?? {}), ...patch };
+      for (const key of Object.keys(next)) {
+        if (next[key as keyof PiiConfig] === undefined) delete next[key];
+      }
+      return { ...previous, pii: next };
+    });
+    setDirty(true);
+  }, []);
+
   const addField = useCallback((field: FieldConfig) => {
     const next = [...fieldsRef.current, field];
     fieldsRef.current = next;
@@ -268,6 +282,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
       updateReference,
       updateRecognition,
       updatePreprocess,
+      updatePii,
       addField,
       deleteField,
       duplicateField,
@@ -290,6 +305,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     updateReference,
     updateRecognition,
     updatePreprocess,
+    updatePii,
     addField,
     deleteField,
     duplicateField,
