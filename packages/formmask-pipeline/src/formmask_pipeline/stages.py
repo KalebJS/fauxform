@@ -150,6 +150,7 @@ def stage_preprocess(context: PipelineContext, **options: Any) -> StageResult:
                 "applied_deg": result.deskew.applied_deg,
                 "method": result.deskew.method,
             },
+            "perspective": result.perspective.to_manifest(page_number),
         }
     return StageResult(
         stage="preprocess",
@@ -165,6 +166,8 @@ def stage_preprocess(context: PipelineContext, **options: Any) -> StageResult:
             "crop_coverage": result.crop.coverage,
             "deskew_deg": result.deskew.angle_deg,
             "deskew_applied_deg": result.deskew.applied_deg,
+            "perspective_method": result.perspective.method,
+            "perspective_applied": result.transform.perspective_quad is not None,
         },
         warnings=list(result.warnings),
     )

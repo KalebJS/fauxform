@@ -64,12 +64,7 @@ def _text_boxes(page: pymupdf.Page, rotation_deg: int) -> list[pymupdf.Rect]:
     return rects
 
 
-def _raster_boxes(
-    page: pymupdf.Page,
-    rotation_deg: int,
-    dpi: int,
-) -> pymupdf.Rect | None:
-    image = rotate_quarter(page_to_numpy(page, dpi=dpi), rotation_deg)
+def _raster_boxes_image(image: np.ndarray, dpi: int) -> pymupdf.Rect | None:
     gray = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
     _, binary = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
     ink = binary > 0
@@ -87,13 +82,28 @@ def _raster_boxes(
     )
 
 
+def _raster_boxes(
+    page: pymupdf.Page,
+    rotation_deg: int,
+    dpi: int,
+) -> pymupdf.Rect | None:
+    image = rotate_quarter(page_to_numpy(page, dpi=dpi), rotation_deg)
+    return _raster_boxes_image(image, dpi)
+
+
 def analyze_crop(
     page: pymupdf.Page,
     margin_pt: float = 6.0,
     rotation_deg: int = 0,
     dpi: int = 150,
+    raster_image: np.ndarray | None = None,
 ) -> CropResult:
-    """Return the content crop box in oriented-frame points."""
+    """Return the content crop box in oriented-frame points.
+
+    ``raster_image`` may supply an already oriented and perspective-corrected
+    raster page, avoiding a second render and keeping the crop frame aligned
+    with the transform.
+    """
     page_width, page_height = _oriented_size(page, rotation_deg)
     page_area = page_width * page_height
     if page_area <= 0:
@@ -107,6 +117,9 @@ def analyze_crop(
             for rect in rects[1:]:
                 content |= rect
         method = "text-bounds"
+    elif raster_image is not None:
+        content = _raster_boxes_image(raster_image, dpi)
+        method = "raster-ink"
     else:
         content = _raster_boxes(page, rotation_deg, dpi=dpi)
         method = "raster-ink"

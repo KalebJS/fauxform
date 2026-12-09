@@ -20,6 +20,12 @@ from formmask_preprocess.crop import CropResult, analyze_crop
 from formmask_preprocess.deskew import analyze_skew
 from formmask_preprocess.imageops import rotate_about_center, rotate_quarter
 from formmask_preprocess.orientation import OrientationResult, analyze_orientation
+from formmask_preprocess.perspective import (
+    PerspectiveResult,
+    detect_page_quad,
+    manual_perspective,
+    warp_perspective_image,
+)
 
 
 @dataclass(frozen=True)
@@ -49,6 +55,7 @@ class PreprocessResult:
     orientation: OrientationResult
     crop: CropResult
     deskew: DeskewResult
+    perspective: PerspectiveResult = field(default_factory=PerspectiveResult)
     warnings: list[str] = field(default_factory=list)
 
     @property
@@ -65,7 +72,7 @@ def preprocess_page(
     options: PreprocessConfig,
     dpi: int = 150,
 ) -> PreprocessResult:
-    """Detect orientation, crop and deskew for one target page.
+    """Detect orientation, perspective, crop and deskew for one target page.
 
     Detection never mutates the page.  Callers apply the returned transform
     with :func:`apply_transform_to_page` (text pages) or
@@ -82,6 +89,50 @@ def preprocess_page(
         orientation = OrientationResult(method="off")
     if orientation.warning:
         warnings.append(orientation.warning)
+    if orientation.rotation_deg in (90, 270):
+        oriented_width, oriented_height = source_height, source_width
+    else:
+        oriented_width, oriented_height = source_width, source_height
+
+    oriented_image = (
+        rotate_quarter(page_to_numpy(page, dpi=dpi), orientation.rotation_deg)
+        if raster
+        else None
+    )
+
+    perspective = PerspectiveResult()
+    if options.perspective or options.perspective_quad is not None:
+        if not raster:
+            perspective = PerspectiveResult(
+                method="text-layer",
+                warning=(
+                    "perspective correction is skipped on text-layer pages; "
+                    "the text frame is kept"
+                ),
+            )
+        elif options.perspective_quad is not None:
+            try:
+                perspective = manual_perspective(options.perspective_quad)
+            except ValueError as exc:
+                perspective = PerspectiveResult(
+                    method="manual",
+                    warning=(
+                        f"invalid perspective_quad: {exc}; "
+                        "perspective left unchanged"
+                    ),
+                )
+        else:
+            perspective = detect_page_quad(oriented_image, dpi=dpi)
+        if perspective.quad is not None and oriented_image is not None:
+            oriented_image = warp_perspective_image(
+                oriented_image,
+                perspective.quad,
+                oriented_width,
+                oriented_height,
+                dpi=dpi,
+            )
+    if perspective.warning:
+        warnings.append(perspective.warning)
 
     if options.crop == "content":
         crop = analyze_crop(
@@ -89,15 +140,15 @@ def preprocess_page(
             margin_pt=options.margin_pt,
             rotation_deg=orientation.rotation_deg,
             dpi=dpi,
+            raster_image=oriented_image,
         )
     else:
         crop = CropResult(method="off")
     if crop.warning:
         warnings.append(crop.warning)
 
-    if raster:
-        oriented = rotate_quarter(page_to_numpy(page, dpi=dpi), orientation.rotation_deg)
-        estimate = analyze_skew(oriented)
+    if raster and oriented_image is not None:
+        estimate = analyze_skew(oriented_image)
         detected = estimate.angle_deg
         if abs(detected) < DESKEW_MIN_DEG:
             deskew = DeskewResult(
@@ -126,15 +177,13 @@ def preprocess_page(
         # rasterizing the page and destroying the text layer.
         deskew = DeskewResult(mode="off", method="text-layer")
 
-    if options.perspective:
-        warnings.append("perspective correction is not implemented; ignoring perspective=true")
-
     transform = PageTransform(
         rotation_deg=orientation.rotation_deg,
         crop_box=crop.box,
         deskew_deg=deskew.applied_deg,
         source_width=source_width,
         source_height=source_height,
+        perspective_quad=perspective.quad,
     )
     return PreprocessResult(
         transform=transform,
@@ -142,6 +191,7 @@ def preprocess_page(
         orientation=orientation,
         crop=crop,
         deskew=deskew,
+        perspective=perspective,
         warnings=warnings,
     )
 
@@ -165,11 +215,26 @@ def apply_transform_to_image(
     transform: PageTransform,
     dpi: int = 150,
 ) -> np.ndarray:
-    """Apply rotate -> crop -> deskew to a rendered page raster."""
+    """Apply rotate -> perspective -> crop -> deskew to a rendered page raster."""
     if transform.is_identity:
         return image
 
     result = rotate_quarter(image, transform.rotation_deg)
+
+    if transform.perspective_quad is not None:
+        width = transform.oriented_width
+        height = transform.oriented_height
+        if width is None or height is None:
+            raise ValueError(
+                "PageTransform perspective mapping requires a page size"
+            )
+        result = warp_perspective_image(
+            result,
+            transform.perspective_quad,
+            width,
+            height,
+            dpi=dpi,
+        )
 
     if transform.crop_box is not None:
         height, width = result.shape[:2]
@@ -193,7 +258,7 @@ def apply_transform_to_image(
 def apply_transform_to_page(page: pymupdf.Page, transform: PageTransform) -> None:
     """Apply orientation and crop to a text PDF page without flattening it.
 
-    Deskew is intentionally not applied here: rotating page content would
+    Deskew and perspective are intentionally not applied here: both would
     require rasterization.  Raster pages use :func:`apply_transform_to_image`.
     """
     apply_page_geometry(page, transform)

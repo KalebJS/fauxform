@@ -9,6 +9,7 @@ const preprocess: PreprocessConfig = {
   auto_rotate: true,
   crop: "content",
   deskew: "straighten",
+  perspective: false,
   margin_pt: 6,
 };
 
@@ -34,6 +35,9 @@ describe("PreprocessEditor", () => {
 
     fireEvent.click(screen.getByLabelText("Auto rotate"));
     expect(onChange).toHaveBeenLastCalledWith({ auto_rotate: false });
+
+    fireEvent.click(screen.getByLabelText("Perspective (raster pages)"));
+    expect(onChange).toHaveBeenLastCalledWith({ perspective: true });
   });
 
   it("falls back to documented defaults when keys are absent", () => {

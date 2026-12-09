@@ -44,7 +44,7 @@
 - Page recognition runs a whole-document cascade: page-map override, text rules, sequence alignment (repeats anywhere, optional entries), then ORB layout similarity for unresolved pages. Image-only pages work with OCR (`tesseract`/`rapidocr` extras) or a declared sequence; layout fallback compares normalized page rasters against raw reference pages and is never used to overrule a confident rule or sequence placement.
 - OCR `auto` uses the native text layer when it has at least `ocr_min_chars` characters; otherwise it tries Tesseract, then RapidOCR, then falls back to native text with a warning. OCR boxes are in the normalized page frame when preprocessing is enabled.
 - PII candidates map their text spans to OCR word boxes. Native boxes are converted to the normalized frame with `PageTransform`; external OCR boxes are already normalized. `box_ref` comes from inverting the registration matrix, so accepted candidates can be written as regular reference-page fields (`source: auto_pii`); identity-fallback registrations leave `box_ref` empty. Presidio stays opt-in and needs a local spaCy model; nothing is downloaded at runtime.
-- Perspective correction is not implemented. `perspective: true` is recorded as a warning and ignored.
+- Perspective correction runs on raster pages when `preprocess.perspective` is true, or when `preprocess.perspective_quad` supplies four manual corners in the oriented frame. Auto-detection skips low-confidence quads with a warning; text-layer pages are never warped and report a warning instead.
 - Image-only orientation uses Tesseract OSD through the optional `tesseract` extra. Without `pytesseract` and a local `tesseract` binary those pages keep their original orientation.
 
 ## Deskew and box mapping (measured)

@@ -6,6 +6,15 @@ import math
 from dataclasses import dataclass, field
 from typing import Any
 
+import numpy as np
+
+from formmask_core.perspective import (
+    invert_homography,
+    map_homography,
+    order_quad,
+    perspective_matrix,
+)
+
 DESKEW_MIN_DEG = 0.15
 
 
@@ -27,13 +36,17 @@ class PageTemplate:
 class PageTransform:
     """Geometry change applied while normalizing a page.
 
-    Composition order is **rotate -> crop -> deskew**:
+    Composition order is **rotate -> perspective -> crop -> deskew**:
 
     * ``rotation_deg`` is an extra clockwise quarter-turn (0/90/180/270)
       applied to the source *displayed* page, on top of any PDF ``/Rotate``
       already reflected in ``page.rect``.
-    * ``crop_box`` is ``[x0, y0, x1, y1]`` in PDF points in the oriented
-      (post-rotation) frame.
+    * ``perspective_quad`` is four ``(x, y)`` corners in PDF points in the
+      oriented (post-rotation) frame, ordered top-left, top-right,
+      bottom-right, bottom-left.  It maps that quad to the full oriented
+      page rectangle; text-layer pages never carry one.
+    * ``crop_box`` is ``[x0, y0, x1, y1]`` in the perspective-corrected frame,
+      in PDF points.
     * ``deskew_deg`` is the corrective OpenCV angle about the cropped page
       centre.  Positive values rotate counter-clockwise, matching
       ``registration.angle_deg`` and the raster deskew path.
@@ -48,6 +61,7 @@ class PageTransform:
     deskew_deg: float = 0.0
     source_width: float | None = None
     source_height: float | None = None
+    perspective_quad: tuple[float, ...] | None = None
 
     def __post_init__(self) -> None:
         rotation = int(round(self.rotation_deg))
@@ -57,6 +71,12 @@ class PageTransform:
         object.__setattr__(self, "deskew_deg", float(self.deskew_deg))
         if not math.isfinite(self.deskew_deg):
             raise ValueError(f"deskew_deg must be finite, got {self.deskew_deg!r}")
+        if self.perspective_quad is not None:
+            object.__setattr__(
+                self,
+                "perspective_quad",
+                order_quad(self.perspective_quad),
+            )
         if self.crop_box is not None:
             if len(self.crop_box) != 4:
                 raise ValueError(f"crop_box must have 4 values, got {self.crop_box!r}")
@@ -78,6 +98,7 @@ class PageTransform:
         return (
             self.rotation_deg == 0
             and self.crop_box is None
+            and self.perspective_quad is None
             and abs(self.deskew_deg) < 1e-9
         )
 
@@ -157,10 +178,21 @@ class PageTransform:
             cy - sin_a * dx + cos_a * dy,
         )
 
+    def _perspective_homography(self) -> np.ndarray:
+        width = self.oriented_width
+        height = self.oriented_height
+        if self.perspective_quad is None or width is None or height is None:
+            raise ValueError(
+                "PageTransform perspective mapping requires a quad and page size"
+            )
+        return perspective_matrix(self.perspective_quad, width, height)
+
     def map_point(self, x: float, y: float) -> tuple[float, float]:
         if self.is_identity:
             return float(x), float(y)
         rx, ry = self._rotation_point(float(x), float(y))
+        if self.perspective_quad is not None:
+            rx, ry = map_homography(self._perspective_homography(), rx, ry)
         if self.crop_box is not None:
             rx -= self.crop_box[0]
             ry -= self.crop_box[1]
@@ -177,6 +209,12 @@ class PageTransform:
         if self.crop_box is not None:
             rx += self.crop_box[0]
             ry += self.crop_box[1]
+        if self.perspective_quad is not None:
+            rx, ry = map_homography(
+                invert_homography(self._perspective_homography()),
+                rx,
+                ry,
+            )
         return self._unrotation_point(rx, ry)
 
     def map_box(self, box: list[float] | tuple[float, ...]) -> list[float]:
@@ -220,6 +258,11 @@ class PageTransform:
             "source_height": self.source_height,
             "normalized_width": self.normalized_width,
             "normalized_height": self.normalized_height,
+            "perspective_quad": (
+                list(self.perspective_quad)
+                if self.perspective_quad is not None
+                else None
+            ),
         }
 
     @classmethod
@@ -228,6 +271,7 @@ class PageTransform:
         if not isinstance(raw, dict):
             return cls()
         crop = raw.get("crop_box")
+        quad = raw.get("perspective_quad")
         return cls(
             rotation_deg=int(raw.get("rotation_deg", 0) or 0),
             crop_box=tuple(float(value) for value in crop) if crop is not None else None,
@@ -237,6 +281,9 @@ class PageTransform:
             ),
             source_height=(
                 float(raw["source_height"]) if raw.get("source_height") is not None else None
+            ),
+            perspective_quad=(
+                tuple(float(value) for value in quad) if quad is not None else None
             ),
         )
 

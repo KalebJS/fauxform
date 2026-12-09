@@ -63,17 +63,24 @@ export function PreprocessEditor({ preprocess, onChange }: PreprocessEditorProps
               }}
             />
           </Field>
-          <div className="flex items-end pb-1.5">
+          <div className="flex flex-col gap-1 pb-1.5">
             <Checkbox
               label="Auto rotate"
               checked={preprocess?.auto_rotate ?? true}
               onChange={(checked) => onChange({ auto_rotate: checked })}
             />
+            <Checkbox
+              label="Perspective (raster pages)"
+              checked={preprocess?.perspective ?? false}
+              onChange={(checked) => onChange({ perspective: checked })}
+            />
           </div>
         </div>
         <p className="text-[11px] leading-4 text-muted">
-          Perspective correction is not implemented yet; the key stays YAML-only and is
-          ignored at runtime with a warning.
+          Perspective auto-detects page corners on raster pages; weak detections are
+          skipped with a warning. For a manual override, set{" "}
+          <code>preprocess.perspective_quad</code> in YAML. Text-layer pages are never
+          warped.
         </p>
       </div>
     </Card>

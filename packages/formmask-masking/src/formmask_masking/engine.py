@@ -1145,6 +1145,10 @@ def mask_page(
             result.warnings.append(
                 f"page {page_index + 1}: deskew is not applied to text-layer pages"
             )
+        if transform is not None and transform.perspective_quad is not None:
+            result.warnings.append(
+                f"page {page_index + 1}: perspective is not applied to text-layer pages"
+            )
         for resolved in resolved_fields:
             source_box = resolved.box_source if resolved.box_source is not None else resolved.box
             row = process_field_text_layer(

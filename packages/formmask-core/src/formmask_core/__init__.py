@@ -17,6 +17,7 @@ from formmask_core.config import (
     save_config,
 )
 from formmask_core.manifest import write_manifest
+from formmask_core.perspective import order_quad
 from formmask_core.render import (
     IMAGE_BACKED_MIN_COVERAGE,
     apply_page_geometry,
@@ -71,6 +72,7 @@ __all__ = [
     "apply_page_geometry",
     "load_config",
     "numpy_to_pil",
+    "order_quad",
     "page_has_text_layer",
     "page_image_coverage",
     "page_is_image_backed",

@@ -1,7 +1,8 @@
 # formmask pipeline architecture
 
 Status: **recognition landed**. `formmask run` executes `DocumentPipeline`:
-per-page `PageTransform` (orientation, content crop, raster deskew), a
+per-page `PageTransform` (orientation, perspective, content crop, raster
+deskew), a
 whole-document recognition pass (page-map override → rules → bookmark/page
 label → sequence alignment → ORB layout fallback → single-template), per-page
 registration against the
@@ -16,7 +17,7 @@ detection is available, and explicitly accepted candidates become config fields.
 formmask-core          config, rendering, geometry, cache, manifest, stage contracts
 formmask-generators    deterministic values and signatures
 formmask-registration  ORB registration + anchor search
-formmask-preprocess    orientation, content crop, deskew, page transforms
+formmask-preprocess    orientation, perspective, content crop, deskew, transforms
 formmask-ocr           native text + Tesseract/RapidOCR adapters + OCR policy
 formmask-pages         page templates, rules, sequence alignment, ORB layout fallback
 formmask-pii           PII candidates, box mapping, Presidio, field acceptance
@@ -69,7 +70,7 @@ The registry lives in `formmask_pipeline.registry`:
 | Stage | Status | Purpose |
 |---|---|---|
 | `inspect` | working | page count, sizes, labels, text preview |
-| `preprocess` | working | orientation, content crop, raster deskew, `PageTransform` |
+| `preprocess` | working | orientation, auto/manual perspective, content crop, raster deskew, `PageTransform` |
 | `ocr` | working | native text/words; Tesseract/RapidOCR when configured |
 | `recognize` | working | page-map override, rules, PDF bookmarks/page labels, document sequence alignment, ORB layout fallback, single-template fallback |
 | `register` | working | ORB registration against the chosen reference page |
@@ -155,7 +156,8 @@ preprocess:
   auto_rotate: true
   crop: content
   deskew: straighten
-  perspective: false
+  perspective: true          # auto-detect page corners on raster pages
+  # perspective_quad: [80, 60, 520, 100, 560, 740, 40, 700]  # manual override
   margin_pt: 6
 
 pii:
@@ -201,7 +203,8 @@ Input PDF
 ```
 
 `PageTransform` maps source displayed-page coordinates (PDF points) to the
-normalized page with **rotate → crop → deskew** composition. Reference pages
+normalized page with **rotate → perspective → crop → deskew** composition.
+Reference pages
 stay raw: config boxes and anchor patches remain reference-page points, and the
 registration matrix maps reference pixels to normalized target pixels. The same
 transform is used by registration, field-box mapping, previews and
@@ -237,6 +240,7 @@ re-registered without the crop so a blank field is never trimmed away.
         "rotation_deg": 0,
         "crop_box": [66, 39, 310, 749],
         "deskew_deg": 0.0,
+        "perspective_quad": null,
         "source_width": 612,
         "source_height": 792,
         "normalized_width": 244,

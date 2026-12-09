@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -139,6 +140,7 @@ class PreprocessConfig:
     crop: str = "content"
     deskew: str = "straighten"
     perspective: bool = False
+    perspective_quad: list[float] | None = None
     margin_pt: float = 6.0
 
     def __post_init__(self) -> None:
@@ -149,6 +151,16 @@ class PreprocessConfig:
                 "preprocess.deskew must be straighten/rotate-back/off, "
                 f"got {self.deskew!r}"
             )
+        if self.perspective_quad is not None:
+            values = [float(value) for value in self.perspective_quad]
+            if len(values) != 8:
+                raise ValueError(
+                    "preprocess.perspective_quad must have 8 values "
+                    f"(4 x/y corners), got {len(values)}"
+                )
+            if not all(math.isfinite(value) for value in values):
+                raise ValueError("preprocess.perspective_quad values must be finite")
+            self.perspective_quad = values
 
 
 @dataclass
@@ -342,11 +354,19 @@ def _parse_pii(raw: dict[str, Any]) -> PiiConfig:
 
 
 def _parse_preprocess(raw: dict[str, Any], defaults: dict[str, Any]) -> PreprocessConfig:
+    perspective_quad = raw.get("perspective_quad")
+    if perspective_quad is not None:
+        if not isinstance(perspective_quad, (list, tuple)):
+            raise ValueError(
+                "preprocess.perspective_quad must be a list of 8 numbers"
+            )
+        perspective_quad = [float(value) for value in perspective_quad]
     return PreprocessConfig(
         auto_rotate=bool(raw.get("auto_rotate", True)),
         crop=str(raw.get("crop", "content")),
         deskew=str(raw.get("deskew", defaults.get("deskew", "straighten"))),
         perspective=bool(raw.get("perspective", False)),
+        perspective_quad=perspective_quad,
         margin_pt=float(raw.get("margin_pt", 6.0)),
     )
 

@@ -63,6 +63,7 @@ export type PreprocessConfig = {
   crop?: string;
   deskew?: string;
   perspective?: boolean;
+  perspective_quad?: number[];
   margin_pt?: number;
   [key: string]: unknown;
 };
@@ -161,6 +162,7 @@ export type ManifestPreprocess = {
   rotation_deg?: number;
   crop_box?: number[];
   deskew_deg?: number;
+  perspective_quad?: number[] | null;
   source_width?: number;
   source_height?: number;
   normalized_width?: number;

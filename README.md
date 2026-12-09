@@ -93,8 +93,9 @@ uv run formmask run --config ~/docs/acct/acct.yaml \
 ```
 
 Output: `<name>.masked.pdf` per input, `manifest.jsonl`, `review.html`.
-Pages are normalized by default (orientation, content crop, raster deskew);
-`preprocess.crop: off` / `deskew: off` keeps the original geometry.
+Pages are normalized by default (orientation, optional perspective correction,
+content crop, raster deskew); `preprocess.crop: off` / `deskew: off` keeps the
+original geometry.
 
 ## How it works
 
@@ -112,11 +113,13 @@ Pages are normalized by default (orientation, content crop, raster deskew);
    be matched are recorded in the manifest and left untouched.
 3. **Preprocessing** — each page gets a `PageTransform`:
    clockwise quarter-turn orientation (native text direction, or optional
-   Tesseract OSD for image-only pages), content crop with `margin_pt`, and
-   raster deskew. Reference pages stay raw; field boxes and anchor patches are
-   still authored in reference-page points. Text pages are never rasterized:
-   orientation and crop are applied with PDF `/Rotate` and `/CropBox`, and
-   deskew is skipped (`formmask-preprocess`).
+   Tesseract OSD for image-only pages), optional perspective correction
+   (auto-detected page quad, or explicit `perspective_quad` corners), content
+   crop with `margin_pt`, and raster deskew. Reference pages stay raw; field
+   boxes and anchor patches are still authored in reference-page points. Text
+   pages are never rasterized: orientation and crop are applied with PDF
+   `/Rotate` and `/CropBox`, and perspective/deskew are skipped
+   (`formmask-preprocess`).
 4. **Per-page registration** — each target page, rendered in its normalized
    frame, is registered against the reference page for its recognized page
    type. ORB + `cv2.estimateAffinePartial2D` estimates a 4-DOF similarity
@@ -173,6 +176,8 @@ preprocess:
   auto_rotate: true         # native text direction + optional Tesseract OSD
   crop: content             # content | off
   deskew: straighten        # straighten | rotate-back | off
+  perspective: false        # auto-detect page corners on raster pages
+  # perspective_quad: [x0, y0, x1, y1, x2, y2, x3, y3]  # manual override
   margin_pt: 6
 fields:
   - name: holder_name
@@ -441,7 +446,8 @@ CORS is configured for the Vite dev server on `http://localhost:5173`.
            "recognition":{"method":"rule","confidence":1.0,
                           "text_source":"native","ocr_engine":null},
            "preprocess":{"rotation_deg":0,"crop_box":[66,39,310,749],
-                         "deskew_deg":0.0,"source_width":612,"source_height":792,
+                         "deskew_deg":0.0,"perspective_quad":null,
+                         "source_width":612,"source_height":792,
                          "normalized_width":244,"normalized_height":710},
            "reference_page":1,
            "registration":{"inliers":0.98,"inlier_count":412,"inlier_ratio":0.98,
