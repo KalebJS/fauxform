@@ -52,7 +52,10 @@ def aggregate_stage_reports(paths: Iterable[Path]) -> dict[str, Any]:
             raise ValueError(f"{path}: invalid stage report: {exc}") from exc
         if not isinstance(report, dict):
             raise ValueError(f"{path}: stage report must be a JSON object")
-        stage = str(report.get("stage", "unknown"))
+        stage_value = report.get("stage")
+        if not isinstance(stage_value, str) or not stage_value.strip():
+            raise ValueError(f"{path}: stage report has no stage")
+        stage = stage_value.strip()
         raw_elapsed = report.get("elapsed_s", 0.0)
         try:
             elapsed = float(raw_elapsed)
@@ -140,27 +143,54 @@ def aggregate_manifests(paths: Iterable[Path]) -> dict[str, Any]:
     changed_outside: list[float] = []
     inlier_ratios: list[float] = []
     unmatched_pages = 0
+    seen_runs: set[tuple[str, str]] = set()
+
+    def page_count(record: dict[str, Any], raw_pages: Any) -> int:
+        value = raw_pages if raw_pages is not None else record.get("page_count")
+        try:
+            return max(0, int(value or 0))
+        except (TypeError, ValueError):
+            return 0
 
     for path in paths:
         for record in _read_manifest(path):
+            # An API output root keeps an appended history manifest while each
+            # job also writes its own run manifest.  Skip the history copies so
+            # two runs are not reported as four documents.
+            run_id = record.get("run_id") or record.get("job_id")
+            if run_id:
+                identity = str(record.get("input_path") or record.get("input") or "")
+                key = (str(run_id), identity)
+                if key in seen_runs:
+                    continue
+                seen_runs.add(key)
+
             documents += 1
             if record.get("error"):
                 errors += 1
             if record.get("status") == "cancelled":
                 cancelled += 1
-            page_rows = record.get("pages") or []
-            pages += len(page_rows) if page_rows else int(record.get("page_count") or 0)
-
-            # Manifest v2 dedupes page warnings into the top-level list, so
-            # counting both would double count them.  Fall back to page
-            # warnings for older or hand-written manifests.
-            document_warnings = record.get("warnings")
-            if isinstance(document_warnings, list):
-                warnings += len(document_warnings)
+            raw_pages = record.get("pages")
+            if isinstance(raw_pages, list):
+                page_rows = [page for page in raw_pages if isinstance(page, dict)]
+                pages += len(page_rows) if page_rows else page_count(record, None)
             else:
-                warnings += sum(
-                    len(page.get("warnings") or []) for page in page_rows
-                )
+                # v1 manifests use `pages` as an integer page count.
+                page_rows = []
+                pages += page_count(record, raw_pages)
+
+            # Top-level warnings are the deduped union in manifest v2, while
+            # older manifests may only carry them per page.  Count unique
+            # strings per document so neither source is double counted.
+            document_warnings: set[str] = set()
+            raw_warnings = record.get("warnings")
+            if isinstance(raw_warnings, list):
+                document_warnings.update(str(warning) for warning in raw_warnings)
+            for page in page_rows:
+                page_warnings = page.get("warnings")
+                if isinstance(page_warnings, list):
+                    document_warnings.update(str(warning) for warning in page_warnings)
+            warnings += len(document_warnings)
 
             verify = record.get("verify")
             if isinstance(verify, dict) and verify:
@@ -186,7 +216,10 @@ def aggregate_manifests(paths: Iterable[Path]) -> dict[str, Any]:
                     row
                     for page in page_rows
                     for row in (page.get("fields") or [])
+                    if isinstance(row, dict)
                 ]
+            else:
+                fields = [row for row in fields if isinstance(row, dict)]
             fields_total += len(fields)
             for field in fields:
                 field_status[str(field.get("status") or "unknown")] += 1

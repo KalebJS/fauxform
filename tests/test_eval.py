@@ -295,6 +295,114 @@ def test_eval_require_ok_fails_on_a_failed_manifest(tmp_path: Path) -> None:
     assert cli_main(["eval", str(run), "--require-ok"]) == 1
 
 
+def test_aggregate_manifests_dedupes_api_history_and_run_copies(
+    tmp_path: Path,
+) -> None:
+    out = tmp_path / "out"
+    history: list[dict] = []
+    for job_id in ("job1", "job2"):
+        run_dir = out / job_id
+        run_dir.mkdir(parents=True)
+        record = {
+            "run_id": job_id,
+            "input": "a.pdf",
+            "input_path": str(tmp_path / "a.pdf"),
+            "output": "a.masked.pdf",
+            "status": "done",
+            "page_count": 1,
+            "fields": [],
+            "pages": [{"page": 1, "page_type": "summary"}],
+            "verify": {"ok": True},
+            "warnings": [],
+        }
+        _manifest(run_dir, [record])
+        historical = dict(record)
+        historical["output"] = f"{job_id}/a.masked.pdf"
+        history.append(historical)
+    _manifest(out, history)
+
+    summary = aggregate_manifests(
+        sorted(out.rglob("manifest.jsonl"))
+    )
+
+    assert summary["documents"] == 2
+    assert summary["pages"] == 2
+
+
+def test_aggregate_manifests_handles_v1_integer_pages(tmp_path: Path) -> None:
+    path = _manifest(
+        tmp_path,
+        [
+            {
+                "input": "a.pdf",
+                "status": "done",
+                "pages": 2,
+                "fields": [],
+                "warnings": ["low contrast"],
+            }
+        ],
+    )
+
+    summary = aggregate_manifests([path])
+
+    assert summary["documents"] == 1
+    assert summary["pages"] == 2
+
+
+def test_aggregate_manifests_counts_unique_document_warnings(
+    tmp_path: Path,
+) -> None:
+    path = _manifest(
+        tmp_path,
+        [
+            {
+                "input": "a.pdf",
+                "pages": [
+                    {"page": 1, "warnings": ["low contrast"]},
+                    {"page": 2, "warnings": ["low contrast"]},
+                ],
+                "warnings": ["low contrast"],
+            }
+        ],
+    )
+
+    assert aggregate_manifests([path])["warnings"] == 1
+
+
+def test_eval_require_ok_fails_on_cancelled_document(tmp_path: Path) -> None:
+    run = tmp_path / "run"
+    run.mkdir()
+    _manifest(
+        run,
+        [
+            {
+                "input": "a.pdf",
+                "status": "cancelled",
+                "page_count": 0,
+                "fields": [],
+                "pages": [],
+                "warnings": ["cancelled"],
+            }
+        ],
+    )
+
+    assert cli_main(["eval", str(run)]) == 0
+    assert cli_main(["eval", str(run), "--require-ok"]) == 1
+
+
+def test_eval_rejects_a_stage_report_without_a_stage(
+    tmp_path: Path, capsys
+) -> None:
+    report = tmp_path / "nameless_report.json"
+    report.write_text(
+        json.dumps({"ok": True, "elapsed_s": 0.1, "metrics": {}}),
+        encoding="utf-8",
+    )
+
+    assert cli_main(["eval", str(report)]) == 2
+    assert "stage report has no stage" in capsys.readouterr().err
+
+
 def test_aggregate_manifests_rejects_invalid_jsonl(tmp_path: Path) -> None:
     path = tmp_path / "manifest.jsonl"
     path.write_text('{"input": "a.pdf"}\n{not json}\n', encoding="utf-8")

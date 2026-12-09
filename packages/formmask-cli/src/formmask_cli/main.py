@@ -336,7 +336,11 @@ def cmd_eval(args: argparse.Namespace) -> int:
             stage["ok"] < stage["count"] for stage in summary["stages"].values()
         )
         runs = summary.get("manifests") or {}
-        if runs.get("documents_with_errors") or (runs.get("verify") or {}).get("failed"):
+        if (
+            runs.get("documents_with_errors")
+            or runs.get("documents_cancelled")
+            or (runs.get("verify") or {}).get("failed")
+        ):
             failed = True
         if failed:
             return 1
