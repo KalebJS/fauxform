@@ -16,9 +16,6 @@ from PIL import Image
 
 from formmask_cli import main as cli_main
 from formmask_core.render import page_to_numpy
-from formmask_core.schemas import PageTransform
-from formmask_masking.engine import _apply_transform_to_image as masking_transform
-from formmask_preprocess import apply_transform_to_image
 
 
 def _write_config(tmp_path: Path, payload: dict) -> Path:
@@ -247,21 +244,6 @@ def test_crop_that_would_exclude_a_field_is_disabled(tmp_path: Path) -> None:
         assert out_doc[0].rect.height == 792
     finally:
         out_doc.close()
-
-
-def test_masking_image_transform_matches_preprocess() -> None:
-    rng = np.random.default_rng(7)
-    image = rng.integers(0, 256, size=(400, 300, 3), dtype=np.uint8)
-    transform = PageTransform(
-        rotation_deg=90,
-        crop_box=(10, 20, 200, 320),
-        deskew_deg=-1.25,
-        source_width=300,
-        source_height=400,
-    )
-    expected = apply_transform_to_image(image, transform, dpi=72)
-    actual = masking_transform(image, transform, 72)
-    np.testing.assert_array_equal(actual, expected)
 
 
 def test_stage_preprocess_reports_detections(

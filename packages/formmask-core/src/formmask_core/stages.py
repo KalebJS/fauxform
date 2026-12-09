@@ -13,10 +13,6 @@ class StageError(RuntimeError):
     """Base class for stage-level failures."""
 
 
-class StageNotImplemented(StageError):
-    """Raised by a scaffolded stage whose algorithm has not landed yet."""
-
-
 @dataclass
 class Artifact:
     """A file produced by a stage and safe for the caller to inspect."""

@@ -6,7 +6,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from formmask_core import PipelineContext, StageNotImplemented, StageResult
+from formmask_core import PipelineContext, StageResult
 from formmask_pipeline import stages
 from formmask_pipeline.debug import write_stage_result
 
@@ -61,13 +61,6 @@ def run_stage(name: str, context: PipelineContext, **options: Any) -> StageResul
     started = time.perf_counter()
     try:
         result = spec.run(context, **options)
-    except StageNotImplemented as exc:
-        result = StageResult(
-            stage=name,
-            ok=False,
-            error=str(exc),
-            warnings=[str(exc)],
-        )
     except Exception as exc:  # noqa: BLE001 - stage harness must return a result
         message = f"{type(exc).__name__}: {exc}"
         result = StageResult(

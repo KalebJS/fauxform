@@ -50,7 +50,7 @@
 ## Deskew and box mapping (measured)
 
 **Sign convention.** `cv2.getRotationMatrix2D(center, +3)` on a page makes registration report
-`angle_deg = -3`. So the deskew rotation is `_rotate_image(img, angle_deg)` — using `-angle`
+`angle_deg = -3`. So the deskew rotation is `rotate_about_center(img, angle_deg)` — using `-angle`
 doubles the tilt instead of cancelling it. Verified: a 3° input straightens to 0.0° ±0.4, and
 `rotate-back` restores 3.0° ±0.6.
 
@@ -65,10 +65,10 @@ offset is multiplied by `dpi/72` (~2× at 150 dpi). `anchors.py` always converte
 `_resolve_box` now does too.
 
 **Box size after rotation.** In the preprocess pipeline registration sees the deskewed target,
-so the similarity has no residual rotation and absolute boxes map to a tight AABB. The legacy
-`process_document` path still deskews after mapping; there, rotating a box and taking its
+so the similarity has no residual rotation and absolute boxes map to a tight AABB. The removed
+legacy single-registration path deskewed after mapping; there, rotating a box and taking its
 axis-aligned bounds inflates it (a 202×18 pt field at 3° becomes ~202×29), which fed a too-large
-font size into the raster text measurement. That path keeps the rotated centre but resets the box to
+font size into the raster text measurement. That path kept the rotated centre but reset the box to
 `reference size × scale`.
 
 ## Preprocessing (measured)
@@ -93,10 +93,11 @@ font size into the raster text measurement. That path keeps the rotated centre b
   field would fall outside the cropped page, the crop is disabled for that page
   and the fields are re-registered; the manifest carries a warning.
 - **Deskew sign.** Projection-profile search returns the corrective angle; a
-  page rotated `+3°` estimates about `-3°`, exactly what `_rotate_image` expects.
+  page rotated `+3°` estimates about `-3°`, exactly what
+  `PageTransform.deskew_deg` expects.
 - **Preview mapping.** Field rows carry `box_source` (raw input) and `box_target`
-  (normalized output). `review.html`, the workbench review crops and the
-  pipeline inspector use the matching box for each side.
+  (normalized output). `review.html` and the workbench review crops use the
+  matching box for each side.
 
 ## Known issues after the deskew work
 

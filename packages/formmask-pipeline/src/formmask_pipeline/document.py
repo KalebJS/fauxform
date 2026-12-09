@@ -55,18 +55,6 @@ from formmask_preprocess import (
 )
 from formmask_registration import Registration, register_reference_to_target
 
-PLANNED_STAGE_ORDER = (
-    "inspect",
-    "preprocess",
-    "ocr",
-    "recognize",
-    "register",
-    "locate",
-    "pii",
-    "mask",
-    "verify",
-)
-
 
 @dataclass
 class PreparedPage:
@@ -114,7 +102,6 @@ class PageOutcome:
 @dataclass
 class DocumentResult:
     record: dict[str, Any]
-    stage_results: list[StageResult] = field(default_factory=list)
 
 
 def _dedupe(items: list[str]) -> list[str]:
@@ -527,10 +514,6 @@ class DocumentPipeline:
     def __init__(self, context: PipelineContext) -> None:
         self.context = context
 
-    @property
-    def planned_stages(self) -> tuple[str, ...]:
-        return PLANNED_STAGE_ORDER
-
     def run(self) -> DocumentResult:
         context = self.context
         config = context.config
@@ -698,8 +681,7 @@ class DocumentPipeline:
             "elapsed_s": round(time.perf_counter() - started, 2),
         }
 
-        stage_results = self._stage_results(outcomes, page_count)
-        return DocumentResult(record=record, stage_results=stage_results)
+        return DocumentResult(record=record)
 
     def _page_record(self, outcome: PageOutcome) -> dict[str, Any]:
         return {
@@ -715,156 +697,6 @@ class DocumentPipeline:
             "verify": outcome.verify,
             "warnings": outcome.warnings,
         }
-
-    def _stage_results(
-        self,
-        outcomes: list[PageOutcome],
-        page_count: int,
-    ) -> list[StageResult]:
-        inspect = StageResult(
-            stage="inspect",
-            ok=True,
-            data={
-                "page_count": page_count,
-                "pages": [
-                    {
-                        "page": outcome.page,
-                        "page_type": outcome.page_type,
-                        "text_excerpt": outcome.text_excerpt,
-                    }
-                    for outcome in outcomes
-                ],
-            },
-            metrics={"page_count": page_count, "pages_inspected": len(outcomes)},
-        )
-        results = [inspect]
-        for outcome in outcomes:
-            results.append(
-                StageResult(
-                    stage="preprocess",
-                    ok=True,
-                    data={
-                        "page": outcome.page,
-                        "transform": outcome.transform.to_dict(),
-                    },
-                    metrics={
-                        "identity": outcome.transform.is_identity,
-                        "rotation_deg": outcome.transform.rotation_deg,
-                        "crop_box": (
-                            list(outcome.transform.crop_box)
-                            if outcome.transform.crop_box is not None
-                            else None
-                        ),
-                        "deskew_deg": outcome.transform.deskew_deg,
-                    },
-                )
-            )
-            results.append(
-                StageResult(
-                    stage="recognize",
-                    ok=True,
-                    data=outcome.match.to_dict(),
-                    metrics={
-                        "page_type": outcome.page_type,
-                        "confidence": outcome.match.confidence,
-                        "method": outcome.match.method,
-                    },
-                    warnings=list(outcome.match.warnings),
-                )
-            )
-            if outcome.registration is not None:
-                results.append(
-                    StageResult(
-                        stage="register",
-                        ok=True,
-                        data={
-                            "page": outcome.page,
-                            "page_type": outcome.page_type,
-                            "reference_page": outcome.reference_page,
-                            **(_registration_dict(outcome.registration) or {}),
-                        },
-                        metrics={
-                            "inliers": outcome.registration.inliers,
-                            "inlier_ratio": outcome.registration.inlier_ratio,
-                            "scale": outcome.registration.scale,
-                            "angle_deg": outcome.registration.angle_deg,
-                            "method": outcome.registration.method,
-                        },
-                        warnings=[outcome.registration.warning]
-                        if outcome.registration.warning
-                        else [],
-                    )
-                )
-            if outcome.fields:
-                results.append(
-                    StageResult(
-                        stage="locate",
-                        ok=True,
-                        data={
-                            "page": outcome.page,
-                            "page_type": outcome.page_type,
-                            "fields": [
-                                {
-                                    "name": row["name"],
-                                    "page_type": row.get("page_type"),
-                                    "box": row["box_target"],
-                                    "anchor_score": row.get("anchor_score"),
-                                }
-                                for row in outcome.fields
-                            ],
-                        },
-                        metrics={
-                            "field_count": len(outcome.fields),
-                            "resolved": len(outcome.fields),
-                        },
-                    )
-                )
-                mask_ok = all(
-                    str(row.get("status", "")).split("-verify-failed")[0]
-                    not in ("outside-page", "degenerate-box")
-                    for row in outcome.fields
-                )
-                results.append(
-                    StageResult(
-                        stage="mask",
-                        ok=mask_ok,
-                        data={
-                            "page": outcome.page,
-                            "page_type": outcome.page_type,
-                            "fields": outcome.fields,
-                            "deskew": outcome.deskew,
-                        },
-                        metrics={
-                            "field_count": len(outcome.fields),
-                            "statuses": _status_counts(outcome.fields),
-                            "raster": bool(outcome.deskew),
-                        },
-                        warnings=list(outcome.warnings),
-                        error=None
-                        if mask_ok
-                        else "one or more field boxes could not be masked",
-                    )
-                )
-            results.append(
-                StageResult(
-                    stage="verify",
-                    ok=bool(
-                        outcome.verify.get(
-                            "ok", outcome.verify.get("old_removed", True)
-                        )
-                    ),
-                    data={"page": outcome.page, **outcome.verify},
-                    metrics={
-                        "ok": outcome.verify.get("ok"),
-                        "old_removed": outcome.verify.get("old_removed"),
-                        "changed_outside_fields": outcome.verify.get(
-                            "changed_outside_fields"
-                        ),
-                    },
-                )
-            )
-        return results
-
 
 def _status_counts(fields: list[dict[str, Any]]) -> dict[str, int]:
     counts: dict[str, int] = {}

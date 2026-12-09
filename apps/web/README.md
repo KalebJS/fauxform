@@ -16,8 +16,7 @@ local FastAPI backend and covers the first end-to-end loop:
    boxes and labels (labels are off by default), registration/verification
    metrics and raw page manifest JSON.
 
-The inline workbench at `/` and the pipeline inspector at `/pipeline` remain
-available while the SPA is an alpha.
+The inline workbench at `/` remains available while the SPA is an alpha.
 
 ## Run it
 

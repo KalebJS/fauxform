@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from formmask_core.cache import cache_dir, ensure_cache, file_digest
 from formmask_core.config import (
     GENERATORS,
     KINDS,
@@ -26,7 +25,6 @@ from formmask_core.render import (
     page_is_image_backed,
     page_rect_in_points,
     page_to_numpy,
-    pdf_to_image_pdf,
     pixmap_to_numpy,
     pt_to_px,
     px_to_pt,
@@ -42,7 +40,6 @@ from formmask_core.stages import (
     Artifact,
     PipelineContext,
     StageError,
-    StageNotImplemented,
     StageResult,
 )
 
@@ -67,13 +64,9 @@ __all__ = [
     "RecognitionRule",
     "SequenceEntry",
     "StageError",
-    "StageNotImplemented",
     "StageResult",
     "__version__",
     "apply_page_geometry",
-    "cache_dir",
-    "ensure_cache",
-    "file_digest",
     "load_config",
     "numpy_to_pil",
     "page_has_text_layer",
@@ -81,7 +74,6 @@ __all__ = [
     "page_is_image_backed",
     "page_rect_in_points",
     "page_to_numpy",
-    "pdf_to_image_pdf",
     "pixmap_to_numpy",
     "pt_to_px",
     "px_to_pt",

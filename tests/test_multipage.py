@@ -10,9 +10,7 @@ import yaml
 
 from formmask_cli import main as cli_main
 from formmask_core import load_config
-from formmask_masking import process_document
 from formmask_pipeline import fields_for_target_page
-from formmask_registration import register_reference_to_target
 
 
 def _write_config(tmp_path: Path, payload: dict) -> Path:
@@ -275,55 +273,6 @@ def test_v1_multipage_fields_get_page_specific_registration(
         assert all("Kaleb Smith" not in page.get_text() for page in doc)
     finally:
         doc.close()
-
-
-def test_legacy_process_document_wrapper_still_works(
-    tmp_path: Path,
-    text_pdf: Path,
-) -> None:
-    config_path = _write_config(
-        tmp_path,
-        {
-            "version": 1,
-            "name": "legacy-wrapper",
-            "reference": {"pdf": str(text_pdf), "page": 1, "dpi": 150},
-            "fields": [
-                {
-                    "name": "holder_name",
-                    "page": 1,
-                    "kind": "text",
-                    "box": [222, 109, 276, 123],
-                    "generator": {"type": "person_name"},
-                }
-            ],
-        },
-    )
-    config = load_config(config_path)
-    ref_doc = pymupdf.open(str(text_pdf))
-    target_doc = pymupdf.open(str(text_pdf))
-    try:
-        registration = register_reference_to_target(
-            ref_doc[0],
-            target_doc[0],
-            config.reference_dpi,
-        )
-    finally:
-        ref_doc.close()
-        target_doc.close()
-
-    output = tmp_path / "legacy.masked.pdf"
-    record = process_document(
-        text_pdf,
-        output,
-        config,
-        registration,
-        tmp_path,
-        1,
-    )
-    assert output.exists()
-    assert record["pages"] == 1
-    assert record["fields"][0]["status"] == "replaced"
-    assert record["verify"]["old_removed"] is True
 
 
 def test_mixed_text_and_raster_pages_preserve_order(

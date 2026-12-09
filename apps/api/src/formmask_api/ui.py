@@ -77,7 +77,6 @@ body.reviewmode #reviewtable img { max-height: 110px; }
 <div id="app">
   <header>
     <h1>formmask</h1>
-    <a href="/pipeline" style="font-size:12px;color:#1565c0;white-space:nowrap;text-decoration:none">Pipeline inspector</a>
     <input id="configpath" type="text" placeholder="no config loaded" title="config path">
     <button id="savebtn">Save</button>
     <button id="reloadbtn">Reload</button>

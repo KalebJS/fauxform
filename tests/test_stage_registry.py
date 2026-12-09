@@ -9,7 +9,6 @@ import yaml
 
 from formmask_cli import main as cli_main
 from formmask_pipeline import (
-    PLANNED_STAGE_ORDER,
     STAGES,
     DocumentPipeline,
     aggregate_stage_reports,
@@ -148,7 +147,6 @@ def test_document_pipeline_runs_single_page_v1(tmp_path: Path, samples: Path) ->
     )
     pipeline = DocumentPipeline(context)
 
-    assert pipeline.planned_stages == PLANNED_STAGE_ORDER
     result = pipeline.run()
     record = result.record
     assert record["manifest_version"] == 2

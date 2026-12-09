@@ -10,10 +10,9 @@ python -m formmask_api --config examples/form4471c.yaml
 
 The API binds a loopback address only; `--host` rejects anything else because
 the routes expose unauthenticated local-path reads and writes. `app.py` contains
-the routes, `ui.py` holds the inline workbench fallback, `pipeline_ui.py` holds
-the multi-page inspector served at `/pipeline`, and `jobs.py` holds background
-job state. The alpha React SPA in `apps/web` consumes the same `/api/*` routes;
-CORS is preconfigured for Vite on port 5173.
+the routes, `ui.py` holds the inline workbench fallback, and `jobs.py` holds
+background job state. The alpha React SPA in `apps/web` consumes the same
+`/api/*` routes; CORS is preconfigured for Vite on port 5173.
 
 Alpha additions:
 
@@ -35,10 +34,11 @@ PII routes:
 
 The workbench PII tab uses these routes; candidates are never auto-accepted.
 
-For the live pipeline inspector:
+Stage routes call the same `formmask_pipeline.registry` as the CLI:
 
-```bash
-python samples/make_samples.py
-formmask-api --config examples/v2/multipage.sample.yaml --port 8765
-# open /pipeline
-```
+- `GET /api/stages` — stage names, descriptions and which stages are optional.
+- `POST /api/stage/{stage}` — `{pdf?, config?, out?, page?, page_type?,
+  output?, detector?, seed?, debug?}` runs one stage and returns its
+  `StageResult` envelope. `pdf` falls back to the config reference; `config`
+  falls back to the active config; `debug` writes `<stage>_report.json` into
+  `out`. Unknown stages return 404, bad inputs return 400.

@@ -624,8 +624,8 @@ source = { editable = "packages/formmask-cli" }
 dependencies = [
     { name = "formmask-api" },
     { name = "formmask-core" },
+    { name = "formmask-pages" },
     { name = "formmask-pipeline" },
-    { name = "formmask-registration" },
     { name = "opencv-python-headless" },
     { name = "pymupdf", version = "1.28.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "pymupdf", version = "2.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
@@ -638,8 +638,8 @@ dependencies = [
 requires-dist = [
     { name = "formmask-api", editable = "apps/api" },
     { name = "formmask-core", editable = "packages/formmask-core" },
+    { name = "formmask-pages", editable = "packages/formmask-pages" },
     { name = "formmask-pipeline", editable = "packages/formmask-pipeline" },
-    { name = "formmask-registration", editable = "packages/formmask-registration" },
     { name = "opencv-python-headless", specifier = ">=4.8" },
     { name = "pymupdf", specifier = ">=1.24" },
     { name = "pyyaml", specifier = ">=6" },
@@ -688,6 +688,7 @@ source = { editable = "packages/formmask-masking" }
 dependencies = [
     { name = "formmask-core" },
     { name = "formmask-generators" },
+    { name = "formmask-preprocess" },
     { name = "formmask-registration" },
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
@@ -703,6 +704,7 @@ dependencies = [
 requires-dist = [
     { name = "formmask-core", editable = "packages/formmask-core" },
     { name = "formmask-generators", editable = "packages/formmask-generators" },
+    { name = "formmask-preprocess", editable = "packages/formmask-preprocess" },
     { name = "formmask-registration", editable = "packages/formmask-registration" },
     { name = "numpy", specifier = ">=1.24" },
     { name = "opencv-python-headless", specifier = ">=4.8" },

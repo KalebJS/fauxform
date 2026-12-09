@@ -46,7 +46,7 @@ uv sync        # creates .venv, installs every workspace package plus dev tools
 - `packages/formmask-ocr/` — native PyMuPDF extraction plus optional Tesseract and RapidOCR adapters; `extract_text` owns the `auto|never|always` policy.
 - `packages/formmask-pages/` — page templates, rules, document sequence alignment, ORB layout fallback and page-map overrides.
 - `packages/formmask-pii/` — regex + optional Presidio detection, OCR word-box mapping, PII→generator mapping and accepted-candidate field writing.
-- `packages/formmask-masking/src/formmask_masking/engine.py` — the two masking paths, deskew, per-field processing, page-level `mask_document`/`verify_document`, and the legacy `process_document` wrapper. Most masking work lands here.
+- `packages/formmask-masking/src/formmask_masking/engine.py` — the two masking paths, per-field processing, page-level `mask_document`/`verify_document`, and raster transform application. Most masking work lands here.
 - `packages/formmask-pipeline/src/formmask_pipeline/` — `runner.py` batch loop; `registry.py` stage harness; `document.py` multi-page orchestrator and `mask`/`verify` stage implementations; `routing.py` page-type/field selection; `review.py`; `eval.py`.
 - `packages/formmask-cli/src/formmask_cli/main.py` — argparse commands and CLI-only helpers (init, anchor cropping, doctor, stage).
 - `apps/api/src/formmask_api/app.py` — the entire FastAPI app and routes; `jobs.py` — background job state; `ui.py` — one inline HTML/CSS/JS string. No template or static dirs.
@@ -60,7 +60,7 @@ uv sync        # creates .venv, installs every workspace package plus dev tools
 Dependencies flow one way. `formmask-core` and `formmask-generators` are
 leaves; `formmask-registration`, `formmask-preprocess`, `formmask-ocr` and
 `formmask-pii` depend on core; `formmask-pages` adds registration;
-`formmask-masking` adds generators + registration; `formmask-pipeline` composes
+`formmask-masking` adds generators + preprocess + registration; `formmask-pipeline` composes
 masking + preprocess + ocr + pages + pii; `formmask-api` and `formmask-cli`
 depend on pipeline. Never import a higher layer from a lower one. Add new
 workspace packages as `packages/<name>` with a `pyproject.toml` and `src/`
@@ -75,7 +75,7 @@ layout, then run `uv lock && uv sync`.
 - Image-only pages: 300 dpi ink-mask + `cv2.inpaint`; never erase with a filled rectangle. On text pages, `region` uses rule-aware banded redaction (`erase_graphics: bands|touched|none`). Use `PDF_REDACT_IMAGE_PIXELS`, never `PDF_REDACT_IMAGE_REMOVE`, or a full-page scan image is deleted.
 - Hybrid text/image pages (searchable scans) stay text pages. After redacting OCR spans, each field box gets a local inpainted patch; verification checks that old visible ink inside the box changed. Do not treat `page_has_text_layer` as proof that visible ink was masked.
 - AcroForm widgets intersecting a field box are deleted explicitly (`page.delete_widget`); redaction alone leaves `/Annots` values extractable. Widgets outside configured fields are warned about, not removed.
-- Deskew: `registration.angle_deg` is the tilt to pass directly to `_rotate_image`; negating it doubles the tilt. Pages below `DESKEW_MIN_DEG = 0.15` are untouched.
+- Deskew: `registration.angle_deg` is the tilt to pass directly to `rotate_about_center`; negating it doubles the tilt. Pages below `DESKEW_MIN_DEG = 0.15` are untouched.
 - Determinism: `seed_for(config.name, input filename, run seed)` plus a per-document cache; fields sharing `generator.key` get one value. Do not add time/global randomness.
 - Registration is computed **per target page** against the reference page for its recognized page type. v1 configs use the synthesized `page_1` template; v2 configs use `reference.pages`. `verify.changed_outside_fields` is measured per page (and aggregate max at the top level). Verification also fails on page-count drift, missing output pages, out-of-range requested pages, field boxes outside the page, surviving widgets, and unchanged raster/image-backed field ink.
 - Raster page replacement inserts then deletes a page, so `mask_document` defers all raster replacements and applies them in **reverse page order** after every page has been prepared. Text-layer pages are edited in place. Do not replace a raster page while later page indices are still needed.
@@ -84,7 +84,7 @@ layout, then run `uv lock && uv sync`.
 - Config v2 (`reference.pages`, `recognition`, `preprocess`, `page_type` fields) is now executed by `DocumentPipeline`. v1 configs synthesize a `page_1` template; v2 fields without an explicit `page` apply to every page of their `page_type`, while an explicit `page` pins the field to that target page.
 - Manifest v2: `pages` is a per-page array and `page_count` is the integer count. Top-level `fields` is the flattened page field list kept for review/workbench compatibility; `registration`, `deskew` and `verify` also have top-level compatibility views. Field rows use the actual target page in `page`, plus `page_type` and `reference_page`; boxes are `box_ref` (reference), `box_target` (normalized output) and `box_source` (raw input).
 - Every stage returns `formmask_core.StageResult` with `data`, `metrics`, `warnings`, `artifacts`, `elapsed_s` and `error`. Use `formmask stage NAME` to run one stage; `mask` writes `<stem>.page<N>.masked.pdf`, `verify` reads a run's `manifest.jsonl`. The `mask` stage applies document-level recognition (sequence and layout) just like `run`. Preprocess reports orientation/crop/deskew and normalized size at `reference.dpi`; OCR honors `recognition.ocr`/`ocr_engine`; the `recognize` stage runs the whole-document cascade when a sequence is declared. The `pii` stage maps candidate spans to raw/normalized/reference boxes (duplicate values get distinct occurrences) and `formmask pii --accept` writes explicit selections as `source: auto_pii` fields pinned to the detected page.
-- Stage registry lives in `formmask_pipeline.registry`; keep the CLI and future API on that registry rather than reimplementing stage calls. The multi-page plan and stage table are in `docs/architecture.md`.
+- Stage registry lives in `formmask_pipeline.registry`; keep the CLI and API on that registry rather than reimplementing stage calls. The multi-page plan and stage table are in `docs/architecture.md`.
 - The alpha SPA saves by sending the **whole raw config** with only `fields` replaced. Preserve `recognition`, `preprocess`, `reference.pages`, defaults, anchors and unknown keys. v2 fields keep `page_type`; only an explicit `page` is a target-page pin. Do not rebuild v1-shaped YAML in the SPA.
 - v1 field boxes are always reference-page points, even when `field.page` targets another output page. The SPA annotator is pinned to `reference.page` for v1; target page is edited per field. The inline workbench is v1-only, preserves the raw config/anchors on save, and blocks Save for v2 configs.
 - SPA annotator coordinates derive from the rendered image dimensions (`naturalWidth / getBoundingClientRect().width`), never an assumed scale; `apps/web/src/lib/coords.ts` is unit tested. The live `Box (pt)` readout is the visible guard.
@@ -94,7 +94,7 @@ layout, then run `uv lock && uv sync`.
 - `formmask serve` and `formmask-api` bind 127.0.0.1 only. The inline fallback workbench at `/` stays in `apps/api/src/formmask_api/ui.py`; tests assert no `http://`/`https://`, exact CSS/HTML snippets, and run `node --check` on the served script (skipped if node is absent). Update pinned tests with intentional inline-UI changes.
 - `apps/web` is the alpha React UI. Run the API and `npm run dev` as two processes; Vite proxies `/api` and CORS allows `127.0.0.1:5173`. The built SPA is not yet served by FastAPI.
 - The alpha added `GET /api/pdfinfo?pdf=` and `GET /api/config?path=`. The config route makes the requested file active for subsequent run/PII calls and reports `valid`/`validation_error`.
-- Per-stage API endpoints (`POST /api/stage/{stage}`) are still planned to call the same `formmask_pipeline.registry` used by the CLI.
+- `POST /api/stage/{stage}` and `GET /api/stages` call the same `formmask_pipeline.registry` used by the CLI; stage options are `pdf`, `config`, `out`, `page`, `page_type`, `output`, `detector`, `seed` and `debug`.
 
 ## Test traps
 

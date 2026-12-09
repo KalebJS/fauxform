@@ -5,7 +5,6 @@ from __future__ import annotations
 from formmask_core import PipelineContext, StageResult
 from formmask_pipeline.context import build_context
 from formmask_pipeline.document import (
-    PLANNED_STAGE_ORDER,
     DocumentPipeline,
     DocumentResult,
     ObservedPage,
@@ -18,7 +17,7 @@ from formmask_pipeline.document import (
     recognize_path,
     verify_stage,
 )
-from formmask_pipeline.eval import aggregate_stage_reports, evaluate_stage
+from formmask_pipeline.eval import aggregate_stage_reports
 from formmask_pipeline.pii import accept_candidates, candidate_to_field, target_box_to_reference
 from formmask_pipeline.registry import STAGES, describe_stages, run_stage
 from formmask_pipeline.review import generate_review
@@ -31,7 +30,6 @@ from formmask_pipeline.routing import (
 from formmask_pipeline.runner import open_reference, resolve_inputs, run_batch
 
 __all__ = [
-    "PLANNED_STAGE_ORDER",
     "STAGES",
     "DocumentPipeline",
     "DocumentResult",
@@ -46,7 +44,6 @@ __all__ = [
     "build_layout_scorer",
     "candidate_to_field",
     "describe_stages",
-    "evaluate_stage",
     "fields_for_target_page",
     "generate_review",
     "mask_page_stage",

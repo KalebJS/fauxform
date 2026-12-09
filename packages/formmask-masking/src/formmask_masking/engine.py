@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import io
 import math
 from dataclasses import dataclass
@@ -26,7 +25,8 @@ from formmask_core.render import (
     pt_to_px,
     px_to_pt,
 )
-from formmask_generators import ValueCache, generate_value, make_signature_image, seed_for
+from formmask_generators import ValueCache, generate_value, make_signature_image
+from formmask_preprocess import apply_transform_to_image, rotate_about_center
 from formmask_registration import Registration, search_anchor
 
 
@@ -773,15 +773,6 @@ def _redact_region_bands(
 
 
 
-def _rotate_image(img: np.ndarray, angle_deg: float) -> np.ndarray:
-    """Rotate a page raster about its centre, replicating the paper edge."""
-    h, w = img.shape[:2]
-    m = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), angle_deg, 1.0)
-    return cv2.warpAffine(
-        img, m, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE
-    )
-
-
 def _rotate_box(box: list[float], angle_deg: float, cx: float, cy: float) -> list[float]:
     """Rotate a box about (cx, cy) and return its axis-aligned bounds."""
     m = cv2.getRotationMatrix2D((cx, cy), angle_deg, 1.0)
@@ -796,49 +787,6 @@ def _rotate_box(box: list[float], angle_deg: float, cx: float, cy: float) -> lis
     )
     t = cv2.transform(corners, m).reshape(-1, 2)
     return [float(t[:, 0].min()), float(t[:, 1].min()), float(t[:, 0].max()), float(t[:, 1].max())]
-
-
-_ROTATE_CODES = {
-    90: cv2.ROTATE_90_CLOCKWISE,
-    180: cv2.ROTATE_180,
-    270: cv2.ROTATE_90_COUNTERCLOCKWISE,
-}
-
-
-def _rotate_quarter(image: np.ndarray, rotation_deg: int) -> np.ndarray:
-    rotation = int(rotation_deg) % 360
-    if rotation == 0:
-        return image
-    code = _ROTATE_CODES.get(rotation)
-    if code is None:
-        raise ValueError(f"rotation must be 0/90/180/270, got {rotation_deg!r}")
-    return cv2.rotate(image, code)
-
-
-def _apply_transform_to_image(
-    image: np.ndarray,
-    transform: PageTransform,
-    dpi: int,
-) -> np.ndarray:
-    """Mirror of the preprocess image transform used by the raster path."""
-    if transform.is_identity:
-        return image
-    result = _rotate_quarter(image, transform.rotation_deg)
-    if transform.crop_box is not None:
-        height, width = result.shape[:2]
-        x0 = int(round(pt_to_px(transform.crop_box[0], dpi)))
-        y0 = int(round(pt_to_px(transform.crop_box[1], dpi)))
-        x1 = int(round(pt_to_px(transform.crop_box[2], dpi)))
-        y1 = int(round(pt_to_px(transform.crop_box[3], dpi)))
-        x0 = max(0, min(width, x0))
-        y0 = max(0, min(height, y0))
-        x1 = max(x0, min(width, x1))
-        y1 = max(y0, min(height, y1))
-        if x1 > x0 and y1 > y0:
-            result = result[y0:y1, x0:x1]
-    if abs(transform.deskew_deg) >= DESKEW_MIN_DEG:
-        result = _rotate_image(result, transform.deskew_deg)
-    return np.ascontiguousarray(result)
 
 
 def _deskew_mode(config) -> str:
@@ -1207,10 +1155,6 @@ def process_field_text_layer(
     return row
 
 
-def _registration_dict(registration: Registration) -> dict[str, Any]:
-    return registration.to_dict()
-
-
 def mask_page(
     doc: pymupdf.Document,
     page_index: int,
@@ -1304,10 +1248,10 @@ def mask_page(
             mode = "off"
 
     if has_transform:
-        page_img = _apply_transform_to_image(page_img, transform, dpi)
+        page_img = apply_transform_to_image(page_img, transform, dpi)
     elif legacy and mode in ("straighten", "rotate-back"):
         # Legacy callers pass a raw image and expect the engine to deskew it.
-        page_img = _rotate_image(page_img, angle)
+        page_img = rotate_about_center(page_img, angle)
 
     page_width = (
         float(transform.normalized_width)
@@ -1362,7 +1306,7 @@ def mask_page(
         result.fields.append(row)
 
     if mode == "rotate-back" and abs(applied) >= DESKEW_MIN_DEG:
-        page_img = _rotate_image(page_img, -applied)
+        page_img = rotate_about_center(page_img, -applied)
         for row in result.fields:
             if row.get("box_target"):
                 row["box_target"] = _rotate_box(row["box_target"], -applied, cx, cy)
@@ -1440,17 +1384,17 @@ def _normalized_page_images(
     out_img = page_to_numpy(out_page, dpi=dpi)
 
     if transform is not None:
-        in_img = _apply_transform_to_image(in_img, transform, dpi)
+        in_img = apply_transform_to_image(in_img, transform, dpi)
         if (
             deskew
             and deskew.get("mode") == "rotate-back"
             and abs(transform.deskew_deg) >= DESKEW_MIN_DEG
         ):
-            in_img = _rotate_image(in_img, -transform.deskew_deg)
+            in_img = rotate_about_center(in_img, -transform.deskew_deg)
     elif deskew and deskew.get("mode") == "straighten":
         angle = float(deskew.get("angle_deg") or 0.0)
         if abs(angle) >= DESKEW_MIN_DEG:
-            in_img = _rotate_image(in_img, angle)
+            in_img = rotate_about_center(in_img, angle)
 
     if in_img.shape != out_img.shape:
         delta_h = abs(in_img.shape[0] - out_img.shape[0])
@@ -1819,136 +1763,3 @@ def verify_document(
         in_doc.close()
         out_doc.close()
     return report
-
-
-def process_document(
-    input_path: Path,
-    output_path: Path,
-    config: Config,
-    registration: Registration,
-    config_dir: Path,
-    run_seed: int | str,
-) -> dict[str, Any]:
-    """Legacy single-registration document path.
-
-    Kept for API compatibility; ``DocumentPipeline`` is the supported
-    multi-page entry point.  This wrapper now shares the page-level masking and
-    all-page verification primitives.
-    """
-    sha_in = hashlib.sha256(input_path.read_bytes()).hexdigest()
-    doc = pymupdf.open(str(input_path))
-    page_count = doc.page_count
-    warnings: list[str] = []
-    if registration.warning:
-        warnings.append(registration.warning)
-
-    doc_seed = seed_for(config.name, input_path.name, run_seed)
-    cache = ValueCache(doc_seed)
-    pages_with_fields: dict[int, list[ResolvedField]] = {}
-
-    try:
-        for field in config.fields:
-            page_index = field.page - 1
-            if page_index < 0 or page_index >= page_count:
-                warnings.append(
-                    f"field {field.name} targets page {field.page} beyond page count "
-                    f"{page_count}; skipped"
-                )
-                continue
-            box, score, warn = _resolve_box(
-                field,
-                doc[page_index],
-                config,
-                registration,
-                config_dir,
-            )
-            if warn:
-                warnings.append(warn)
-            if box is None:
-                warnings.append(f"could not locate field {field.name}")
-                continue
-            pages_with_fields.setdefault(page_index, []).append(
-                ResolvedField(field=field, box=box, anchor_score=score)
-            )
-    finally:
-        doc.close()
-
-    jobs = [
-        PageJob(page_index=page_index, fields=fields, registration=registration)
-        for page_index, fields in sorted(pages_with_fields.items())
-    ]
-    masked = mask_document(input_path, output_path, config, jobs, cache)
-    report = verify_document(input_path, output_path, masked, page_count)
-    warnings.extend(masked.warnings)
-    warnings.extend(report.warnings)
-    warnings.extend(report.errors)
-    sha_out = hashlib.sha256(output_path.read_bytes()).hexdigest()
-
-    return {
-        "input": input_path.name,
-        "output": output_path.name,
-        "seed": run_seed,
-        "pages": page_count,
-        "deskew": masked.deskew,
-        "sha256_in": sha_in,
-        "sha256_out": sha_out,
-        "registration": _registration_dict(registration),
-        "fields": masked.fields,
-        "verify": report.summary,
-        "warnings": warnings,
-    }
-
-
-def verify_output(
-    input_path: Path,
-    output_path: Path,
-    fields_out: list[dict[str, Any]],
-) -> dict[str, Any]:
-    """Legacy page-1 verifier kept for API compatibility.
-
-    New code should use :func:`verify_document`, which verifies every page and
-    normalizes deskew before comparing pixels.
-    """
-    out_doc = pymupdf.open(str(output_path))
-    in_doc = pymupdf.open(str(input_path))
-    old_removed = True
-    changed_outside = 0.0
-
-    for row in fields_out:
-        if not row.get("verify", True):
-            continue
-        page_number = int(row.get("page", 1))
-        if page_number < 1 or page_number > len(out_doc):
-            old_removed = False
-            row["status"] = row.get("status", "") + "-verify-failed"
-            continue
-        page = out_doc[page_number - 1]
-        old = row.get("old_text", "")
-        box_text = _field_box_text(page, row.get("box_target"))
-        if _text_contains(box_text, old):
-            old_removed = False
-            row["status"] = row.get("status", "") + "-verify-failed"
-
-    # Compute pixel-level change outside field boxes on page 1.
-    if len(in_doc) > 0 and len(out_doc) > 0:
-        in_img = page_to_numpy(in_doc[0], dpi=150).astype(np.float32)
-        out_img = page_to_numpy(out_doc[0], dpi=150).astype(np.float32)
-        if in_img.shape == out_img.shape:
-            diff = np.abs(in_img - out_img).mean(axis=2)
-            mask = np.zeros_like(diff, dtype=bool)
-            for row in fields_out:
-                if row["page"] != 1:
-                    continue
-                x0 = int(max(0, pt_to_px(row["box_target"][0], 150)))
-                y0 = int(max(0, pt_to_px(row["box_target"][1], 150)))
-                x1 = int(min(mask.shape[1], pt_to_px(row["box_target"][2], 150)))
-                y1 = int(min(mask.shape[0], pt_to_px(row["box_target"][3], 150)))
-                if x1 > x0 and y1 > y0:
-                    mask[y0:y1, x0:x1] = True
-            outside = diff[~mask]
-            if outside.size:
-                changed_outside = float(outside.mean()) / 255.0
-
-    out_doc.close()
-    in_doc.close()
-    return {"old_removed": old_removed, "changed_outside_fields": changed_outside}

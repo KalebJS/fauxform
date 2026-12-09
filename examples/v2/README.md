@@ -19,11 +19,4 @@ formmask run --config examples/v2/multipage.sample.yaml \
   --input samples/multipage_statement.pdf --out /tmp/fm_mp --seed 7 --review
 ```
 
-For the live inspector:
-
-```bash
-formmask serve --config examples/v2/multipage.sample.yaml
-# open /pipeline
-```
-
 The reference PDF resolves against the process cwd, so run from the repo root.

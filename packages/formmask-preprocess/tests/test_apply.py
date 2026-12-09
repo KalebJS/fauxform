@@ -6,10 +6,12 @@ import numpy as np
 import pymupdf
 import pytest
 
+from formmask_core.config import PreprocessConfig
 from formmask_core.schemas import PageTransform
 from formmask_preprocess.transform import (
     apply_transform_to_image,
     apply_transform_to_page,
+    normalize_page,
     normalized_rect,
 )
 
@@ -25,6 +27,17 @@ def _displayed_word_box(page: pymupdf.Page) -> pymupdf.Rect:
     words = page.get_text("words")
     assert words, "expected text on the normalized page"
     return pymupdf.Rect(words[0][:4]) * page.rotation_matrix
+
+
+def test_normalize_page_identity() -> None:
+    doc = _page()
+    try:
+        transform = normalize_page(doc[0], PreprocessConfig())
+    finally:
+        doc.close()
+    assert transform.is_identity
+    assert transform.source_width == 600
+    assert transform.source_height == 800
 
 
 def test_apply_rotation_and_crop_to_text_page() -> None:

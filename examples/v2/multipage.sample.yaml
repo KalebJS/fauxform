@@ -1,11 +1,11 @@
-# Runnable multi-page sample for the local pipeline inspector.
+# Runnable multi-page sample for the document pipeline.
 #
 # Generate the fixture first (from the repo root):
 #   python samples/make_samples.py
 #
 # Then:
-#   formmask serve --config examples/v2/multipage.sample.yaml
-#   open http://127.0.0.1:8765/pipeline
+#   formmask run --config examples/v2/multipage.sample.yaml \
+#     --input samples/multipage_statement.pdf --out /tmp/fm_mp --review
 #
 # reference.pdf resolves against the process cwd, so run from the repo root.
 version: 2

@@ -20,12 +20,18 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from PIL import Image
 
 from formmask_api.jobs import Job
-from formmask_api.pipeline_ui import HTML as PIPELINE_HTML
 from formmask_api.ui import HTML
 from formmask_core import PipelineContext, __version__
 from formmask_core.config import load_config, save_config
 from formmask_core.manifest import write_manifest
-from formmask_pipeline import accept_candidates, run_batch, run_stage
+from formmask_pipeline import (
+    STAGES,
+    accept_candidates,
+    build_context,
+    describe_stages,
+    run_batch,
+    run_stage,
+)
 
 
 def _config_relative(path: Path) -> str:
@@ -119,10 +125,6 @@ def create_app(config_path: Path | None = None) -> FastAPI:
     @app.get("/", response_class=HTMLResponse)
     def index() -> str:
         return HTML
-
-    @app.get("/pipeline", response_class=HTMLResponse)
-    def pipeline_inspector() -> str:
-        return PIPELINE_HTML
 
     @app.get("/api/pdfs")
     def pdfs(
@@ -287,6 +289,83 @@ def create_app(config_path: Path | None = None) -> FastAPI:
         app.state.config_path = target
         app.state.config_dir = target.parent
         return JSONResponse(content={"ok": True, "path": str(target)})
+
+    @app.get("/api/stages")
+    def stages() -> JSONResponse:
+        return JSONResponse(content=describe_stages())
+
+    @app.post("/api/stage/{stage}")
+    def run_single_stage(stage: str, body: dict[str, Any] | None = None) -> JSONResponse:
+        if stage not in STAGES:
+            return JSONResponse(
+                status_code=404,
+                content={"ok": False, "error": f"unknown stage {stage!r}"},
+            )
+        payload = body or {}
+        config_path = payload.get("config") or app.state.config_path
+        config_path = Path(str(config_path)) if config_path else None
+        if config_path is not None and not config_path.exists():
+            return JSONResponse(
+                status_code=400,
+                content={"ok": False, "error": f"config not found: {config_path}"},
+            )
+
+        pdf = payload.get("pdf")
+        if not pdf and config_path is not None:
+            try:
+                pdf = str(load_config(config_path).reference_pdf.resolve())
+            except Exception as exc:  # noqa: BLE001 - malformed config is a client error
+                return JSONResponse(
+                    status_code=400,
+                    content={"ok": False, "error": f"Could not load config: {exc}"},
+                )
+        if not pdf:
+            return JSONResponse(
+                status_code=400,
+                content={"ok": False, "error": "no PDF and no loaded reference"},
+            )
+        input_path = Path(str(pdf))
+        if not input_path.exists():
+            return JSONResponse(
+                status_code=400,
+                content={"ok": False, "error": f"PDF not found: {input_path}"},
+            )
+
+        try:
+            page = int(payload["page"]) if payload.get("page") is not None else None
+        except (TypeError, ValueError):
+            return JSONResponse(
+                status_code=400,
+                content={"ok": False, "error": "page must be an integer"},
+            )
+        out_dir = Path(str(payload.get("out") or Path("out") / "stages" / stage))
+        try:
+            context = build_context(
+                input_path=input_path,
+                out_dir=out_dir,
+                config_path=config_path,
+                seed=payload.get("seed", 1),
+                page=page,
+                debug_dir=out_dir if payload.get("debug") else None,
+            )
+        except Exception as exc:  # noqa: BLE001 - surface YAML/dependency errors
+            return JSONResponse(
+                status_code=400,
+                content={"ok": False, "error": f"{type(exc).__name__}: {exc}"},
+            )
+
+        result = run_stage(
+            stage,
+            context,
+            page_type=payload.get("page_type"),
+            output=payload.get("output"),
+            detector=payload.get("detector"),
+            page_numbers=payload.get("page_numbers"),
+        )
+        return JSONResponse(
+            status_code=200 if result.ok else 400,
+            content=result.to_dict(),
+        )
 
     @app.post("/api/pii")
     def pii_scan(body: dict[str, Any]) -> JSONResponse:
@@ -463,8 +542,7 @@ def create_app(config_path: Path | None = None) -> FastAPI:
                 job.state = "error"
                 job.error = f"{type(exc).__name__}: {exc}"
 
-        job.thread = threading.Thread(target=worker, daemon=True)
-        job.thread.start()
+        threading.Thread(target=worker, daemon=True).start()
         return JSONResponse(
             content={
                 "job_id": job_id,

@@ -18,7 +18,3 @@ class Job:
     run_dir: str | None = None
     error: str | None = None
     cancel_event: threading.Event = field(default_factory=threading.Event)
-    thread: threading.Thread | None = None
-
-
-JOBS: dict[str, Job] = {}

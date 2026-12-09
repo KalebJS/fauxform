@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from formmask_preprocess.base import Preprocessor
 from formmask_preprocess.crop import CropResult, analyze_crop, detect_content_box
 from formmask_preprocess.deskew import DeskewEstimate, analyze_skew, estimate_skew
-from formmask_preprocess.identity import IdentityPreprocessor
+from formmask_preprocess.imageops import rotate_about_center, rotate_quarter
 from formmask_preprocess.orientation import (
     OrientationResult,
     analyze_orientation,
@@ -26,10 +25,8 @@ __all__ = [
     "CropResult",
     "DeskewEstimate",
     "DeskewResult",
-    "IdentityPreprocessor",
     "OrientationResult",
     "PreprocessResult",
-    "Preprocessor",
     "analyze_crop",
     "analyze_orientation",
     "analyze_skew",
@@ -41,5 +38,7 @@ __all__ = [
     "normalize_page",
     "normalized_rect",
     "preprocess_page",
+    "rotate_about_center",
     "rotate_back",
+    "rotate_quarter",
 ]

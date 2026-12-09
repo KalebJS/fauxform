@@ -91,14 +91,14 @@ formmask pii              --config form.yaml --input doc.pdf --page 1 --accept 1
 ```
 
 Every stage can write `<stage>_report.json` into the output directory. The same
-registry is intended to back `POST /api/stage/{stage}` in the FastAPI app.
+registry backs `GET /api/stages` and `POST /api/stage/{stage}` in the FastAPI
+app.
 
 ## Alpha React UI
 
 `apps/web` is the first React/Vite implementation of the planned wizard. It is a
 dev-server app for now (Vite on `127.0.0.1:5173`, `/api` proxied to the FastAPI
-process); the inline workbench at `/` and the pipeline inspector at `/pipeline`
-remain the fallback.
+process); the inline workbench at `/` remains the fallback.
 
 | Step | Alpha coverage |
 |---|---|

@@ -26,10 +26,3 @@ def aggregate_stage_reports(paths: Iterable[Path]) -> dict[str, Any]:
         entry["elapsed_s"] += float(report.get("elapsed_s", 0.0))
         entry["metrics"].append(report.get("metrics", {}))
     return {"stages": dict(summary)}
-
-
-def evaluate_stage(*args: Any, **kwargs: Any) -> dict[str, Any]:
-    """Reserved entry point for labeled stage benchmarks."""
-    raise NotImplementedError(
-        "labeled stage benchmarks are planned; use aggregate_stage_reports for now"
-    )

@@ -336,10 +336,6 @@ served inline (no CDN, no build step, no static directory). It covers:
   and a reviewed counter.
 - **PII** — scan the current page with regex or optional Presidio, inspect
   candidate crops, and explicitly accept selected candidates into the config.
-- **Pipeline inspector** at `/pipeline` — run one input through the multi-page
-  `DocumentPipeline`, browse its manifest page records, see recognition and
-  per-page registration metrics, and overlay masked field boxes on before/after
-  pages.
 
 ### Alpha React UI
 
@@ -367,19 +363,20 @@ To exercise the v2 routing immediately (from the repo root):
 
 ```bash
 python samples/make_samples.py
-uv run formmask serve --config examples/v2/multipage.sample.yaml --port 8765
-# open http://127.0.0.1:8765/pipeline
+uv run formmask stage recognize \
+  --config examples/v2/multipage.sample.yaml \
+  --input samples/multipage_statement.pdf --page 1
 ```
 
-The inspector also loads any existing output directory that contains a
-`manifest.jsonl`, so `formmask run --review` output can be inspected after the
-fact.
+The same stage registry backs `GET /api/stages` and
+`POST /api/stage/{stage}`, so any stage above can also be run against the
+local API.
 
 API routes: `/api/config` (optionally `?path=` to switch the active config),
 `/api/pdfinfo`, `/api/pdfs`, `/api/page`, `/api/crop`, `/api/pii`,
-`/api/pii/accept`, `/api/run`, `/api/run/{job_id}`,
-`/api/job/{job_id}/cancel`, `/api/manifest`. CORS is configured for the Vite
-dev server on `http://localhost:5173`.
+`/api/pii/accept`, `/api/stages`, `/api/stage/{stage}`, `/api/run`,
+`/api/run/{job_id}`, `/api/job/{job_id}/cancel`, `/api/manifest`. CORS is
+configured for the Vite dev server on `http://localhost:5173`.
 
 ## Manifest record
 
@@ -487,4 +484,4 @@ See `docs/NOTES.md`. The ones that matter in practice:
 - The inline workbench field editor is single-page and v1-only. It preserves the
   raw config and anchors when saving v1, and blocks Save for v2 configs. Use the
   alpha React UI in `apps/web` for v2 page-type editing; the inline UI remains
-  the fallback and the pipeline inspector.
+  the fallback.
