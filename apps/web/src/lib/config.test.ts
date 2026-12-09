@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ConfigRaw } from "@/api/types";
 import {
+  annotatorPageFor,
   buildSavePayload,
   fieldPage,
   fieldsForView,
@@ -80,6 +81,14 @@ describe("config helpers", () => {
     expect(fieldPage(field)).toBe(3);
   });
 
+  it("pins the v1 annotator to the reference page", () => {
+    expect(annotatorPageFor(v1, "page_1", 2)).toBe(1);
+    expect(annotatorPageFor({ ...v1, reference: { ...v1.reference, page: 2 } }, "page_1", 1)).toBe(
+      2,
+    );
+    expect(annotatorPageFor(v2, "detail", 2)).toBe(2);
+  });
+
   it("selects fields for the viewed page or page type", () => {
     const v2Fields = [
       ...v2.fields,
@@ -90,10 +99,18 @@ describe("config helpers", () => {
       "holder",
       "pinned",
     ]);
-    expect(fieldsForView(v1, v1.fields, "page_1", 1).map((item) => item.field.name)).toEqual([
+    const v1Fields = [
+      ...v1.fields,
+      { name: "page_two", page: 2, kind: "text", box: [0, 0, 1, 1] },
+    ];
+    expect(fieldsForView(v1, v1Fields, "page_1", 1).map((item) => item.field.name)).toEqual([
       "holder",
+      "page_two",
     ]);
-    expect(fieldsForView(v1, v1.fields, "page_1", 2)).toEqual([]);
+    expect(fieldsForView(v1, v1Fields, "page_1", 2).map((item) => item.field.name)).toEqual([
+      "holder",
+      "page_two",
+    ]);
   });
 });
 

@@ -27,6 +27,22 @@ export function referencePageFor(config: ConfigRaw, pageType: string): number {
   return Number(config.reference?.page ?? 1);
 }
 
+/**
+ * Page the field annotator should display.
+ *
+ * v1 boxes are always reference-page points even when `field.page` selects a
+ * different target page, so the v1 annotator is pinned to `reference.page`.
+ */
+export function annotatorPageFor(
+  config: ConfigRaw,
+  pageType: string,
+  requestedPage?: number | null,
+): number {
+  const reference = referencePageFor(config, pageType);
+  if (!isV2Config(config)) return reference;
+  return requestedPage ?? reference;
+}
+
 export function pageTypeFor(config: ConfigRaw, page: number): string | null {
   if (!isV2Config(config)) return "page_1";
   const entry = pageTypes(config).find(([, candidate]) => candidate === page);
@@ -51,9 +67,8 @@ export function fieldsForView(
         return Number(field.page ?? 0) === page;
       });
   }
-  return fields
-    .map((field, index) => ({ field, index }))
-    .filter(({ field }) => Number(field.page ?? 1) === page);
+  // v1 boxes are reference-page points for every target page.
+  return fields.map((field, index) => ({ field, index }));
 }
 
 export function uniqueFieldName(existing: FieldConfig[], base = "field"): string {

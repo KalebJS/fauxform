@@ -425,3 +425,60 @@ def test_manifest_records_absolute_input_path_and_crop_loads(tmp_path: Path) -> 
     assert crop.status_code == 200
     assert crop.headers["content-type"] == "image/png"
     assert crop.content[:4] == b"\x89PNG"
+
+
+def test_inline_workbench_carries_raw_config_and_blocks_v2_save() -> None:
+    html = TestClient(create_app(None)).get("/").text
+    assert "state.rawConfig" in html
+    assert "state.isV2" in html
+    assert 'id="v2note"' in html
+
+
+def test_api_config_post_preserves_v2_keys(tmp_path: Path) -> None:
+    pdf = tmp_path / "form.pdf"
+    _make_text_pdf(pdf)
+    config_path = tmp_path / "v2.yaml"
+    config_path.write_text(
+        yaml.safe_dump(
+            {
+                "version": 2,
+                "name": "v2",
+                "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
+                "recognition": {"ocr": "never", "rules": []},
+                "preprocess": {"deskew": "off", "crop": "off"},
+                "custom": {"keep": True},
+                "fields": [],
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+
+    client = TestClient(create_app(config_path))
+    body = client.get("/api/config").json()
+    body["fields"] = [
+        {
+            "name": "holder",
+            "page_type": "page_1",
+            "kind": "text",
+            "box": [10, 10, 100, 30],
+            "generator": {"type": "person_name"},
+            "source": "auto_pii",
+            "pii_type": "person",
+            "confidence": 0.8,
+            "font_size_pt": 11.5,
+        }
+    ]
+    body["custom"] = {"keep": True}
+    response = client.post("/api/config", json=body)
+    assert response.status_code == 200, response.text
+
+    saved = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    assert saved["version"] == 2
+    assert saved["reference"]["pages"] == {"page_1": 1}
+    assert saved["recognition"] == {"ocr": "never", "rules": []}
+    assert saved["preprocess"] == {"deskew": "off", "crop": "off"}
+    assert saved["custom"] == {"keep": True}
+    assert saved["fields"][0]["page_type"] == "page_1"
+    assert saved["fields"][0]["source"] == "auto_pii"
+    assert saved["fields"][0]["font_size_pt"] == 11.5

@@ -3,8 +3,6 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   ArrowLeft,
   ArrowRight,
-  ChevronLeft,
-  ChevronRight,
   Crosshair,
   ListOrdered,
   Save,
@@ -24,11 +22,11 @@ import {
   Badge,
   Button,
   EmptyState,
-  Input,
   Spinner,
 } from "@/components/ui";
 import { boxLabel } from "@/lib/coords";
 import {
+  annotatorPageFor,
   fieldsForView,
   isV2Config,
   newField,
@@ -60,8 +58,9 @@ export function FieldsStep() {
   }, [availableTypes, search.pageType, v2]);
 
   const referencePage = raw ? referencePageFor(raw, pageType) : 1;
-  const viewPage = v2 ? referencePage : (search.page ?? referencePage);
-  const pageCount = info.data?.page_count ?? 1;
+  const viewPage = raw
+    ? annotatorPageFor(raw, pageType, search.page)
+    : referencePage;
 
   const canvasFields = useMemo(
     () => (raw ? fieldsForView(raw, config.fields, pageType, viewPage) : []),
@@ -135,15 +134,6 @@ export function FieldsStep() {
     });
   };
 
-  const setPage = (next: number) => {
-    const page = Math.max(1, Math.min(pageCount, next));
-    void navigate({
-      to: "/fields",
-      search: { ...search, page },
-      replace: true,
-    });
-  };
-
   const selectField = (index: number) => {
     config.select(index);
     const field = config.fields[index];
@@ -158,12 +148,6 @@ export function FieldsStep() {
         },
         replace: true,
       });
-    } else if (!v2 && Number(field.page ?? 1) !== viewPage) {
-      void navigate({
-        to: "/fields",
-        search: { ...search, page: Number(field.page ?? 1) },
-        replace: true,
-      });
     }
   };
 
@@ -176,7 +160,7 @@ export function FieldsStep() {
     const field = newField(raw, {
       box: [cx - 40, cy - 10, cx + 40, cy + 10],
       pageType: v2 ? pageType : undefined,
-      page: v2 ? undefined : viewPage,
+      page: v2 ? undefined : referencePage,
       existing: config.fields,
     });
     config.addField(field);
@@ -186,7 +170,7 @@ export function FieldsStep() {
     const field = newField(raw, {
       box,
       pageType: v2 ? pageType : undefined,
-      page: v2 ? undefined : viewPage,
+      page: v2 ? undefined : referencePage,
       existing: config.fields,
     });
     config.addField(field);
@@ -215,35 +199,9 @@ export function FieldsStep() {
               ))}
             </div>
           ) : (
-            <div className="flex items-center gap-1">
-              <Button
-                size="xs"
-                variant="ghost"
-                onClick={() => setPage(viewPage - 1)}
-                disabled={viewPage <= 1}
-                aria-label="Previous page"
-              >
-                <ChevronLeft className="h-3.5 w-3.5" />
-              </Button>
-              <Input
-                aria-label="Page number"
-                type="number"
-                min={1}
-                max={pageCount}
-                value={viewPage}
-                onChange={(event) => setPage(Number(event.target.value) || 1)}
-                className="w-16 text-center"
-              />
-              <span className="text-[11px] text-muted">/ {pageCount}</span>
-              <Button
-                size="xs"
-                variant="ghost"
-                onClick={() => setPage(viewPage + 1)}
-                disabled={viewPage >= pageCount}
-                aria-label="Next page"
-              >
-                <ChevronRight className="h-3.5 w-3.5" />
-              </Button>
+            <div className="text-[11px] text-muted">
+              Reference page {referencePage} — boxes are reference-frame; set the
+              target page per field.
             </div>
           )}
 

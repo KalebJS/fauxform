@@ -125,14 +125,22 @@ Pages are normalized by default (orientation, content crop, raster deskew);
 5. **Masking, two paths** (`formmask-masking`)
    - **text layer**: redact the span with `fill=False`, re-insert at the original
      baseline with the same size/colour — form rules survive.
+   - **image-backed text pages**: after redacting the OCR text, a local inpainted
+     patch removes the visible scan ink inside each field box. The page stays a
+     text page; only local patches are added.
    - **scan**: ink-mask inpaint at 300 dpi (rule rows excluded), then draw at the
      measured baseline.
    - **region** fields (signatures, stamps) additionally paste a generated
-     signature unless the generator is `blank`.
+     signature unless the generator is `blank`. Redaction uses pixel-level image
+     blanking, never whole-image removal.
+   - **AcroForm widgets** intersecting a field box are deleted and their old
+     values recorded in the manifest.
 6. **Verification** — every page is checked: old values are asserted absent from
-   the output text layer, and pixels changed outside field boxes are counted
-   (`changed_outside_fields`), normalizing the input through its
-   `PageTransform` before the pixel diff.
+   the output text layer, widget values are gone, and image-backed/raster field
+   boxes must show a visible ink change. Pixels changed outside field boxes are
+   counted (`changed_outside_fields`), normalizing the input through its
+   `PageTransform` before the pixel diff. Missing pages, page-count drift and
+   out-of-range requested pages fail verification.
 7. **Manifest v2** — one JSONL record per document with a `pages` array,
    per-page preprocess/recognition/registration/verification, flattened fields
    for review/workbench compatibility, boxes in PDF points, old/new values,
@@ -279,7 +287,9 @@ formmask serve   --config form.yaml [--port 8765]
 
 Use `uv run formmask ...`, `.venv/bin/formmask ...`, or
 `.venv/bin/python -m formmask_cli ...`. The umbrella package keeps
-`.venv/bin/python -m formmask ...` working.
+`.venv/bin/python -m formmask ...` working. `formmask run` exits non-zero when a
+document fails verification (including page-count drift or out-of-page field
+boxes), even though the output PDF and manifest are still written.
 
 ## Stage harness
 
@@ -395,15 +405,17 @@ dev server on `http://localhost:5173`.
                       "old_text":"Kaleb Smith","new_text":"Jordan Alvarez",
                       "generator":"person_name","status":"replaced",
                       "anchor_score":null}],
-           "verify":{"old_removed":true,"changed_outside_fields":0.0,
-                     "fields_checked":1,"status":"ok"},
+           "verify":{"ok":true,"old_removed":true,"changed_outside_fields":0.0,
+                     "fields_checked":1,"fields_failed":0,"errors":[],
+                     "status":"ok"},
            "warnings":[]}],
  "fields":[{"name":"holder_name","page":1,"page_type":"summary",
             "new_text":"Jordan Alvarez","status":"replaced"}],
  "registration":{"inliers":0.98,"scale":0.9999,"angle_deg":-0.01,
                  "method":"similarity"},
  "deskew":[],
- "verify":{"old_removed":true,"changed_outside_fields":0.0},
+ "verify":{"ok":true,"old_removed":true,"changed_outside_fields":0.0,
+           "fields_checked":1,"fields_failed":0,"errors":[]},
  "warnings":[]}
 ```
 
@@ -437,8 +449,9 @@ replacement, transform map/unmap round-trips, crop/orientation detection,
 deskew at 3° (straighten / rotate-back / off), end-to-end page crop on text and
 raster pages, quarter-turn orientation correction, config v2 parsing, multi-page
 routing/repeated page types/mixed text+raster order, per-page manifest
-verification, stage mask/verify/preprocess, and that the served inline JS
-actually parses (`node --check`).
+verification, hybrid scan patch verification, AcroForm widget removal, page-count
+and out-of-range verification failures, stage mask/verify/preprocess, and that
+the served inline JS actually parses (`node --check`).
 
 The target architecture and remaining pipeline phases are in
 `docs/architecture.md`.
@@ -467,6 +480,11 @@ See `docs/NOTES.md`. The ones that matter in practice:
   take surrounding text with it; review the candidate crop before accepting.
 - Blank fields are not detected as blank; a field with no old value is filled
   like any other.
-- The inline workbench field editor is still single-page and saves v1-shaped
-  YAML. Use the alpha React UI in `apps/web` for v2 page-type editing; the
-  inline UI remains the fallback and the pipeline inspector.
+- AcroForm support is field-box scoped: widgets intersecting a configured field
+  are removed, but widgets elsewhere on the page are only warned about.
+- Field boxes that fall completely outside the target page fail verification
+  instead of reporting a successful no-op.
+- The inline workbench field editor is single-page and v1-only. It preserves the
+  raw config and anchors when saving v1, and blocks Save for v2 configs. Use the
+  alpha React UI in `apps/web` for v2 page-type editing; the inline UI remains
+  the fallback and the pipeline inspector.

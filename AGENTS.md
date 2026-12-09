@@ -11,7 +11,7 @@ uv sync        # creates .venv, installs every workspace package plus dev tools
 ```
 
 - Use the venv for everything; the system `python3` is not the project environment.
-- Full suite: `.venv/bin/python -m pytest -q` (~10 s). Focus with
+- Full suite: `.venv/bin/python -m pytest -q` (~30 s). Focus with
   `.venv/bin/python -m pytest tests/test_deskew.py -q` or `-k <pattern>`.
 - Lint and import order: `.venv/bin/ruff check .` (fix with `--fix`).
 - CLI, from the repo root: `.venv/bin/formmask {init,anchors,doctor,run,stage,review,serve}`
@@ -72,10 +72,12 @@ layout, then run `uv lock && uv sync`.
 - `PageTransform` composition is **rotate → crop → deskew**. `rotation_deg` is an extra clockwise quarter-turn on top of PDF `/Rotate`; `crop_box` is in the oriented frame; `deskew_deg` is the corrective OpenCV angle. Reference pages stay raw; field rows carry `box_ref`, normalized `box_target`, and raw-input `box_source` for previews. Text pages are never deskewed or flattened: apply `/Rotate`/`/CropBox` after masking. Image-only orientation uses the optional `pytesseract` extra plus a local Tesseract binary.
 - `anchor.search` is `[x, y, width, height]`, not `[x0, y0, x1, y1]`. Anchor patches resolve against the config file's directory, but `reference.pdf` resolves against the process cwd — run from the repo root or use absolute reference paths.
 - Text-layer pages must not be flattened: redact spans with `fill=False` and re-insert at the original span origin/size/font. A `region` field may add a local patch, but never a full-page image. White fills or `text=` redaction destroy form rules.
-- Image-only pages: 300 dpi ink-mask + `cv2.inpaint`; never erase with a filled rectangle. On text pages, `region` uses rule-aware banded redaction (`erase_graphics: bands|touched|none`).
+- Image-only pages: 300 dpi ink-mask + `cv2.inpaint`; never erase with a filled rectangle. On text pages, `region` uses rule-aware banded redaction (`erase_graphics: bands|touched|none`). Use `PDF_REDACT_IMAGE_PIXELS`, never `PDF_REDACT_IMAGE_REMOVE`, or a full-page scan image is deleted.
+- Hybrid text/image pages (searchable scans) stay text pages. After redacting OCR spans, each field box gets a local inpainted patch; verification checks that old visible ink inside the box changed. Do not treat `page_has_text_layer` as proof that visible ink was masked.
+- AcroForm widgets intersecting a field box are deleted explicitly (`page.delete_widget`); redaction alone leaves `/Annots` values extractable. Widgets outside configured fields are warned about, not removed.
 - Deskew: `registration.angle_deg` is the tilt to pass directly to `_rotate_image`; negating it doubles the tilt. Pages below `DESKEW_MIN_DEG = 0.15` are untouched.
 - Determinism: `seed_for(config.name, input filename, run seed)` plus a per-document cache; fields sharing `generator.key` get one value. Do not add time/global randomness.
-- Registration is computed **per target page** against the reference page for its recognized page type. v1 configs use the synthesized `page_1` template; v2 configs use `reference.pages`. `verify.changed_outside_fields` is measured per page (and aggregate max at the top level).
+- Registration is computed **per target page** against the reference page for its recognized page type. v1 configs use the synthesized `page_1` template; v2 configs use `reference.pages`. `verify.changed_outside_fields` is measured per page (and aggregate max at the top level). Verification also fails on page-count drift, missing output pages, out-of-range requested pages, field boxes outside the page, surviving widgets, and unchanged raster/image-backed field ink.
 - Raster page replacement inserts then deletes a page, so `mask_document` defers all raster replacements and applies them in **reverse page order** after every page has been prepared. Text-layer pages are edited in place. Do not replace a raster page while later page indices are still needed.
 - `formmask anchors --auto` assigns missing anchors before cropping and updates the parsed YAML in place, so optional keys survive. Anchors are cropped from each field's reference page (`page_type` template or `config.reference_page`), not always page 1.
 - `formmask review --out DIR` resolves before-crops from `DIR`; if inputs lived elsewhere, rerun with `run --review` or before/after crops will be identical.
@@ -84,6 +86,7 @@ layout, then run `uv lock && uv sync`.
 - Every stage returns `formmask_core.StageResult` with `data`, `metrics`, `warnings`, `artifacts`, `elapsed_s` and `error`. Use `formmask stage NAME` to run one stage; `mask` writes `<stem>.page<N>.masked.pdf`, `verify` reads a run's `manifest.jsonl`. Preprocess reports orientation/crop/deskew and normalized size; OCR honors `recognition.ocr`/`ocr_engine`; the `recognize` stage runs the whole-document cascade when a sequence is declared. The `pii` stage maps candidate spans to raw/normalized/reference boxes and `formmask pii --accept` writes explicit selections as `source: auto_pii` fields.
 - Stage registry lives in `formmask_pipeline.registry`; keep the CLI and future API on that registry rather than reimplementing stage calls. The multi-page plan and stage table are in `docs/architecture.md`.
 - The alpha SPA saves by sending the **whole raw config** with only `fields` replaced. Preserve `recognition`, `preprocess`, `reference.pages`, defaults, anchors and unknown keys. v2 fields keep `page_type`; only an explicit `page` is a target-page pin. Do not rebuild v1-shaped YAML in the SPA.
+- v1 field boxes are always reference-page points, even when `field.page` targets another output page. The SPA annotator is pinned to `reference.page` for v1; target page is edited per field. The inline workbench is v1-only, preserves the raw config/anchors on save, and blocks Save for v2 configs.
 - SPA annotator coordinates derive from the rendered image dimensions (`naturalWidth / getBoundingClientRect().width`), never an assumed scale; `apps/web/src/lib/coords.ts` is unit tested. The live `Box (pt)` readout is the visible guard.
 
 ## Workbench and alpha SPA

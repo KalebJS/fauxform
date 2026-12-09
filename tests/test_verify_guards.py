@@ -1,0 +1,180 @@
+"""Verification guards: missing pages, page-count drift and out-of-range pages."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pymupdf
+import yaml
+
+from formmask_cli import main as cli_main
+from formmask_masking import MaskedDocument, PageMaskResult, verify_document
+
+
+def _two_page_pdf(path: Path) -> None:
+    doc = pymupdf.open()
+    for index in range(2):
+        page = doc.new_page(width=400, height=500)
+        page.insert_text((50, 80), f"page {index + 1}", fontsize=12)
+    doc.save(str(path))
+    doc.close()
+
+
+def test_verify_fails_on_output_page_count_mismatch(tmp_path: Path) -> None:
+    source = tmp_path / "source.pdf"
+    _two_page_pdf(source)
+    output = tmp_path / "short.pdf"
+    doc = pymupdf.open(str(source))
+    try:
+        doc.delete_page(1)
+        doc.save(str(output))
+    finally:
+        doc.close()
+
+    report = verify_document(source, output, MaskedDocument(), 2)
+    assert report.ok is False
+    assert report.summary["ok"] is False
+    assert report.summary["old_removed"] is False
+    assert any("page count" in error for error in report.errors)
+
+
+def test_verify_fails_for_missing_output_page_with_fields(tmp_path: Path) -> None:
+    source = tmp_path / "source.pdf"
+    _two_page_pdf(source)
+    output = tmp_path / "short.pdf"
+    doc = pymupdf.open(str(source))
+    try:
+        doc.delete_page(1)
+        doc.save(str(output))
+    finally:
+        doc.close()
+
+    masked = MaskedDocument()
+    masked.page_results[1] = PageMaskResult(
+        page=2,
+        fields=[
+            {
+                "name": "page_two_field",
+                "kind": "text",
+                "box_target": [50, 70, 150, 90],
+                "old_text": "page 2",
+                "new_text": "replacement",
+                "status": "replaced",
+                "verify": True,
+            }
+        ],
+    )
+
+    report = verify_document(source, output, masked, 2, page_numbers=[2])
+    assert report.ok is False
+    assert report.pages[2]["status"] == "missing-output-page"
+    assert report.pages[2]["old_removed"] is False
+    assert report.pages[2]["fields_failed"] == 1
+
+
+def test_stage_verify_out_of_range_page_fails(tmp_path: Path) -> None:
+    source = tmp_path / "source.pdf"
+    _two_page_pdf(source)
+    out = tmp_path / "run"
+    out.mkdir()
+    output = out / "source.masked.pdf"
+    output.write_bytes(source.read_bytes())
+    record = {
+        "manifest_version": 2,
+        "input": source.name,
+        "input_path": str(source.resolve()),
+        "output": output.name,
+        "page_count": 2,
+        "pages": [{"page": 1, "fields": []}, {"page": 2, "fields": []}],
+        "fields": [],
+        "deskew": [],
+        "warnings": [],
+    }
+    (out / "manifest.jsonl").write_text(json.dumps(record) + "\n", encoding="utf-8")
+
+    assert (
+        cli_main(
+            [
+                "stage",
+                "verify",
+                "--input",
+                str(source),
+                "--out",
+                str(out),
+                "--page",
+                "99",
+            ]
+        )
+        == 1
+    )
+
+
+def test_run_exits_nonzero_for_field_outside_page(tmp_path: Path, samples: Path) -> None:
+    pdf = samples / "form4471c_scan.pdf"
+    config = tmp_path / "outside.yaml"
+    config.write_text(
+        yaml.safe_dump(
+            {
+                "version": 1,
+                "name": "outside",
+                "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
+                "recognition": {"ocr": "never"},
+                "preprocess": {"auto_rotate": False, "crop": "off", "deskew": "off"},
+                "fields": [
+                    {
+                        "name": "outside",
+                        "page": 1,
+                        "kind": "blank",
+                        "box": [5000, 5000, 5010, 5010],
+                        "generator": {"type": "blank"},
+                        "verify": True,
+                    }
+                ],
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+
+    assert (
+        cli_main(
+            [
+                "run",
+                "--config",
+                str(config),
+                "--input",
+                str(pdf),
+                "--out",
+                str(tmp_path / "out"),
+                "--seed",
+                "1",
+            ]
+        )
+        == 1
+    )
+
+    record = json.loads(
+        (tmp_path / "out" / "manifest.jsonl").read_text(encoding="utf-8").splitlines()[0]
+    )
+    assert record["fields"][0]["status"].startswith("outside-page")
+    assert record["verify"]["ok"] is False
+
+    assert (
+        cli_main(
+            [
+                "stage",
+                "mask",
+                "--config",
+                str(config),
+                "--input",
+                str(pdf),
+                "--page",
+                "1",
+                "--out",
+                str(tmp_path / "stage"),
+            ]
+        )
+        == 1
+    )

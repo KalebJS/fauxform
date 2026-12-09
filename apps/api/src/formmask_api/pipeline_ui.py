@@ -342,7 +342,7 @@ function renderMetrics(record, page) {
     parts.push(metric('Registration', 'not registered'));
   }
   parts.push(metric('Deskew', deskew ? esc(deskew.mode) + ' · ' + num(deskew.angle_deg, 2) + '°' : 'none'));
-  parts.push(metric('Verification', (verify.old_removed === false ? 'old text remains' : 'old text removed') +
+  parts.push(metric('Verification', (verify.ok === false ? 'verification failed' : (verify.old_removed === false ? 'old text remains' : 'old text removed')) +
     '<br>outside ' + pct(verify.changed_outside_fields, 3)));
   parts.push(metric('Fields', esc((page.fields || []).length) + ' masked'));
   $('metrics').innerHTML = parts.join('');

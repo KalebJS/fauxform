@@ -100,6 +100,7 @@ class PageOutcome:
     text_excerpt: str = ""
     verify: dict[str, Any] = field(
         default_factory=lambda: {
+            "ok": True,
             "old_removed": True,
             "changed_outside_fields": 0.0,
             "fields_checked": 0,
@@ -476,8 +477,8 @@ def prepare_page(
 
     # A content crop must never cut through a configured field.  If it does,
     # retry once without cropping rather than silently mask the wrong region.
-    outside = _fields_outside_page(preprocess, resolved) if preprocess.transform.crop_box else []
-    if outside:
+    outside = _fields_outside_page(preprocess, resolved)
+    if outside and preprocess.transform.crop_box:
         prepared.warnings.append(
             f"page {page_number}: content crop would exclude field(s) "
             f"{', '.join(outside)}; leaving page geometry uncropped"
@@ -505,12 +506,12 @@ def prepare_page(
         )
         prepared.registration = registration
         prepared.warnings.extend(field_warnings)
-        still_outside = _fields_outside_page(preprocess, resolved)
-        if still_outside:
-            prepared.warnings.append(
-                f"page {page_number}: field(s) {', '.join(still_outside)} fall outside "
-                "the target page"
-            )
+        outside = _fields_outside_page(preprocess, resolved)
+    if outside:
+        prepared.warnings.append(
+            f"page {page_number}: field(s) {', '.join(outside)} fall outside "
+            "the target page"
+        )
 
     prepared.fields = resolved
     if not resolved:
@@ -643,6 +644,7 @@ class DocumentPipeline:
                     verify=report.pages.get(
                         prepared.page,
                         {
+                            "ok": True,
                             "old_removed": True,
                             "changed_outside_fields": 0.0,
                             "fields_checked": 0,
@@ -666,6 +668,7 @@ class DocumentPipeline:
             [warning for outcome in outcomes for warning in outcome.warnings]
             + recognition_warnings
             + list(report.warnings)
+            + list(report.errors)
         )
 
         record: dict[str, Any] = {
@@ -816,10 +819,15 @@ class DocumentPipeline:
                         },
                     )
                 )
+                mask_ok = all(
+                    str(row.get("status", "")).split("-verify-failed")[0]
+                    not in ("outside-page", "degenerate-box")
+                    for row in outcome.fields
+                )
                 results.append(
                     StageResult(
                         stage="mask",
-                        ok=True,
+                        ok=mask_ok,
                         data={
                             "page": outcome.page,
                             "page_type": outcome.page_type,
@@ -832,14 +840,22 @@ class DocumentPipeline:
                             "raster": bool(outcome.deskew),
                         },
                         warnings=list(outcome.warnings),
+                        error=None
+                        if mask_ok
+                        else "one or more field boxes could not be masked",
                     )
                 )
             results.append(
                 StageResult(
                     stage="verify",
-                    ok=bool(outcome.verify.get("old_removed", True)),
+                    ok=bool(
+                        outcome.verify.get(
+                            "ok", outcome.verify.get("old_removed", True)
+                        )
+                    ),
                     data={"page": outcome.page, **outcome.verify},
                     metrics={
+                        "ok": outcome.verify.get("ok"),
                         "old_removed": outcome.verify.get("old_removed"),
                         "changed_outside_fields": outcome.verify.get(
                             "changed_outside_fields"
@@ -942,9 +958,19 @@ def mask_page_stage(context: PipelineContext, page_type: str | None = None) -> S
     )
     verify = report.pages.get(page_number, {})
     warnings = _dedupe(
-        prepared.warnings + list(masked.warnings) + list(report.warnings)
+        prepared.warnings
+        + list(masked.warnings)
+        + list(report.warnings)
+        + list(report.errors)
     )
-    ok = bool(verify.get("old_removed", True)) and bool(report.summary.get("old_removed", True))
+    ok = bool(report.ok) and bool(verify.get("ok", True))
+    error = None
+    if not ok:
+        error = (
+            report.errors[0]
+            if report.errors
+            else "verification failed; inspect the field statuses"
+        )
     return StageResult(
         stage="mask",
         ok=ok,
@@ -972,7 +998,7 @@ def mask_page_stage(context: PipelineContext, page_type: str | None = None) -> S
                 media_type="application/pdf",
             )
         ],
-        error=None if ok else "old text remains in the masked output",
+        error=error,
     )
 
 
@@ -1105,7 +1131,8 @@ def verify_stage(
         )
         all_pages.update(report.pages)
         warnings.extend(report.warnings)
-        record_ok = bool(report.summary.get("old_removed", True))
+        warnings.extend(report.errors)
+        record_ok = bool(report.ok)
         ok = ok and record_ok
         outputs.append(
             {
@@ -1119,6 +1146,14 @@ def verify_stage(
     changed_values = [
         page.get("changed_outside_fields", 0.0) for page in all_pages.values()
     ]
+    errors = [
+        message
+        for output in outputs
+        for message in (output.get("verify", {}).get("errors") or [])
+    ]
+    error = None
+    if not ok:
+        error = errors[0] if errors else (warnings[-1] if warnings else None)
     return StageResult(
         stage="verify",
         ok=ok,
@@ -1136,4 +1171,5 @@ def verify_stage(
             "changed_outside_fields": max(changed_values) if changed_values else 0.0,
         },
         warnings=_dedupe(warnings),
+        error=error,
     )

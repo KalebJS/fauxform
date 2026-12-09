@@ -179,7 +179,7 @@ export function ReviewPages({ records, out, docIndex, onDocChange }: ReviewPages
               label="Verification"
               value={
                 verify
-                  ? `${verify.old_removed === false ? "old text remains" : "old text removed"} · outside ${formatPct(verify.changed_outside_fields, 3)}`
+                  ? `${verify.ok === false ? "verification failed" : verify.old_removed === false ? "old text remains" : "old text removed"} · outside ${formatPct(verify.changed_outside_fields, 3)}`
                   : "—"
               }
             />

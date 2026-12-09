@@ -41,7 +41,16 @@ export type Tone = "neutral" | "ok" | "warn" | "bad" | "info" | "purple";
 
 export function statusTone(status: string | null | undefined): Tone {
   const value = String(status || "");
-  if (value.includes("verify-failed") || value === "error" || value === "failed") return "bad";
+  if (
+    value.includes("verify-failed") ||
+    value.includes("verification-failed") ||
+    value === "missing-output-page" ||
+    value === "out-of-range" ||
+    value === "error" ||
+    value === "failed"
+  ) {
+    return "bad";
+  }
   if (value.includes("replaced") || value === "done" || value === "masked" || value === "ok") {
     return "ok";
   }

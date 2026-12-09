@@ -11,7 +11,13 @@ import yaml
 from formmask_cli import main as cli_main
 from formmask_core import load_config
 from formmask_ocr import MissingDependency, get_engine
-from formmask_pipeline import accept_candidates, build_context, run_stage
+from formmask_pipeline import (
+    accept_candidates,
+    build_context,
+    run_stage,
+    target_box_to_reference,
+)
+from formmask_registration import Registration
 
 
 def _config(
@@ -186,3 +192,50 @@ def test_pii_stage_maps_external_ocr_boxes(tmp_path: Path, samples: Path) -> Non
     # The scan is registered against itself; the OCR box lands on the value.
     assert account["box_ref"][0] < account["box_ref"][2]
     assert account["box_ref"][1] < account["box_ref"][3]
+
+
+def test_target_box_to_reference_requires_a_registration_matrix() -> None:
+    registration = Registration(
+        matrix=None,
+        inlier_ratio=0.0,
+        inliers=0,
+        scale=1.0,
+        angle_deg=0.0,
+        method="identity-fallback",
+        warning="registration failed",
+    )
+    assert target_box_to_reference([10, 20, 30, 40], registration, 150) == []
+
+
+def test_pii_stage_does_not_fabricate_box_ref_on_identity_fallback(
+    tmp_path: Path,
+    samples: Path,
+) -> None:
+    reference = tmp_path / "blank_reference.pdf"
+    doc = pymupdf.open()
+    try:
+        page = doc.new_page(width=612, height=792)
+        page.insert_text((72, 72), "reference", fontsize=12)
+        doc.save(str(reference))
+    finally:
+        doc.close()
+
+    pdf = samples / "form4471c.pdf"
+    config_path = _config(tmp_path, reference)
+    context = build_context(
+        input_path=pdf,
+        out_dir=tmp_path / "pii-out",
+        config_path=config_path,
+        page=1,
+    )
+
+    result = run_stage("pii", context, detector="regex")
+
+    assert result.ok, result.error
+    assert result.metrics["mapped_boxes"] == 0
+    account = next(
+        item for item in result.data["candidates"] if item["pii_type"] == "account"
+    )
+    assert account["box_ref"] == []
+    assert result.data["registration"]["method"] == "identity-fallback"
+    assert any("no reference-page boxes" in warning for warning in result.warnings)

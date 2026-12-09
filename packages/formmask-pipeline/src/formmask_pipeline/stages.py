@@ -640,7 +640,7 @@ def stage_pii(context: PipelineContext, **options: Any) -> StageResult:
         candidate.box_source = box_source
         candidate.box_target = box_target
         candidate.box = box_source
-        if registration is not None and config is not None:
+        if registration is not None and registration.matrix is not None and config is not None:
             candidate.box_ref = target_box_to_reference(
                 box_target,
                 registration,

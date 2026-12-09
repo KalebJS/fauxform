@@ -237,6 +237,17 @@ def cmd_run(args: argparse.Namespace) -> int:
         review_path = generate_review(out_dir, input_dir=inputs[0].parent if inputs else None)
         print(f"wrote {review_path}")
 
+    failed = []
+    for record in records:
+        verify = record.get("verify") or {}
+        record_ok = record.get("status") != "error" and bool(
+            verify.get("ok", verify.get("old_removed", True))
+        )
+        if not record_ok:
+            failed.append(record.get("input") or "unknown input")
+    if failed:
+        print(f"verification failed for: {', '.join(failed)}", file=sys.stderr)
+        return 1
     return 0
 
 

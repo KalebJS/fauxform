@@ -104,7 +104,7 @@ remain the fallback.
 |---|---|
 | Document | config path switch, reference PDF, page sizes/thumbnails |
 | Template | read-only page types, rules, sequence, page map, preprocess |
-| Fields | draw/move/resize, v1 `page` + v2 `page_type`, generator options, PII scan/accept, save |
+| Fields | draw/move/resize on the reference page, v1 target `page` + v2 `page_type`, generator options, PII scan/accept, save |
 | Run | input scan, test one/batch, poll, cancel, per-doc status |
 | Review | before/after crops with filters and reviewed state; full-page before/after with field overlays and page metrics |
 
@@ -187,7 +187,7 @@ Input PDF
        text pages: edit in the raw frame, then apply /Rotate and /CropBox
        raster pages: edit the normalized raster and replace the page
   → defer raster page replacement, then apply in reverse page order
-  → verify every page (old text removed, pixels changed outside fields)
+  → verify every page (old text/widgets gone, field ink changed, outside diff)
   → write output PDF, manifest v2, review assets
 ```
 
@@ -246,10 +246,12 @@ re-registered without the crop so a blank field is never trimmed away.
       "deskew": null,
       "fields": [],
       "verify": {
+        "ok": true,
         "old_removed": true,
         "changed_outside_fields": 0.0,
         "fields_checked": 0,
         "fields_failed": 0,
+        "errors": [],
         "status": "ok"
       },
       "warnings": []
@@ -258,7 +260,8 @@ re-registered without the crop so a blank field is never trimmed away.
   "fields": [],
   "registration": {"inliers": 0.94, "scale": 0.999, "angle_deg": 0.1},
   "deskew": [],
-  "verify": {"old_removed": true, "changed_outside_fields": 0.0},
+  "verify": {"ok": true, "old_removed": true, "changed_outside_fields": 0.0,
+             "fields_checked": 0, "fields_failed": 0, "errors": []},
   "warnings": []
 }
 ```
@@ -333,7 +336,8 @@ Metrics to capture per stage:
 - **locate**: resolved count, anchor scores, fallbacks
 - **pii**: candidate count by type, confidence distribution
 - **mask**: status counts, raster fallback rate
-- **verify**: `old_removed`, `changed_outside_fields`, per-field failures
+- **verify**: `ok`, `old_removed`, `changed_outside_fields`, per-field failures,
+  page-count/missing-page errors
 
 `formmask_pipeline.eval.aggregate_stage_reports` currently aggregates saved
 stage report JSON files. Labeled benchmarks and a `formmask eval` command are

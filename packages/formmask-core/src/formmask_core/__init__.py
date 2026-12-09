@@ -18,9 +18,12 @@ from formmask_core.config import (
 )
 from formmask_core.manifest import write_manifest
 from formmask_core.render import (
+    IMAGE_BACKED_MIN_COVERAGE,
     apply_page_geometry,
     numpy_to_pil,
     page_has_text_layer,
+    page_image_coverage,
+    page_is_image_backed,
     page_rect_in_points,
     page_to_numpy,
     pdf_to_image_pdf,
@@ -48,6 +51,7 @@ __version__ = "0.2.0"
 __all__ = [
     "DESKEW_MIN_DEG",
     "GENERATORS",
+    "IMAGE_BACKED_MIN_COVERAGE",
     "KINDS",
     "AnchorConfig",
     "Artifact",
@@ -73,6 +77,8 @@ __all__ = [
     "load_config",
     "numpy_to_pil",
     "page_has_text_layer",
+    "page_image_coverage",
+    "page_is_image_backed",
     "page_rect_in_points",
     "page_to_numpy",
     "pdf_to_image_pdf",

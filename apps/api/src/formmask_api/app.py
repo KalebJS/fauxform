@@ -244,7 +244,8 @@ def create_app(config_path: Path | None = None) -> FastAPI:
 
         target.parent.mkdir(parents=True, exist_ok=True)
         raw_copy = dict(raw)
-        raw_copy.pop("path", None)
+        for key in ("path", "valid", "validation_error"):
+            raw_copy.pop(key, None)
         for f in raw_copy.get("fields", []):
             gen = f.get("generator")
             if isinstance(gen, str):

@@ -162,11 +162,14 @@ export type ManifestRecognition = {
 };
 
 export type ManifestVerify = {
+  ok?: boolean;
   old_removed?: boolean;
   changed_outside_fields?: number;
   fields_checked?: number;
   fields_failed?: number;
+  errors?: string[];
   status?: string;
+  [key: string]: unknown;
 };
 
 export type ManifestPage = {

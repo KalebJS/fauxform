@@ -10,6 +10,10 @@ from PIL import Image
 
 from formmask_core.schemas import PageTransform
 
+# A text page becomes "image-backed" once a displayed image covers a
+# meaningful part of it.  Searchable scans are normally one full-page image.
+IMAGE_BACKED_MIN_COVERAGE = 0.25
+
 
 def page_to_numpy(page: pymupdf.Page, dpi: int = 150) -> np.ndarray:
     """Render page to RGB numpy array (H, W, 3), uint8."""
@@ -21,6 +25,36 @@ def page_to_numpy(page: pymupdf.Page, dpi: int = 150) -> np.ndarray:
 def page_has_text_layer(page: pymupdf.Page) -> bool:
     """Return ``True`` when the page carries extractable text."""
     return len(page.get_text().strip()) > 0
+
+
+def page_image_coverage(page: pymupdf.Page) -> float:
+    """Return the approximate fraction of the page covered by images.
+
+    ``page.get_image_info()`` reports image bboxes in the unrotated page
+    frame; only the area ratio matters here, so rotated pages work without
+    remapping each rect.  Overlapping placements can over-count, which is
+    acceptable for the conservative image-backed check below.
+    """
+    width, height = page.rect.width, page.rect.height
+    page_area = width * height
+    if page_area <= 0:
+        return 0.0
+    covered = 0.0
+    for info in page.get_image_info():
+        bbox = info.get("bbox")
+        if bbox is None:
+            continue
+        x0, y0, x1, y1 = (float(value) for value in bbox)
+        covered += max(0.0, x1 - x0) * max(0.0, y1 - y0)
+    return min(1.0, covered / page_area)
+
+
+def page_is_image_backed(
+    page: pymupdf.Page,
+    min_coverage: float = IMAGE_BACKED_MIN_COVERAGE,
+) -> bool:
+    """Return ``True`` when a page has a significant background image."""
+    return page_image_coverage(page) >= min_coverage
 
 
 def pixmap_to_numpy(pix: pymupdf.Pixmap) -> np.ndarray:

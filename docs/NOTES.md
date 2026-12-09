@@ -6,7 +6,7 @@
 
 2. **Anchor patch crop source** — `formmask anchors` crops the patch from the optional `anchor.search` window; if missing, it falls back to the field box. The example config therefore supplies search windows around each label so the label itself becomes the anchor patch.
 
-3. **Region redaction on text pages** — `region` fields now use rule-aware banded redaction. Horizontal rules that cross the box are preserved, the space between them is redacted with `PDF_REDACT_LINE_ART_REMOVE_IF_TOUCHED`, and a local inpainted patch is pasted over the whole box to cover any slivers and keep the page visually intact. A `region` option `erase_graphics: bands | touched | none` (default `bands`) lets callers choose the behaviour when no rules need preserving.
+3. **Region redaction on text pages** — `region` fields now use rule-aware banded redaction. Horizontal rules that cross the box are preserved, the space between them is redacted with `PDF_REDACT_LINE_ART_REMOVE_IF_TOUCHED` and `PDF_REDACT_IMAGE_PIXELS` (so a full-page scan image survives outside the bands), and a local inpainted patch is pasted over the whole box to cover any slivers and keep the page visually intact. A `region` option `erase_graphics: bands | touched | none` (default `bands`) lets callers choose the behaviour when no rules need preserving.
 
    Measured on `tmpcheck/form_src.pdf` (signature box `[226, 390, 375, 450]`):
 
@@ -32,6 +32,10 @@
 
 10. **Deterministic seeding** — `seed_for` is `sha256(config.name + input file name + run seed)`. Same config + input + run seed ⇒ same generated values.
 
+11. **Hybrid text/image pages** — a page with both extractable text and a significant displayed image (≥25 % coverage) is still edited as a text page, never flattened. After redacting the OCR text spans, each field box gets a local inpainted patch so visible scan ink cannot survive an offset text layer. Verification measures the changed fraction of old ink inside those boxes.
+
+12. **AcroForm widgets** — PyMuPDF text extraction includes widget values, but redaction annotations do not delete the widget itself. Widgets intersecting a field box are deleted explicitly (`page.delete_widget`) and their values recorded in the manifest for verification. Widgets outside configured fields are left alone and warned about.
+
 ## Known limitations
 
 - Anchor search is NCC-based and is not rotation/scale invariant; large skews may fall back to the nominal box.
@@ -39,7 +43,7 @@
 - Registration is computed per target page against the reference page for its recognized page type. v1 configs use `reference.page`; v2 configs use `reference.pages`.
 - Page recognition runs a whole-document cascade: page-map override, text rules, sequence alignment (repeats anywhere, optional entries), then ORB layout similarity for unresolved pages. Image-only pages work with OCR (`tesseract`/`rapidocr` extras) or a declared sequence; layout fallback compares normalized page rasters against raw reference pages and is never used to overrule a confident rule or sequence placement.
 - OCR `auto` uses the native text layer when it has at least `ocr_min_chars` characters; otherwise it tries Tesseract, then RapidOCR, then falls back to native text with a warning. OCR boxes are in the normalized page frame when preprocessing is enabled.
-- PII candidates map their text spans to OCR word boxes. Native boxes are converted to the normalized frame with `PageTransform`; external OCR boxes are already normalized. `box_ref` comes from inverting the registration matrix, so accepted candidates can be written as regular reference-page fields (`source: auto_pii`). Presidio stays opt-in and needs a local spaCy model; nothing is downloaded at runtime.
+- PII candidates map their text spans to OCR word boxes. Native boxes are converted to the normalized frame with `PageTransform`; external OCR boxes are already normalized. `box_ref` comes from inverting the registration matrix, so accepted candidates can be written as regular reference-page fields (`source: auto_pii`); identity-fallback registrations leave `box_ref` empty. Presidio stays opt-in and needs a local spaCy model; nothing is downloaded at runtime.
 - Perspective correction is not implemented. `perspective: true` is recorded as a warning and ignored.
 - Image-only orientation uses Tesseract OSD through the optional `tesseract` extra. Without `pytesseract` and a local `tesseract` binary those pages keep their original orientation.
 
@@ -105,3 +109,5 @@ font size into the raster text measurement. That path keeps the rotated centre b
   inlier ratio plus a warning.
 - Repeated page types share one document value cache, so fields with the same name
   or `generator.key` receive the same replacement value on every occurrence.
+- The inline workbench is v1-only for field editing. It preserves the raw config and v1 anchors when saving, and blocks Save for v2 configs; use the React UI for v2 page types and pins.
+- Verification now fails on output page-count drift, missing output pages, out-of-range requested pages, field boxes outside the page, surviving form widgets, and unchanged visible ink in raster/image-backed field boxes.

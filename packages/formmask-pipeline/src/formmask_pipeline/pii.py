@@ -19,6 +19,8 @@ def target_box_to_reference(
     """
     if len(box) != 4:
         return []
+    if registration.matrix is None:
+        return []
     x0, y0, x1, y1 = (float(value) for value in box)
     corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
     mapped = [

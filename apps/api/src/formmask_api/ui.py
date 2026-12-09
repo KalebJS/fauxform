@@ -108,6 +108,7 @@ body.reviewmode #reviewtable img { max-height: 110px; }
         <div class="tab" data-tab="pii" id="tab-pii">PII</div>
       </div>
       <div id="content-fields" class="tabcontent active">
+        <div id="v2note" class="empty" style="display:none">This is a v2 config. The inline editor is v1-only; edit and save it in apps/web.</div>
         <div id="fields"></div>
         <button class="secbtn" id="addcenter">Add field at page centre</button>
         <button class="secbtn" id="sortfields">Sort by y then x</button>
@@ -166,6 +167,8 @@ const state = {
   name: 'untitled',
   reference: {pdf: '', page: 1, dpi: 150},
   defaults: {search_radius: 60, min_anchor_score: 0.72, font_family: 'auto'},
+  rawConfig: null,
+  isV2: false,
   fields: [],
   pdfs: [],
   selected: -1,
@@ -190,7 +193,7 @@ function setStatus(s) {
   else if (s === 'running' || s === 'saving') el.classList.add('running');
   else if (s === 'error') el.classList.add('error');
 }
-function markUnsaved() { state.unsaved = true; setStatus('unsaved'); $('savebtn').disabled = false; }
+function markUnsaved() { state.unsaved = true; setStatus('unsaved'); $('savebtn').disabled = state.isV2; }
 function markSaved() { state.unsaved = false; setStatus('ok'); $('savebtn').disabled = true; }
 
 function enc(s) { return encodeURIComponent(s); }
@@ -215,14 +218,21 @@ async function loadConfig() {
   try {
     const r = await api('/api/config');
     const cfg = await r.json();
-    state.configPath = cfg.path || '';
+    const {path: cfgPath, valid: _valid, validation_error: _validationError, ...rawCfg} = cfg;
+    state.rawConfig = rawCfg;
+    state.isV2 = Boolean(
+      (Number(rawCfg.version) || 1) >= 2 ||
+      (rawCfg.reference && rawCfg.reference.pages && Object.keys(rawCfg.reference.pages).length)
+    );
+    state.configPath = cfgPath || '';
     state.name = cfg.name || 'untitled';
     state.reference = cfg.reference || {pdf:'',page:1,dpi:150};
     state.defaults = cfg.defaults || {search_radius:60,min_anchor_score:0.72,font_family:'auto'};
     state.fields = (cfg.fields || []).map(f => ({verify:true, erase_graphics:'bands', page: state.reference.page, ...f}));
-    state.page = state.reference.page;
+    state.page = state.reference.page || 1;
     $('configpath').value = state.configPath;
     $('pageinput').value = state.page;
+    $('v2note').style.display = state.isV2 ? 'block' : 'none';
     state.selected = -1;
     renderFields();
     markSaved();
@@ -463,22 +473,27 @@ function sortFields() {
 async function saveConfig() {
   const path = $('configpath').value || state.configPath;
   if (!path) { toast('no config path'); return; }
-  const payload = {
-    version: 1,
-    name: state.name,
-    reference: state.reference,
-    defaults: state.defaults,
-    fields: state.fields.map(f => {
-      const out = {name: f.name, page: f.page, kind: f.kind, box: f.box, generator: f.generator, verify: f.verify};
-      if (f.kind === 'region') out.erase_graphics = f.erase_graphics || 'bands';
-      return out;
-    })
-  };
+  if (state.isV2) {
+    toast('v2 configs must be edited and saved in apps/web');
+    return;
+  }
+  const payload = state.rawConfig
+    ? JSON.parse(JSON.stringify(state.rawConfig))
+    : {version: 1, name: state.name, reference: state.reference, defaults: state.defaults, fields: []};
+  payload.version = payload.version || 1;
+  payload.name = state.name;
+  payload.reference = JSON.parse(JSON.stringify(state.reference));
+  payload.defaults = JSON.parse(JSON.stringify(state.defaults));
+  payload.fields = state.fields.map(f => JSON.parse(JSON.stringify(f)));
+  delete payload.path;
+  delete payload.valid;
+  delete payload.validation_error;
   setStatus('saving');
   try {
     const r = await api('/api/config' + (path ? `?path=${enc(path)}` : ''), {method: 'POST', headers: {'content-type':'application/json'}, body: JSON.stringify(payload)});
     const j = await r.json();
     state.configPath = j.path; $('configpath').value = j.path;
+    state.rawConfig = payload;
     markSaved(); toast('saved ' + j.path);
   } catch (e) { setStatus('error'); }
 }
