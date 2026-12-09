@@ -16,11 +16,33 @@ from formmask_pipeline.document import DocumentPipeline
 
 
 def resolve_inputs(pattern: str) -> list[Path]:
-    """Resolve a directory or glob to a sorted list of PDF paths."""
+    """Resolve a directory or glob to a sorted list of input PDF paths.
+
+    Prior masked outputs are skipped, so pointing ``--input`` at a run's
+    output directory does not produce ``*.masked.masked.pdf``. Paths are
+    deduplicated after resolution.
+    """
     p = Path(pattern)
     if p.is_dir():
-        return sorted(p.glob("*.pdf"))
-    return sorted(Path(x) for x in stdlib_glob.glob(pattern) if x.lower().endswith(".pdf"))
+        candidates = [path for path in p.iterdir() if path.is_file()]
+    else:
+        candidates = [Path(x) for x in stdlib_glob.glob(pattern)]
+
+    seen: set[Path] = set()
+    inputs: list[Path] = []
+    for candidate in sorted(candidates):
+        name = candidate.name.lower()
+        if not name.endswith(".pdf") or name.endswith(".masked.pdf"):
+            continue
+        try:
+            key = candidate.resolve()
+        except OSError:
+            key = candidate.absolute()
+        if key in seen:
+            continue
+        seen.add(key)
+        inputs.append(candidate)
+    return inputs
 
 
 def open_reference(config: Config) -> tuple[pymupdf.Document, int]:
