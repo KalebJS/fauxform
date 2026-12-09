@@ -197,3 +197,36 @@ def test_pii_accept_returns_an_absolute_config_path(
     assert response.status_code == 200, response.text
     assert response.json()["path"] == str(config_path.resolve())
     assert client.get("/api/config").json()["path"] == str(config_path.resolve())
+
+
+def test_pii_accept_does_not_repoint_the_active_config(
+    tmp_path: Path, samples: Path
+) -> None:
+    pdf = samples / "form4471c.pdf"
+    active = _config(tmp_path, pdf)
+    other = tmp_path / "other.yaml"
+    other.write_text(active.read_text(encoding="utf-8"), encoding="utf-8")
+    client = TestClient(create_app(active))
+
+    response = client.post(
+        "/api/pii/accept",
+        json={
+            "config": str(other),
+            "candidates": [
+                {
+                    "page": 1,
+                    "text": "1234 5678 9012",
+                    "pii_type": "account",
+                    "confidence": 0.75,
+                    "box_ref": [222, 139, 294, 153],
+                }
+            ],
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["path"] == str(other.resolve())
+    assert load_config(other).fields
+    assert load_config(active).fields == []
+    assert client.get("/api/config").json()["path"] == str(active.resolve())
+

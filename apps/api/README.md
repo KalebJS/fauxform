@@ -32,7 +32,8 @@ PII routes:
   `box_source`, `box_target` and `box_ref`. Omitted detector/language/model/
   threshold fall back to the config `pii` block.
 - `POST /api/pii/accept` — `{config?, candidates: [...]}` appends explicitly
-  selected candidates to the loaded config and returns the new fields.
+  selected candidates to the named config and returns the new fields. It does
+  not change the active config.
 - `GET /api/pii/queue?out=DIR` — reads `pii_queue.jsonl` from `DIR` and returns
   the queued candidates. For API jobs, pass the job directory (`<out>/<job_id>`),
   which is where a run with `pii.scan_on_run: true` writes the queue.

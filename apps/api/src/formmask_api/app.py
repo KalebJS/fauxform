@@ -462,8 +462,8 @@ def create_app(config_path: Path | None = None) -> FastAPI:
                 status_code=400,
                 content={"ok": False, "error": f"{type(exc).__name__}: {exc}"},
             )
-        app.state.config_path = resolved
-        app.state.config_dir = resolved.parent
+        # Acceptance is request-scoped: it writes only the named config and
+        # must not repoint the active config for other tabs.
         return JSONResponse(
             content={
                 "ok": True,
