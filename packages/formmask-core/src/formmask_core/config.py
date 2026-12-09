@@ -60,6 +60,21 @@ class FieldConfig:
             raise ValueError(f"Unknown generator {gtype!r} for field {self.name}")
         if len(self.box) != 4:
             raise ValueError(f"box must have 4 values, got {self.box!r}")
+        try:
+            coords = [float(value) for value in self.box]
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                f"box must contain numeric coordinates, got {self.box!r}"
+            ) from exc
+        if not all(math.isfinite(value) for value in coords):
+            raise ValueError(
+                f"box coordinates must be finite, got {self.box!r}"
+            )
+        if coords[2] <= coords[0] or coords[3] <= coords[1]:
+            raise ValueError(
+                "box must have positive width and height "
+                f"(x1 > x0, y1 > y0), got {self.box!r}"
+            )
         if self.erase_graphics not in ("bands", "touched", "none"):
             raise ValueError(
                 f"erase_graphics must be bands/touched/none, got {self.erase_graphics!r}"

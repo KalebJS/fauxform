@@ -263,3 +263,35 @@ def test_unknown_page_type_is_rejected(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="Unknown page_type"):
         load_config(path)
+
+
+@pytest.mark.parametrize(
+    "box",
+    [
+        [200, 200, 100, 100],
+        [10, 10, 10, 40],
+        [10, 10, 40, 10],
+        [float("inf"), 10, 40, 40],
+        [float("nan"), 10, 40, 40],
+    ],
+)
+def test_inverted_or_degenerate_boxes_are_rejected(tmp_path: Path, box: list) -> None:
+    path = _write(
+        tmp_path,
+        {
+            "version": 1,
+            "name": "bad-box",
+            "reference": {"pdf": "form.pdf", "page": 1, "dpi": 150},
+            "fields": [
+                {
+                    "name": "bad",
+                    "page": 1,
+                    "kind": "text",
+                    "box": box,
+                    "generator": {"type": "person_name"},
+                }
+            ],
+        },
+    )
+    with pytest.raises(ValueError, match="positive width|finite|numeric"):
+        load_config(path)
