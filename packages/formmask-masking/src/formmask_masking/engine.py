@@ -303,6 +303,31 @@ def _insert_patch_image(
     page.insert_image(pymupdf.Rect(text_box), stream=bio.getvalue())
 
 
+def _thin_rule_lines(
+    coverage: np.ndarray,
+    threshold: float,
+    max_thickness: int = 4,
+) -> np.ndarray:
+    """Mark rows/columns that look like thin rules rather than filled shapes.
+
+    A filled signature or stamp often spans the full width (or height) of the
+    field for many rows; only short runs are treated as form rules to keep.
+    """
+    candidate = coverage > threshold
+    keep = np.zeros_like(candidate, dtype=bool)
+    start: int | None = None
+    for index, value in enumerate(candidate):
+        if value and start is None:
+            start = index
+        elif not value and start is not None:
+            if index - start <= max_thickness:
+                keep[start:index] = True
+            start = None
+    if start is not None and len(candidate) - start <= max_thickness:
+        keep[start:] = True
+    return keep
+
+
 def _raster_inpaint_and_draw(
     page_img: np.ndarray,
     box_pt: list[float],
@@ -327,12 +352,16 @@ def _raster_inpaint_and_draw(
         return img
 
     roi = gray[y0:y1, x0:x1]
-    paper = int(np.median(roi))
+    # Ink can cover more than half of a filled region; a median would then
+    # report the ink color as paper.  The brightest decile is a better paper
+    # estimate while still rejecting isolated noise.
+    paper = int(np.percentile(roi, 90))
     ink = (int(paper) - roi.astype(np.int16)) > 45
 
-    # Drop rows with high ink coverage (rules).
+    # Drop thin high-coverage rows (rules), but keep filled signature/stamp
+    # blocks so they are inpainted rather than silently surviving.
     row_coverage = ink.mean(axis=1)
-    rule_rows = row_coverage > 0.55
+    rule_rows = _thin_rule_lines(row_coverage, 0.55)
     ink_clean = ink.copy()
     ink_clean[rule_rows, :] = False
 
@@ -701,18 +730,10 @@ def _redact_region_bands(
         if not bands:
             bands = [list(rect)]
 
-    for band in bands:
-        page.add_redact_annot(pymupdf.Rect(band), fill=False)
-
-    if bands:
-        page.apply_redactions(
-            graphics=pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_TOUCHED,
-            images=pymupdf.PDF_REDACT_IMAGE_PIXELS,
-        )
-
-    # Always paste a local, inpainted raster patch over the whole box. This
-    # covers any 1-2 px slivers left at band edges and guarantees the visual
-    # result even if a path object survived.
+    # Capture and inpaint the visible patch *before* redaction erases image
+    # pixels.  Rendering after PDF_REDACT_IMAGE_PIXELS turns colored scan
+    # paper inside the region into a white rectangle, while rendering after
+    # add_redact_annot draws the pending redaction boxes as ink.
     patch = _raster_box_patch(
         page,
         render_box or box,
@@ -724,6 +745,19 @@ def _redact_region_bands(
     patch = _patch_for_text_frame(page, patch)
     bio = io.BytesIO()
     patch.save(bio, format="PNG")
+
+    for band in bands:
+        page.add_redact_annot(pymupdf.Rect(band), fill=False)
+
+    if bands:
+        page.apply_redactions(
+            graphics=pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_TOUCHED,
+            images=pymupdf.PDF_REDACT_IMAGE_PIXELS,
+        )
+
+    # Paste the local, inpainted patch over the whole box. This covers any
+    # 1-2 px slivers left at band edges, guarantees the visual result even if
+    # a path object survived, and keeps the original paper color.
     page.insert_image(rect, stream=bio.getvalue())
 
 

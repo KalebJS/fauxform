@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import io
 from pathlib import Path
 
 import cv2
 import numpy as np
 import pymupdf
 import yaml
-from PIL import Image
+from PIL import Image, ImageDraw
 from reportlab.lib.pagesizes import letter
 from reportlab.pdfgen import canvas
 
@@ -319,3 +320,62 @@ def test_region_with_scribble_draws_replacement_signature(tmp_path: Path) -> Non
     rec = json.loads((out / "manifest.jsonl").read_text().strip().splitlines()[0])
     assert rec["fields"][0]["status"] == "replaced-signature"
     doc.close()
+
+
+def test_region_patch_preserves_colored_paper(tmp_path: Path) -> None:
+    """A colored scan must not become a white rectangle inside the region."""
+    paper = (225, 214, 186)
+    image = Image.new("RGB", (612, 792), paper)
+    draw = ImageDraw.Draw(image)
+    draw.line([(170, 320), (270, 350)], fill=(0, 0, 0), width=8)
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+
+    pdf = tmp_path / "colored_scan.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    page.insert_image(page.rect, stream=buffer.getvalue())
+    doc.save(str(pdf))
+    doc.close()
+
+    cfg = {
+        "version": 1,
+        "name": "colored_region",
+        "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+        "defaults": {"search_radius": 60, "min_anchor_score": 0.72, "font_family": "auto"},
+        "preprocess": {"auto_rotate": False, "crop": "off", "deskew": "off"},
+        "fields": [
+            {
+                "name": "signature",
+                "page": 1,
+                "kind": "region",
+                "box": list(BOX),
+                "generator": {"type": "blank"},
+                "verify": True,
+            }
+        ],
+    }
+    cfg_path = tmp_path / "colored_region.yaml"
+    with open(cfg_path, "w", encoding="utf-8") as f:
+        yaml.safe_dump(cfg, f)
+
+    out = tmp_path / "out"
+    assert (
+        cli_main(
+            ["run", "--config", str(cfg_path), "--input", str(pdf), "--out", str(out), "--seed", "1"]
+        )
+        == 0
+    )
+
+    out_doc = pymupdf.open(str(out / "colored_scan.masked.pdf"))
+    out_page = out_doc[0]
+    pix = out_page.get_pixmap(clip=pymupdf.Rect(BOX), dpi=100)
+    rendered = np.array(Image.frombytes("RGB", [pix.width, pix.height], pix.samples))
+    out_doc.close()
+
+    # Sample the box interior away from the inpainted scribble.
+    sample = rendered[10:40, 10:40].reshape(-1, 3).mean(axis=0)
+    assert np.all(np.abs(sample - np.array(paper)) < 45), (
+        f"region patch lost the scan paper color: {sample}"
+    )
+    assert sample.mean() < 245, "region patch was replaced with white"
