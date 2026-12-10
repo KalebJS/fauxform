@@ -99,4 +99,15 @@ describe("manifest helpers", () => {
     expect(fieldBox(field, "reference")).toEqual([16, 16, 106, 26]);
     expect(fieldBox({ ...field, box_source: undefined }, "source")).toEqual([16, 16, 106, 26]);
   });
+
+  it("does not show a target crop for a field with no target box", () => {
+    const failed = {
+      ...field,
+      box_target: undefined,
+      status: "anchor-missing-verify-failed",
+    };
+    expect(fieldBox(failed, "target")).toBeNull();
+    expect(afterCropUrl(record, "out", failed)).toBeNull();
+    expect(beforeCropUrl(record, "out", failed)).toContain("box=12%2C12%2C102%2C22");
+  });
 });

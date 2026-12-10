@@ -62,7 +62,10 @@ export function fieldBox(
     frame === "source"
       ? ["box_source", "box_ref", "box_target", "box"]
       : frame === "target"
-        ? ["box_target", "box_ref", "box_source", "box"]
+        ? // Never fall back to the reference/source box: a failed field has no
+          // target-frame box and cropping the output there would show the
+          // wrong part of the page.
+          ["box_target"]
         : ["box_ref", "box_target", "box_source", "box"];
   for (const key of keys) {
     const value = field[key as keyof ManifestField];
