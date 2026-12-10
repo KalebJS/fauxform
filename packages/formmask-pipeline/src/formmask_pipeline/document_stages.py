@@ -356,6 +356,16 @@ def verify_stage(
         warnings.extend(report.warnings)
         warnings.extend(report.errors)
         record_ok = bool(report.ok)
+        missing_fields = record.get("missing_fields") or []
+        if missing_fields:
+            record_ok = False
+            for row in missing_fields:
+                if not isinstance(row, dict):
+                    continue
+                messages = row.get("verify_errors") or [
+                    f"field {row.get('name', '?')} is routed to a missing page"
+                ]
+                warnings.extend(str(message) for message in messages)
         ok = ok and record_ok
         outputs.append(
             {

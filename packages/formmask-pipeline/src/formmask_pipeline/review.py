@@ -70,9 +70,9 @@ def generate_review(out_dir: Path, input_dir: Path | None = None) -> Path:
             page_index = fld.get("page", 1) - 1
             box_target = fld.get("box_target", fld.get("box_ref", []))
             box_source = fld.get("box_source", box_target)
-            if len(box_target) != 4:
+            if not isinstance(box_target, (list, tuple)) or len(box_target) != 4:
                 continue
-            if len(box_source) != 4 or input_is_output:
+            if not isinstance(box_source, (list, tuple)) or len(box_source) != 4 or input_is_output:
                 box_source = box_target
             before = _crop_pdf_page(in_pdf, page_index, box_source, dpi=200)
             after = _crop_pdf_page(out_pdf, page_index, box_target, dpi=200)

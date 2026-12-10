@@ -52,3 +52,22 @@ def fields_for_target_page(
         elif field.page == page_number:
             selected.append(field)
     return selected
+
+
+def fields_for_missing_pages(
+    config: Config,
+    page_count: int,
+) -> list[FieldConfig]:
+    """Return fields pinned to a target page that does not exist.
+
+    v1 fields always pin a page number.  v2 fields pin one only when ``page``
+    is explicit; otherwise they fan out to every page of their page type and
+    are not affected by the document page count.
+    """
+    missing: list[FieldConfig] = []
+    for field in config.fields:
+        if field.page_type is not None and not field.page_explicit:
+            continue
+        if field.page < 1 or field.page > page_count:
+            missing.append(field)
+    return missing

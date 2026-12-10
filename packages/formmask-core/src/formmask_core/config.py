@@ -55,6 +55,11 @@ class FieldConfig:
     def __post_init__(self) -> None:
         if self.kind not in KINDS:
             raise ValueError(f"Unknown kind {self.kind!r} for field {self.name}")
+        if int(self.page) != self.page or self.page < 1:
+            raise ValueError(
+                f"field {self.name} page must be an integer >= 1, got {self.page!r}"
+            )
+        self.page = int(self.page)
         gtype = self.generator.get("type", "blank")
         if gtype not in GENERATORS:
             raise ValueError(f"Unknown generator {gtype!r} for field {self.name}")

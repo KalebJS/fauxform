@@ -30,7 +30,11 @@ from formmask_pipeline.observe import (
 )
 from formmask_pipeline.pii import detect_candidates, word_boxes
 from formmask_pipeline.prepare import PreparedPage, _registration_dict, prepare_page
-from formmask_pipeline.routing import page_templates
+from formmask_pipeline.routing import (
+    fields_for_missing_pages,
+    page_templates,
+    reference_page_for_field,
+)
 from formmask_pipeline.util import dedupe
 from formmask_registration import Registration
 
@@ -179,6 +183,35 @@ class DocumentPipeline:
             reference_doc.close()
 
         cache = ValueCache(seed_for(config.name, context.input_path.name, context.seed))
+        missing_rows: list[dict[str, Any]] = []
+        for missing_field in fields_for_missing_pages(config, page_count):
+            message = (
+                f"field {missing_field.name}: target page {missing_field.page} "
+                f"is not present (document has {page_count} page(s))"
+            )
+            missing_rows.append(
+                {
+                    "name": missing_field.name,
+                    "page": missing_field.page,
+                    "kind": missing_field.kind,
+                    "box_ref": missing_field.box,
+                    "box_target": None,
+                    "box_source": None,
+                    "old_text": "",
+                    "new_text": "",
+                    "generator": missing_field.generator.get("type", "blank"),
+                    "status": "page-not-present",
+                    "verify": missing_field.verify,
+                    "image_backed": False,
+                    "visible_patch": False,
+                    "old_widget_values": [],
+                    "raster_fallback": False,
+                    "page_type": missing_field.page_type,
+                    "reference_page": reference_page_for_field(config, missing_field),
+                    "anchor_score": None,
+                    "verify_errors": [message],
+                }
+            )
         jobs = [
             PageJob(
                 page_index=page.page - 1,
@@ -206,6 +239,21 @@ class DocumentPipeline:
             masked,
             page_count,
         )
+        if missing_rows:
+            # A configured field routed to a page that is not in this document
+            # would otherwise disappear from the manifest and pass silently.
+            report.ok = False
+            messages = [
+                str((row.get("verify_errors") or [""])[0]) for row in missing_rows
+            ]
+            report.errors.extend(messages)
+            report.warnings.extend(messages)
+            report.summary["ok"] = False
+            report.summary["old_removed"] = False
+            report.summary["fields_failed"] = (
+                int(report.summary.get("fields_failed", 0)) + len(missing_rows)
+            )
+            report.summary["errors"] = list(report.errors)
 
         outcomes: list[PageOutcome] = []
         for prepared in prepared_pages:
@@ -251,6 +299,7 @@ class DocumentPipeline:
         sha_out = hashlib.sha256(output_path.read_bytes()).hexdigest()
         page_records = [self._page_record(outcome) for outcome in outcomes]
         all_fields = [row for outcome in outcomes for row in outcome.fields]
+        all_fields.extend(missing_rows)
         all_pii = [
             candidate
             for outcome in outcomes
@@ -292,6 +341,7 @@ class DocumentPipeline:
             "deskew": all_deskew,
             "sanitize": masked.sanitize,
             "fields": all_fields,
+            "missing_fields": missing_rows,
             "pii_candidates": all_pii,
             "verify": report.summary,
             "warnings": warnings,

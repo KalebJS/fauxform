@@ -6,9 +6,11 @@ import json
 from pathlib import Path
 
 import pymupdf
+import pytest
 import yaml
 
 from formmask_cli import main as cli_main
+from formmask_core import load_config
 from formmask_masking import MaskedDocument, PageMaskResult, verify_document
 
 
@@ -437,7 +439,94 @@ def test_run_exits_nonzero_for_field_outside_page(tmp_path: Path, samples: Path)
     )
 
 
-def test_verify_fails_when_pixel_measurement_is_unavailable(tmp_path: Path) -> None:
+def test_run_fails_when_field_targets_a_missing_page(tmp_path: Path) -> None:
+    pdf = tmp_path / "one_page.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page(width=400, height=500)
+    page.insert_text((50, 100), "SECRET", fontsize=12)
+    doc.save(str(pdf))
+    doc.close()
+
+    config = tmp_path / "missing_page.yaml"
+    config.write_text(
+        yaml.safe_dump(
+            {
+                "version": 1,
+                "name": "missing-page",
+                "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
+                "recognition": {"ocr": "never"},
+                "preprocess": {"auto_rotate": False, "crop": "off", "deskew": "off"},
+                "fields": [
+                    {
+                        "name": "secret",
+                        "page": 2,
+                        "kind": "text",
+                        "box": [45, 85, 150, 110],
+                        "generator": {"type": "person_name"},
+                        "verify": True,
+                    }
+                ],
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+
+    out = tmp_path / "out"
+    assert (
+        cli_main(
+            ["run", "--config", str(config), "--input", str(pdf), "--out", str(out), "--seed", "1"]
+        )
+        == 1
+    )
+
+    record = json.loads(
+        (out / "manifest.jsonl").read_text(encoding="utf-8").splitlines()[0]
+    )
+    rows = [row for row in record["fields"] if row["name"] == "secret"]
+    assert len(rows) == 1
+    assert rows[0]["status"] == "page-not-present"
+    assert rows[0]["page"] == 2
+    assert record["missing_fields"][0]["name"] == "secret"
+    assert record["verify"]["ok"] is False
+    assert any("target page 2 is not present" in error for error in record["verify"]["errors"])
+
+
+def test_field_page_must_be_positive(tmp_path: Path) -> None:
+    pdf = tmp_path / "page_zero.pdf"
+    doc = pymupdf.open()
+    doc.new_page(width=400, height=500)
+    doc.save(str(pdf))
+    doc.close()
+
+    for page_number in (0, -1):
+        config = tmp_path / f"page_{page_number}.yaml"
+        config.write_text(
+            yaml.safe_dump(
+                {
+                    "version": 1,
+                    "name": "bad-page",
+                    "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                    "fields": [
+                        {
+                            "name": "bad",
+                            "page": page_number,
+                            "kind": "text",
+                            "box": [10, 10, 100, 40],
+                            "generator": {"type": "person_name"},
+                        }
+                    ],
+                },
+                sort_keys=False,
+            ),
+            encoding="utf-8",
+        )
+        with pytest.raises(ValueError, match="page must be an integer >= 1"):
+            load_config(config)
+
+
+
     source = tmp_path / "source.pdf"
     doc = pymupdf.open()
     page = doc.new_page(width=400, height=500)
