@@ -18,13 +18,12 @@ class RuleRecognizer:
     def recognize(self, page: int, text: str) -> PageMatch:
         candidates = []
         for template in self.templates:
-            rule = next(
-                (candidate for candidate in self.rules if candidate.page_type == template.page_type),
-                None,
-            )
-            if rule is None:
-                continue
-            confidence = _score_rule(rule, text)
+            scores = [
+                _score_rule(rule, text)
+                for rule in self.rules
+                if rule.page_type == template.page_type
+            ]
+            confidence = max(scores, default=0.0)
             if confidence > 0:
                 candidates.append(
                     {

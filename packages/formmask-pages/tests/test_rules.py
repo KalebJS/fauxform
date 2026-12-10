@@ -43,6 +43,25 @@ def test_rule_recognizer_uses_positive_and_negative_phrases() -> None:
     assert both.page_type == "transactions"
 
 
+def test_rule_recognizer_scores_every_rule_for_a_page_type() -> None:
+    templates = [PageTemplate("alpha", 1), PageTemplate("beta", 2)]
+    rules = [
+        RecognitionRule(page_type="beta", text_any=["Beta marker"]),
+        RecognitionRule(page_type="beta", text_any=["Second marker", "Another"]),
+    ]
+    recognizer = RuleRecognizer(templates, rules)
+
+    # Only the second beta rule matches; the first used to hide it.
+    second = recognizer.recognize(1, "Second marker")
+    assert second.page_type == "beta"
+    assert second.confidence == 0.5
+
+    # Both rules match; the page type keeps the best score.
+    both = recognizer.recognize(2, "Beta marker\nSecond marker")
+    assert both.page_type == "beta"
+    assert both.confidence == 1.0
+
+
 def test_ordered_recognizer_repeats_the_last_entry() -> None:
     recognizer = OrderedRecognizer(
         templates=_templates(),
