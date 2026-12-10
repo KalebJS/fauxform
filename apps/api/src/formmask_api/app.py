@@ -494,8 +494,17 @@ def create_app(config_path: Path | None = None) -> FastAPI:
                 status_code=400,
                 content={"ok": False, "error": f"Could not load config: {exc}"},
             )
-        if not config.fields:
-            return JSONResponse(status_code=400, content={"ok": False, "error": "no fields defined"})
+        if not config.fields and not config.pii.scan_on_run:
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "ok": False,
+                    "error": (
+                        "no fields defined; enable pii.scan_on_run to use the "
+                        "run for PII discovery"
+                    ),
+                },
+            )
         inputs = body.get("inputs", [])
         if not inputs:
             return JSONResponse(status_code=400, content={"ok": False, "error": "no inputs"})

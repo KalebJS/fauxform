@@ -256,7 +256,12 @@ def _two_page_pdf(path: Path) -> None:
     doc.close()
 
 
-def _scan_config(tmp_path: Path, pdf: Path) -> Path:
+def _scan_config(
+    tmp_path: Path,
+    pdf: Path,
+    *,
+    fields: list[dict] | None = None,
+) -> Path:
     path = tmp_path / "scan.yaml"
     path.write_text(
         yaml.safe_dump(
@@ -271,7 +276,9 @@ def _scan_config(tmp_path: Path, pdf: Path) -> Path:
                     "deskew": "off",
                 },
                 "pii": {"scan_on_run": True, "detector": "regex"},
-                "fields": [
+                "fields": fields
+                if fields is not None
+                else [
                     {
                         "name": "account",
                         "page": 1,
@@ -340,4 +347,36 @@ def test_api_run_scan_on_run_writes_run_queue_and_registers_empty_pages(
     assert pages[2]["registration"] is not None
     assert pages[2]["status"] == "no-fields"
     assert pages[2]["pii_candidates"]
+
+
+def test_api_run_allows_empty_fields_for_pii_discovery(tmp_path: Path) -> None:
+    pdf = tmp_path / "form.pdf"
+    _two_page_pdf(pdf)
+    config_path = _scan_config(tmp_path, pdf, fields=[])
+    out = tmp_path / "out"
+    client = TestClient(create_app(config_path))
+
+    response = client.post(
+        "/api/run",
+        json={
+            "config": str(config_path),
+            "inputs": [str(pdf)],
+            "seed": 2,
+            "out": str(out),
+        },
+    )
+    assert response.status_code == 200, response.text
+    job_id = response.json()["job_id"]
+
+    deadline = time.time() + 60
+    state = "running"
+    while state in ("running", "queued") and time.time() < deadline:
+        state = client.get(f"/api/run/{job_id}").json()["state"]
+        time.sleep(0.1)
+    assert state == "done"
+
+    rows = client.get(
+        "/api/pii/queue", params={"out": str(out / job_id)}
+    ).json()
+    assert {row["pii_type"] for row in rows} >= {"account", "email"}
 
