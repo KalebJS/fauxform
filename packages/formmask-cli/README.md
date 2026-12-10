@@ -3,7 +3,7 @@
 The `formmask` command:
 
 ```
-formmask init    --pdf SAMPLE.pdf [--page 1] [--dpi 150] --out form.yaml
+formmask init    --pdf SAMPLE.pdf [--page 1] [--page-type NAME=PAGE ...] [--dpi 150] --out form.yaml
 formmask anchors --config form.yaml [--auto]
 formmask doctor  --config form.yaml --input FILE [--page N] [--page-map P=TYPE]
 formmask run     --config form.yaml --input DIR_OR_GLOB --out OUTDIR \
@@ -34,13 +34,13 @@ with `--queue`; `--accept` writes the selected candidates into the config as
 `source: auto_pii` fields pinned to the detected page. Pass
 `--scan-source reference` when `--input` is the config's reference PDF (or the
 same image in the reference frame); otherwise the default `target` frame can
-pin accepted v1 fields to the reference page number as a target page.
+pin accepted fields to the detected target page.
 
 `run` fails verification when a page cannot be recognized while the config has
 configured fields; pass `--allow-unrecognized` to accept those pages. Pass
 `--require-registration` to also fail pages whose ORB registration fell back to
 identity (the warning remains non-fatal by default). Pass
-`--require-page-types` to fail when a configured v2 page type is absent; by
+`--require-page-types` to fail when a configured page type is absent; by
 default those unpinned fields are left unmasked with a warning.
 
 Run from a checkout with `python -m formmask_cli` or the installed `formmask`

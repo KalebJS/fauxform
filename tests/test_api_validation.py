@@ -99,7 +99,7 @@ def test_config_rejects_a_non_list_fields_value(tmp_path: Path) -> None:
     response = client.post(
         "/api/config",
         params={"path": str(tmp_path / "config.yaml")},
-        json={"version": 1, "fields": {}},
+        json={"version": 2, "fields": {}},
     )
 
     assert response.status_code == 400, response.text
@@ -113,12 +113,13 @@ def test_run_rejects_a_non_list_inputs_value(tmp_path: Path) -> None:
     config.write_text(
         yaml.safe_dump(
             {
-                "version": 1,
+                "version": 2,
                 "name": "inputs",
-                "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
                 "fields": [
                     {
                         "name": "holder",
+                        "page_type": "page_1",
                         "page": 1,
                         "kind": "text",
                         "box": [10, 10, 100, 40],

@@ -80,9 +80,38 @@ def _apply_page_map(config: Config, values: list[str] | None) -> Config:
     )
 
 
+def _parse_page_type_flags(
+    values: list[str] | None,
+    default_page: int,
+) -> dict[str, int]:
+    if not values:
+        return {"page_1": default_page}
+    pages: dict[str, int] = {}
+    for value in values:
+        name, separator, raw_page = value.partition("=")
+        name = name.strip()
+        if not separator or not name:
+            raise ValueError(f"page type must be NAME=PAGE, got {value!r}")
+        try:
+            page = int(raw_page)
+        except ValueError as exc:
+            raise ValueError(f"page type {name!r} needs an integer page") from exc
+        if page < 1:
+            raise ValueError(f"page type {name!r} page must be >= 1, got {page}")
+        if name in pages:
+            raise ValueError(f"duplicate page type {name!r}")
+        pages[name] = page
+    return pages
+
+
 def cmd_init(args: argparse.Namespace) -> int:
     if args.page < 1:
         print(f"error: page must be >= 1, got {args.page}", file=sys.stderr)
+        return 2
+    try:
+        pages = _parse_page_type_flags(args.page_type, args.page)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
         return 2
     pdf = Path(args.pdf)
     raw = build_config_scaffold(
@@ -90,6 +119,7 @@ def cmd_init(args: argparse.Namespace) -> int:
         pdf=str(pdf),
         page=args.page,
         dpi=args.dpi,
+        page_types=pages,
     )
     out_path = Path(args.out)
     try:
@@ -144,14 +174,14 @@ def cmd_anchors(args: argparse.Namespace) -> int:
             if entry is None:
                 entry = {
                     "name": field.name,
-                    "page": field.page,
+                    "page_type": field.page_type,
                     "kind": field.kind,
                     "box": field.box,
                     "generator": field.generator,
                     "verify": field.verify,
                 }
-                if field.page_type is not None:
-                    entry["page_type"] = field.page_type
+                if field.page_explicit:
+                    entry["page"] = field.page
                 if field.source != "manual":
                     entry["source"] = field.source
                 if field.pii_type is not None:
@@ -630,6 +660,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_init = sub.add_parser("init", help="create a template config")
     p_init.add_argument("--pdf", required=True)
     p_init.add_argument("--page", type=int, default=1)
+    p_init.add_argument(
+        "--page-type",
+        action="append",
+        metavar="NAME=PAGE",
+        help="page type and reference page (repeatable; defaults to page_1=PAGE)",
+    )
     p_init.add_argument("--out", required=True)
     p_init.add_argument("--dpi", type=int, default=150)
     p_init.set_defaults(func=cmd_init)

@@ -13,7 +13,6 @@ import {
   Stat,
 } from "@/components/ui";
 import { basename } from "@/lib/format";
-import { isV2Config } from "@/lib/config";
 import { pageUrl } from "@/lib/urls";
 import { useConfig } from "@/state/config";
 
@@ -46,7 +45,7 @@ export function TemplateStep() {
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-3">
       <div className="grid gap-3 md:grid-cols-3">
-        <Stat label="Config" value={`${config.raw.name || "untitled"} · v${config.raw.version ?? 1}`} />
+        <Stat label="Config" value={`${config.raw.name || "untitled"} · v${config.raw.version ?? 2}`} />
         <Stat label="Reference PDF" value={basename(reference) || "—"} />
         <Stat
           label="Routing"
@@ -57,15 +56,13 @@ export function TemplateStep() {
       <Card>
         <CardHeader
           title="Page types"
-          description="Reference pages and their field counts. These drive v2 field routing."
+          description="Reference pages and their field counts. These drive field routing."
         />
         <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
           {config.pageTypes.map(([pageType, page]) => {
-            const typed = config.fields.filter((field) =>
-              field.page_type ? field.page_type === pageType : false,
+            const fields = config.fields.filter(
+              (field) => field.page_type === pageType,
             );
-            const legacy = config.fields.filter((field) => !field.page_type);
-            const fields = config.isV2 ? typed : legacy;
             return (
               <div
                 key={pageType}
@@ -92,9 +89,6 @@ export function TemplateStep() {
                   </div>
                   <div className="flex flex-wrap gap-1">
                     <Badge tone={fields.length ? "ok" : "warn"}>{fields.length} fields</Badge>
-                    {config.isV2 && legacy.length ? (
-                      <Badge tone="warn">{legacy.length} untyped legacy fields</Badge>
-                    ) : null}
                   </div>
                   <Link
                     to="/fields"
@@ -121,7 +115,6 @@ export function TemplateStep() {
         <div className="flex flex-col gap-3">
           <PreprocessEditor
             preprocess={config.raw.preprocess}
-            v2={isV2Config(config.raw)}
             onChange={config.updatePreprocess}
           />
 

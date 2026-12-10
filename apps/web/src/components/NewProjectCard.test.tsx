@@ -97,7 +97,7 @@ describe("NewProjectCard", () => {
     confirm.mockRestore();
   });
 
-  it("creates the project and navigates to it", async () => {
+  it("creates a single-page config by default", async () => {
     mocks.createProject.mockResolvedValue({
       ok: true,
       path: "/tmp/scans/acct.yaml",
@@ -114,8 +114,8 @@ describe("NewProjectCard", () => {
       pdf: "/tmp/scans/acct.pdf",
       name: "acct",
       path: "/tmp/scans/acct.yaml",
-      page: 1,
       dpi: 150,
+      pages: { page_1: 1 },
     });
     await waitFor(() =>
       expect(mocks.navigate).toHaveBeenCalledWith({
@@ -124,5 +124,51 @@ describe("NewProjectCard", () => {
         replace: true,
       }),
     );
+  });
+
+  it("sends multiple page types", async () => {
+    mocks.createProject.mockResolvedValue({
+      ok: true,
+      path: "/tmp/scans/acct.yaml",
+    });
+    render(<NewProjectCard />);
+
+    fireEvent.change(screen.getByLabelText("Reference PDF path"), {
+      target: { value: "/tmp/scans/acct.pdf" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /add page type/i }));
+    fireEvent.change(screen.getByLabelText("Page type 1 name"), {
+      target: { value: "summary" },
+    });
+    fireEvent.change(screen.getByLabelText("Page type 2 name"), {
+      target: { value: "detail" },
+    });
+    fireEvent.change(screen.getByLabelText("Page type 2 reference page"), {
+      target: { value: "2" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /create project/i }));
+
+    await waitFor(() => expect(mocks.createProject).toHaveBeenCalled());
+    expect(mocks.createProject).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pages: { summary: 1, detail: 2 },
+      }),
+    );
+  });
+
+  it("rejects duplicate page type names before calling the API", () => {
+    render(<NewProjectCard />);
+
+    fireEvent.change(screen.getByLabelText("Reference PDF path"), {
+      target: { value: "/tmp/scans/acct.pdf" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /add page type/i }));
+    fireEvent.change(screen.getByLabelText("Page type 2 name"), {
+      target: { value: "page_1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /create project/i }));
+
+    expect(screen.getByText("Duplicate page type: page_1")).toBeInTheDocument();
+    expect(mocks.createProject).not.toHaveBeenCalled();
   });
 });

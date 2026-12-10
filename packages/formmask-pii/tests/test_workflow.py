@@ -17,19 +17,19 @@ def _write_config(tmp_path: Path, payload: dict) -> Path:
     return path
 
 
-def _v1(tmp_path: Path) -> Path:
+def _single(tmp_path: Path) -> Path:
     return _write_config(
         tmp_path,
         {
-            "version": 1,
-            "name": "legacy",
-            "reference": {"pdf": "form.pdf", "page": 1, "dpi": 150},
+            "version": 2,
+            "name": "single",
+            "reference": {"pdf": "form.pdf", "dpi": 150, "pages": {"page_1": 1}},
             "fields": [],
         },
     )
 
 
-def _v2(tmp_path: Path) -> Path:
+def _multipage(tmp_path: Path) -> Path:
     return _write_config(
         tmp_path,
         {
@@ -61,42 +61,21 @@ def _candidate(**overrides) -> PiiCandidate:
     return PiiCandidate(**payload)
 
 
-def test_v1_candidate_field_uses_page_and_generator(tmp_path: Path) -> None:
-    path = _v1(tmp_path)
+def test_candidate_field_pins_the_detected_page(tmp_path: Path) -> None:
+    path = _multipage(tmp_path)
     config = load_config(path)
     row = candidate_to_field(_candidate(), name="pii_account", config=config)
 
+    assert row["page_type"] == "transactions"
     assert row["page"] == 2
-    assert "page_type" not in row
     assert row["box"] == [200.0, 300.0, 300.0, 312.0]
     assert row["generator"] == {"type": "digits", "groups": [4, 4, 4], "separator": " "}
     assert row["source"] == "auto_pii"
     assert row["pii_type"] == "account"
 
 
-def test_v2_candidate_field_pins_the_detected_page(tmp_path: Path) -> None:
-    path = _v2(tmp_path)
-    config = load_config(path)
-    row = candidate_to_field(_candidate(), name="pii_account", config=config)
-
-    assert row["page_type"] == "transactions"
-    assert row["page"] == 2
-
-
-def test_v1_reference_scan_targets_page_one(tmp_path: Path) -> None:
-    path = _v1(tmp_path)
-    config = load_config(path)
-    row = candidate_to_field(
-        _candidate(page=2, scan_source="reference"),
-        name="pii_account",
-        config=config,
-    )
-
-    assert row["page"] == 1
-
-
-def test_v2_reference_scan_fans_out_by_page_type(tmp_path: Path) -> None:
-    path = _v2(tmp_path)
+def test_reference_scan_fans_out_by_page_type(tmp_path: Path) -> None:
+    path = _multipage(tmp_path)
     config = load_config(path)
     row = candidate_to_field(
         _candidate(page=2, scan_source="reference"),
@@ -108,30 +87,14 @@ def test_v2_reference_scan_fans_out_by_page_type(tmp_path: Path) -> None:
     assert "page" not in row
 
 
-def test_reference_pages_shape_uses_v2_routing(tmp_path: Path) -> None:
-    path = _write_config(
-        tmp_path,
-        {
-            "version": 1,
-            "name": "mixed",
-            "reference": {
-                "pdf": "statement.pdf",
-                "page": 1,
-                "dpi": 150,
-                "pages": {"summary": 1, "transactions": 2},
-            },
-            "fields": [],
-        },
-    )
-    config = load_config(path)
-    row = candidate_to_field(_candidate(page=3), name="pii_account", config=config)
-
-    assert row["page_type"] == "transactions"
-    assert row["page"] == 3
+def test_candidate_requires_a_configured_page_type(tmp_path: Path) -> None:
+    config = load_config(_single(tmp_path))
+    with pytest.raises(ValueError, match="not in the config"):
+        candidate_to_field(_candidate(), name="pii_account", config=config)
 
 
-def test_v2_accept_keeps_equal_values_on_different_pages(tmp_path: Path) -> None:
-    path = _v2(tmp_path)
+def test_accept_keeps_equal_values_on_different_pages(tmp_path: Path) -> None:
+    path = _multipage(tmp_path)
     accepted, skipped = accept_candidates(
         path,
         [
@@ -151,13 +114,13 @@ def test_v2_accept_keeps_equal_values_on_different_pages(tmp_path: Path) -> None
 
 
 def test_candidate_without_reference_box_is_rejected(tmp_path: Path) -> None:
-    config = load_config(_v1(tmp_path))
+    config = load_config(_single(tmp_path))
     with pytest.raises(ValueError, match="reference-page box"):
         candidate_to_field(_candidate(box_ref=[]), name="x", config=config)
 
 
 def test_accept_appends_valid_fields_and_skips_duplicates(tmp_path: Path) -> None:
-    path = _v1(tmp_path)
+    path = _multipage(tmp_path)
     accepted, skipped = accept_candidates(path, [_candidate()])
 
     assert skipped == []
@@ -175,7 +138,7 @@ def test_accept_appends_valid_fields_and_skips_duplicates(tmp_path: Path) -> Non
 
 
 def test_accept_generates_unique_names(tmp_path: Path) -> None:
-    path = _v1(tmp_path)
+    path = _multipage(tmp_path)
     first, _ = accept_candidates(path, [_candidate()])
     second, _ = accept_candidates(path, [_candidate(box_ref=[210, 300, 310, 312])])
 
@@ -184,7 +147,7 @@ def test_accept_generates_unique_names(tmp_path: Path) -> None:
 
 
 def test_accept_skips_near_duplicate_reference_box(tmp_path: Path) -> None:
-    path = _v1(tmp_path)
+    path = _multipage(tmp_path)
     accept_candidates(path, [_candidate(box_ref=[200.0, 300.0, 300.0, 312.0])])
     again, skipped = accept_candidates(
         path,

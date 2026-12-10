@@ -83,13 +83,13 @@ class FieldConfig:
     name: str
     page: int
     kind: str
+    page_type: str
     box: list[float]
     anchor: AnchorConfig | None = None
     generator: dict[str, Any] = field(default_factory=dict)
     verify: bool = True
     font_size_pt: float | None = None
     erase_graphics: Literal["bands", "touched", "none"] = "bands"
-    page_type: str | None = None
     source: str = "manual"
     pii_type: str | None = None
     confidence: float | None = None
@@ -98,6 +98,10 @@ class FieldConfig:
     def __post_init__(self) -> None:
         if self.kind not in KINDS:
             raise ValueError(f"Unknown kind {self.kind!r} for field {self.name}")
+        if not isinstance(self.page_type, str) or not self.page_type.strip():
+            raise ValueError(
+                f"field {self.name} must declare a non-empty page_type"
+            )
         if int(self.page) != self.page or self.page < 1:
             raise ValueError(
                 f"field {self.name} page must be an integer >= 1, got {self.page!r}"
@@ -333,8 +337,14 @@ class Config:
         return Path(self.reference["pdf"])
 
     @property
-    def reference_page(self) -> int:
-        return int(self.reference.get("page", 1))
+    def default_reference_page(self) -> int:
+        """Reference page of ``page_1``, else the first declared page type."""
+        for template in self.page_templates:
+            if template.page_type == "page_1":
+                return template.reference_page
+        if self.page_templates:
+            return self.page_templates[0].reference_page
+        return 1
 
     @property
     def reference_dpi(self) -> int:
@@ -401,30 +411,29 @@ def _require_positive_int(value: Any, key: str) -> int:
 
 
 def _parse_page_templates(reference: dict[str, Any]) -> list[PageTemplate]:
-    pages = reference.get("pages")
-    if pages is not None and not isinstance(pages, dict):
+    if "page" in reference:
         raise ValueError(
-            f"reference.pages must be a mapping, got {type(pages).__name__}"
+            "reference.page is no longer supported; declare reference.pages "
+            "with at least one page type, e.g. reference.pages: {page_1: 1}"
         )
-    if isinstance(pages, dict) and pages:
-        templates = []
-        for page_type, page_number in pages.items():
-            if not str(page_type).strip():
-                raise ValueError("reference.pages keys must name a page type")
-            templates.append(
-                PageTemplate(
-                    str(page_type),
-                    _require_positive_int(
-                        page_number, f"reference.pages[{page_type!r}]"
-                    ),
-                )
+    pages = reference.get("pages")
+    if not isinstance(pages, dict) or not pages:
+        raise ValueError(
+            "reference.pages must declare at least one page type"
+        )
+    templates = []
+    for page_type, page_number in pages.items():
+        if not str(page_type).strip():
+            raise ValueError("reference.pages keys must name a page type")
+        templates.append(
+            PageTemplate(
+                str(page_type),
+                _require_positive_int(
+                    page_number, f"reference.pages[{page_type!r}]"
+                ),
             )
-        return templates
-    return [
-        PageTemplate(
-            "page_1", _require_positive_int(reference.get("page", 1), "reference.page")
         )
-    ]
+    return templates
 
 
 def _parse_field(
@@ -456,10 +465,18 @@ def _parse_field(
         anchor = AnchorConfig(patch=patch, search=search)
 
     page_type = fd.get("page_type")
-    if page_type is not None and page_type not in page_types:
+    if page_type is None:
+        raise ValueError(
+            f"field {fd.get('name')!r} must declare page_type"
+        )
+    if not isinstance(page_type, str) or not page_type.strip():
+        raise ValueError(
+            f"field {fd.get('name')!r} must declare a non-empty page_type"
+        )
+    if page_type not in page_types:
         raise ValueError(f"Unknown page_type {page_type!r} for field {fd['name']}")
 
-    raw_page = fd.get("page", page_types.get(page_type, 1))
+    raw_page = fd.get("page", page_types[page_type])
     try:
         numeric_page = float(raw_page)
     except (TypeError, ValueError) as exc:
@@ -663,12 +680,7 @@ def _coerce_choice(
 def _parse_preprocess(
     raw: dict[str, Any],
     defaults: dict[str, Any],
-    version: int,
 ) -> PreprocessConfig:
-    # Version 1 configs are the backward-compatible shape: preserve the page
-    # geometry unless preprocessing is explicitly requested.  Version 2 opts
-    # into document normalization (content crop) by default.
-    default_crop = "content" if version >= 2 else "off"
     perspective_quad = raw.get("perspective_quad")
     if perspective_quad is not None:
         if not isinstance(perspective_quad, (list, tuple)):
@@ -691,7 +703,7 @@ def _parse_preprocess(
         crop=_coerce_choice(
             "preprocess.crop",
             crop_raw,
-            default_crop,
+            "content",
             _CROP_ALIASES,
             "content/off",
         ),
@@ -736,20 +748,24 @@ def load_config(path: Path | str) -> Config:
     pdf = reference.get("pdf")
     if not isinstance(pdf, str) or not pdf.strip():
         raise ValueError("reference.pdf must be a non-empty string")
-    # Normalize integer-like strings/numbers so Config.reference_dpi and
-    # reference_page cannot fail on values the validator just accepted.
+    # Normalize integer-like strings/numbers so Config.reference_dpi cannot
+    # fail on values the validator just accepted.
     if "dpi" in reference:
         reference["dpi"] = _require_positive_int(reference["dpi"], "reference.dpi")
-    if "page" in reference:
-        reference["page"] = _require_positive_int(reference["page"], "reference.page")
     defaults = raw.get("defaults", {})
     _validate_defaults(defaults)
-    version = int(raw.get("version", 1))
-    pages = reference.get("pages")
-    if isinstance(pages, dict) and pages:
-        # reference.pages is the v2 page-template shape.  Treat the config as
-        # v2 everywhere instead of mixing v2 templates with v1 crop/PII rules.
-        version = max(version, 2)
+    raw_version = raw.get("version")
+    if raw_version is None:
+        raise ValueError("version is required and must be 2")
+    try:
+        version = int(raw_version)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"version must be 2, got {raw_version!r}") from exc
+    if version != 2:
+        raise ValueError(
+            f"config version must be 2, got {version!r}; version 1 configs "
+            "are no longer supported"
+        )
     page_templates = _parse_page_templates(reference)
     page_types = {template.page_type: template.reference_page for template in page_templates}
 
@@ -766,7 +782,7 @@ def load_config(path: Path | str) -> Config:
     fields = [_parse_field(fd, page_types, path.parent) for fd in raw_fields]
     recognition = _parse_recognition(_mapping_section(raw, "recognition"), page_types)
     preprocess = _parse_preprocess(
-        _mapping_section(raw, "preprocess"), defaults, version
+        _mapping_section(raw, "preprocess"), defaults
     )
     pii = _parse_pii(_mapping_section(raw, "pii"))
 

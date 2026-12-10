@@ -59,7 +59,7 @@ def candidate_to_field(
 
     ``box_ref`` must be populated.  It is produced by running the PII stage
     with a config so the target page can be registered to its reference page.
-    v2 target-scan rows pin ``page`` so the field applies to the detected page
+    Target-scan rows pin ``page`` so the field applies to the detected page
     only; reference-page scans fan out by ``page_type`` instead.
     """
     box = [float(value) for value in candidate.box_ref]
@@ -77,29 +77,22 @@ def candidate_to_field(
         "pii_type": candidate.pii_type,
         "confidence": float(candidate.confidence),
     }
-    if config.version >= 2:
-        if candidate.page_type is None:
-            raise ValueError(
-                "v2 configs need a recognized page_type before a PII candidate can "
-                "become a field"
-            )
-        if config.page_template(candidate.page_type) is None:
-            raise ValueError(
-                f"candidate page_type {candidate.page_type!r} is not in the config"
-            )
-        row["page_type"] = candidate.page_type
-        # A candidate scanned directly from the reference page is already in
-        # reference coordinates and has no target page.  Omit ``page`` so the
-        # field fans out to every page of this type instead of pinning the
-        # reference page number.  Target-document scans keep the exact page.
-        if candidate.scan_source != "reference" and candidate.page:
-            row["page"] = int(candidate.page)
-    else:
-        # v1 boxes are always reference-page points and ``page`` is a target
-        # page.  A reference-page scan has no target page, so default to 1.
-        row["page"] = (
-            1 if candidate.scan_source == "reference" else int(candidate.page)
+    if candidate.page_type is None:
+        raise ValueError(
+            "a recognized page_type is required before a PII candidate can "
+            "become a field"
         )
+    if config.page_template(candidate.page_type) is None:
+        raise ValueError(
+            f"candidate page_type {candidate.page_type!r} is not in the config"
+        )
+    row["page_type"] = candidate.page_type
+    # A candidate scanned directly from the reference page is already in
+    # reference coordinates and has no target page.  Omit ``page`` so the
+    # field fans out to every page of this type instead of pinning the
+    # reference page number.  Target-document scans keep the exact page.
+    if candidate.scan_source != "reference" and candidate.page:
+        row["page"] = int(candidate.page)
     return row
 
 
@@ -112,26 +105,22 @@ def _same_box(first: Sequence[float], second: Sequence[float], tolerance: float 
 def _is_duplicate(
     row: dict[str, Any],
     existing: Sequence[dict[str, Any]],
-    config: Config,
 ) -> bool:
     for field in existing:
         if str(field.get("pii_type")) != str(row.get("pii_type")):
             continue
         if str(field.get("source")) != str(row.get("source")):
             continue
-        if config.version >= 2:
-            if str(field.get("page_type")) != str(row.get("page_type")):
-                continue
-            # A field without an explicit page covers every page of its type,
-            # so it already includes a pinned candidate.  Two pinned fields
-            # only collide on the same target page.
-            field_page = field.get("page")
-            row_page = row.get("page")
-            if field_page is not None and row_page is not None:
-                if int(field_page) != int(row_page):
-                    continue
-        elif int(field.get("page", 0)) != int(row.get("page", 0)):
+        if str(field.get("page_type")) != str(row.get("page_type")):
             continue
+        # A field without an explicit page covers every page of its type,
+        # so it already includes a pinned candidate.  Two pinned fields
+        # only collide on the same target page.
+        field_page = field.get("page")
+        row_page = row.get("page")
+        if field_page is not None and row_page is not None:
+            if int(field_page) != int(row_page):
+                continue
         if _same_box(field.get("box", []), row.get("box", [])):
             return True
     return False
@@ -147,8 +136,8 @@ def accept_candidates(
 
     Returns ``(accepted_rows, skipped_rows)``.  Existing fields are matched by
     PII type, route and reference box so re-accepting the same candidate is a
-    no-op instead of a duplicate.  For v2 the route includes the pinned target
-    page, so equal values on different pages are accepted separately.
+    no-op instead of a duplicate.  The route includes the pinned target page,
+    so equal values on different pages are accepted separately.
     """
     path = Path(config_path)
     config = load_config(path)
@@ -181,7 +170,7 @@ def accept_candidates(
         else:
             name = _unique_name(_slug(f"pii_{candidate.pii_type}"), used_names)
         row = candidate_to_field(candidate, name=name, config=config)
-        if _is_duplicate(row, existing, config):
+        if _is_duplicate(row, existing):
             skipped.append(row)
             continue
         existing.append(row)

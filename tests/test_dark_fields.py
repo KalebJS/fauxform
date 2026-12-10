@@ -26,9 +26,9 @@ def _write_config(
     fields: list[dict],
 ) -> Path:
     config = {
-        "version": 1,
+        "version": 2,
         "name": path.stem,
-        "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+        "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
         "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
         "recognition": {"ocr": "never"},
         "preprocess": {"auto_rotate": False, "crop": "off", "deskew": "off"},
@@ -101,6 +101,7 @@ def test_region_over_solid_dark_block_is_masked(tmp_path: Path) -> None:
         [
             {
                 "name": "block",
+                "page_type": "page_1",
                 "page": 1,
                 "kind": "region",
                 "box": DARK_BOX,
@@ -139,6 +140,7 @@ def test_white_text_on_dark_sticker_is_masked(tmp_path: Path) -> None:
         [
             {
                 "name": "sticker",
+                "page_type": "page_1",
                 "page": 1,
                 "kind": "text",
                 "box": STICKER_BOX,

@@ -65,6 +65,7 @@ def _make_small_image_hybrid_pdf(path: Path) -> None:
 def _write_config(tmp_path: Path, pdf: Path, kind: str) -> Path:
     field = {
         "name": "signature" if kind == "region" else "secret",
+        "page_type": "page_1",
         "page": 1,
         "kind": kind,
         "box": BOX,
@@ -72,9 +73,9 @@ def _write_config(tmp_path: Path, pdf: Path, kind: str) -> Path:
         "verify": True,
     }
     config = {
-        "version": 1,
+        "version": 2,
         "name": "hybrid",
-        "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+        "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
         "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
         "recognition": {"ocr": "never"},
         "preprocess": {"auto_rotate": False, "crop": "off", "deskew": "off"},

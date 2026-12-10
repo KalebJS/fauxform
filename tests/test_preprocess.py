@@ -58,14 +58,15 @@ def _raster_pdf(source_pdf: Path, target: Path, rotate_deg: float = 0.0) -> None
 
 def _page_config(reference: Path, field_box: list[float], kind: str = "text") -> dict:
     return {
-        "version": 1,
+        "version": 2,
         "name": "preprocess-test",
-        "reference": {"pdf": str(reference), "page": 1, "dpi": 150},
+        "reference": {"pdf": str(reference), "dpi": 150, "pages": {"page_1": 1}},
         "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
         "preprocess": {"crop": "content"},
         "fields": [
             {
                 "name": "holder_name",
+                "page_type": "page_1",
                 "page": 1,
                 "kind": kind,
                 "box": field_box,

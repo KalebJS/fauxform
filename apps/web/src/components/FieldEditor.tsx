@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import type { ConfigRaw, FieldConfig, Generator } from "@/api/types";
 import { Badge, Button, Checkbox, Field, Input, Select } from "@/components/ui";
-import { generatorType, isV2Config, pageTypes } from "@/lib/config";
+import { generatorType, pageTypes } from "@/lib/config";
 
 type FieldEditorProps = {
   config: ConfigRaw;
@@ -61,7 +61,6 @@ export function FieldEditor({
   const generator = generatorOf(field);
   const type = generatorType(field);
   const box = Array.isArray(field.box) && field.box.length === 4 ? field.box : [0, 0, 0, 0];
-  const v2 = isV2Config(config);
   const types = pageTypes(config);
   const fieldKey = `${field.name ?? ""}|${field.page_type ?? ""}`;
   const [pinDraftFor, setPinDraftFor] = useState<string | null>(null);
@@ -155,77 +154,66 @@ export function FieldEditor({
         </Field>
       </div>
 
-      {v2 ? (
-        <div className="flex flex-col gap-2">
-          <Field label="Page type" hint="v2 fields apply to every target page recognized as this type.">
-            <Select
-              aria-label="Page type"
-              value={field.page_type ?? ""}
-              onChange={(event) =>
-                onChange({ page_type: event.target.value || undefined })
+      <div className="flex flex-col gap-2">
+        <Field
+          label="Page type"
+          hint="Applies to every target page recognized as this type."
+        >
+          <Select
+            aria-label="Page type"
+            value={field.page_type ?? ""}
+            onChange={(event) => onChange({ page_type: event.target.value })}
+          >
+            <option value="" disabled>
+              — choose a page type —
+            </option>
+            {types.map(([pageType]) => (
+              <option key={pageType} value={pageType}>
+                {pageType}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <div className="flex items-center justify-between gap-2">
+          <Checkbox
+            label="Pin to one target page"
+            checked={showPin}
+            onChange={(checked) => {
+              if (checked) {
+                // A pin is a target page number, not the reference page the
+                // box was drawn on. Start empty so the user must name it.
+                setPinDraftFor(fieldKey);
+                return;
               }
-            >
-              <option value="">— choose a page type —</option>
-              {types.map(([pageType]) => (
-                <option key={pageType} value={pageType}>
-                  {pageType}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <div className="flex items-center justify-between gap-2">
-            <Checkbox
-              label="Pin to one target page"
-              checked={showPin}
-              onChange={(checked) => {
-                if (checked) {
-                  // A v2 pin is a target page number, not the reference page
-                  // the box was drawn on.  Start empty so the user must name it.
-                  setPinDraftFor(fieldKey);
-                  return;
-                }
-                setPinDraftFor(null);
-                onChange({ page: undefined });
-              }}
-            />
-            {showPin ? (
-              <Input
-                type="number"
-                min={1}
-                className="w-24"
-                aria-label="Target page"
-                placeholder="target page"
-                value={field.page == null ? "" : Number(field.page)}
-                onChange={(event) => {
-                  const value = event.target.value.trim();
-                  if (!value) {
-                    onChange({ page: undefined });
-                    return;
-                  }
-                  const page = Number(value);
-                  if (Number.isFinite(page) && page >= 1) onChange({ page });
-                }}
-              />
-            ) : null}
-          </div>
-          <p className="text-[10px] leading-4 text-muted">
-            Pinning routes this field to a target page number, not its reference
-            page. Clear the number to apply it to every page of this type.
-          </p>
-        </div>
-      ) : (
-        <Field label="Target page">
-          <Input
-            type="number"
-            min={1}
-            value={Number(field.page ?? 1)}
-            onChange={(event) => {
-              const page = Number(event.target.value);
-              if (Number.isFinite(page) && page >= 1) onChange({ page });
+              setPinDraftFor(null);
+              onChange({ page: undefined });
             }}
           />
-        </Field>
-      )}
+          {showPin ? (
+            <Input
+              type="number"
+              min={1}
+              className="w-24"
+              aria-label="Target page"
+              placeholder="target page"
+              value={field.page == null ? "" : Number(field.page)}
+              onChange={(event) => {
+                const value = event.target.value.trim();
+                if (!value) {
+                  onChange({ page: undefined });
+                  return;
+                }
+                const page = Number(value);
+                if (Number.isFinite(page) && page >= 1) onChange({ page });
+              }}
+            />
+          ) : null}
+        </div>
+        <p className="text-[10px] leading-4 text-muted">
+          Pinning routes this field to a target page number, not its reference
+          page. Clear the number to apply it to every page of this type.
+        </p>
+      </div>
 
       <div>
         <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted">

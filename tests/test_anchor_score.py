@@ -16,13 +16,14 @@ from formmask_core import load_config
 
 def _absolute_config(samples: Path, tmp_path: Path) -> Path:
     cfg = {
-        "version": 1,
+        "version": 2,
         "name": "anchor_score_test",
-        "reference": {"pdf": str(samples / "form4471c.pdf"), "page": 1, "dpi": 150},
+        "reference": {"pdf": str(samples / "form4471c.pdf"), "dpi": 150, "pages": {"page_1": 1}},
         "defaults": {"search_radius": 60, "min_anchor_score": 0.72, "font_family": "auto"},
         "fields": [
             {
                 "name": "holder_name",
+                "page_type": "page_1",
                 "page": 1,
                 "kind": "text",
                 "box": [222, 109, 276, 123],
@@ -81,9 +82,9 @@ def test_below_threshold_anchor_match_is_not_located(tmp_path: Path) -> None:
     config.write_text(
         yaml.safe_dump(
             {
-                "version": 1,
+                "version": 2,
                 "name": "below-threshold",
-                "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
                 "defaults": {
                     "search_radius": 80,
                     "min_anchor_score": 0.99,
@@ -93,6 +94,7 @@ def test_below_threshold_anchor_match_is_not_located(tmp_path: Path) -> None:
                 "fields": [
                     {
                         "name": "secret",
+                        "page_type": "page_1",
                         "page": 1,
                         "kind": "text",
                         "anchor": {
@@ -139,9 +141,9 @@ def test_min_anchor_score_must_be_between_zero_and_one(tmp_path: Path) -> None:
     config.write_text(
         yaml.safe_dump(
             {
-                "version": 1,
+                "version": 2,
                 "name": "bad-score",
-                "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
                 "defaults": {"min_anchor_score": 1.1},
                 "fields": [],
             },

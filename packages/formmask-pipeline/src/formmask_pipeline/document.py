@@ -331,13 +331,7 @@ class DocumentPipeline:
         absent_fields = fields_for_absent_page_types(
             config, recognized_page_types
         )
-        absent_types = sorted(
-            {
-                field.page_type
-                for field in absent_fields
-                if field.page_type is not None
-            }
-        )
+        absent_types = sorted({field.page_type for field in absent_fields})
         routing_warnings = [
             f"page type {page_type!r} has configured fields but no page in "
             "this document was recognized as that type; those fields were "

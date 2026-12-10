@@ -42,9 +42,10 @@ def test_create_project_scaffolds_beside_pdf_and_activates(tmp_path: Path) -> No
     assert target.exists()
 
     raw = yaml.safe_load(target.read_text(encoding="utf-8"))
-    assert raw["version"] == 1
+    assert raw["version"] == 2
     assert raw["name"] == "form"
-    assert raw["reference"]["page"] == 1
+    assert raw["reference"]["pages"] == {"page_1": 1}
+    assert "page" not in raw["reference"]
     assert raw["reference"]["dpi"] == 150
     assert raw["fields"] == []
     assert _resolved_reference(raw) == pdf.resolve()
@@ -76,9 +77,75 @@ def test_create_project_honours_name_path_page_and_dpi(tmp_path: Path) -> None:
     assert response.json()["path"] == str(target.resolve())
     raw = yaml.safe_load(target.read_text(encoding="utf-8"))
     assert raw["name"] == "acct"
-    assert raw["reference"]["page"] == 2
+    assert raw["reference"]["pages"] == {"page_1": 2}
     assert raw["reference"]["dpi"] == 200
     assert client.get("/api/config").json()["path"] == str(target.resolve())
+
+
+def test_create_project_writes_page_types(tmp_path: Path) -> None:
+    pdf = tmp_path / "statement.pdf"
+    _make_text_pdf(pdf, pages=3)
+    target = tmp_path / "statement.yaml"
+    client = TestClient(create_app(None))
+
+    response = client.post(
+        "/api/projects",
+        json={
+            "pdf": str(pdf),
+            "path": str(target),
+            "pages": {"summary": 1, "transactions": 2, "signature": 3},
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    raw = yaml.safe_load(target.read_text(encoding="utf-8"))
+    assert raw["version"] == 2
+    assert raw["reference"]["pages"] == {
+        "summary": 1,
+        "transactions": 2,
+        "signature": 3,
+    }
+    assert raw["fields"] == []
+
+    loaded = client.get("/api/config").json()
+    assert loaded["version"] == 2
+    assert loaded["reference"]["pages"] == {
+        "summary": 1,
+        "transactions": 2,
+        "signature": 3,
+    }
+    assert loaded["valid"] is True
+
+
+@pytest.mark.parametrize(
+    ("pages", "message"),
+    [
+        ({}, "at least one page type"),
+        ([("summary", 1)], "must be an object"),
+        ({"": 1}, "must not be empty"),
+        ({"summary": 0}, "integer >= 1"),
+        ({"summary": 9}, "out of range"),
+        ({"summary": 1, " summary ": 2}, "duplicate page type"),
+    ],
+)
+def test_create_project_rejects_bad_page_types(
+    tmp_path: Path,
+    pages: object,
+    message: str,
+) -> None:
+    pdf = tmp_path / "statement.pdf"
+    _make_text_pdf(pdf, pages=2)
+    client = TestClient(create_app(None))
+
+    response = client.post(
+        "/api/projects",
+        json={"pdf": str(pdf), "pages": pages},
+    )
+
+    assert response.status_code == 400, response.text
+    payload = response.json()
+    error = payload.get("detail") or payload.get("error") or ""
+    assert message in error
 
 
 def test_create_project_refuses_existing_without_overwrite(tmp_path: Path) -> None:
@@ -100,7 +167,7 @@ def test_create_project_refuses_existing_without_overwrite(tmp_path: Path) -> No
     )
     assert replaced.status_code == 200, replaced.text
     raw = yaml.safe_load(target.read_text(encoding="utf-8"))
-    assert raw["version"] == 1
+    assert raw["version"] == 2
     assert raw["fields"] == []
 
 

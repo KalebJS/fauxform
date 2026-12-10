@@ -33,9 +33,9 @@ def _config(tmp_path: Path, pdf: Path, preprocess: dict) -> Path:
     path.write_text(
         yaml.safe_dump(
             {
-                "version": 1,
+                "version": 2,
                 "name": "perspective",
-                "reference": {"pdf": str(pdf), "page": 1, "dpi": 100},
+                "reference": {"pdf": str(pdf), "dpi": 100, "pages": {"page_1": 1}},
                 "preprocess": {
                     "auto_rotate": False,
                     "crop": "off",
@@ -140,9 +140,9 @@ def test_run_masks_a_raster_page_with_a_non_identity_perspective_quad(
     config_path.write_text(
         yaml.safe_dump(
             {
-                "version": 1,
+                "version": 2,
                 "name": "skewed-perspective",
-                "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
                 "preprocess": {
                     "auto_rotate": False,
                     "crop": "off",
@@ -152,6 +152,7 @@ def test_run_masks_a_raster_page_with_a_non_identity_perspective_quad(
                 "fields": [
                     {
                         "name": "account",
+                        "page_type": "page_1",
                         "page": 1,
                         "kind": "text",
                         "box": [110, 165, 330, 205],
@@ -229,9 +230,9 @@ def test_run_masks_a_raster_page_with_a_perspective_transform(tmp_path: Path) ->
     config_path.write_text(
         yaml.safe_dump(
             {
-                "version": 1,
+                "version": 2,
                 "name": "perspective-run",
-                "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
                 "preprocess": {
                     "auto_rotate": False,
                     "crop": "off",
@@ -241,6 +242,7 @@ def test_run_masks_a_raster_page_with_a_perspective_transform(tmp_path: Path) ->
                 "fields": [
                     {
                         "name": "account",
+                        "page_type": "page_1",
                         "page": 1,
                         "kind": "text",
                         "box": [100, 160, 320, 200],

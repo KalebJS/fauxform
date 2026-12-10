@@ -1,4 +1,4 @@
-"""Scaffold tests for config v2 parsing and v1 compatibility."""
+"""Tests for the unified config schema."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ def _write(tmp_path: Path, payload: dict) -> Path:
     return path
 
 
-def test_v2_config_parses_page_templates_recognition_and_preprocess(tmp_path: Path) -> None:
+def test_config_parses_page_templates_recognition_and_preprocess(tmp_path: Path) -> None:
     path = _write(
         tmp_path,
         {
@@ -204,50 +204,37 @@ def test_ocr_always_cannot_use_the_native_engine(tmp_path: Path) -> None:
         load_config(path)
 
 
-def test_v1_config_gets_a_single_page_template_and_keeps_defaults(tmp_path: Path) -> None:
+def test_version_one_is_rejected(tmp_path: Path) -> None:
     path = _write(
         tmp_path,
         {
             "version": 1,
             "name": "legacy",
             "reference": {"pdf": "legacy.pdf", "page": 1, "dpi": 150},
-            "defaults": {"deskew": "off", "search_radius": 60},
-            "fields": [
-                {
-                    "name": "name",
-                    "page": 1,
-                    "kind": "text",
-                    "box": [10, 20, 100, 40],
-                    "generator": {"type": "person_name"},
-                }
-            ],
+            "fields": [],
         },
     )
 
-    config = load_config(path)
-
-    assert config.reference_pages == {"page_1": 1}
-    assert config.fields[0].page_type is None
-    assert config.preprocess.deskew == "off"
-    assert config.recognition.rules == []
-    assert config.recognition.sequence == []
+    with pytest.raises(ValueError, match="version 1 configs are no longer supported"):
+        load_config(path)
 
 
-def test_default_crop_depends_on_config_version(tmp_path: Path) -> None:
-    v1 = load_config(
-        _write(
-            tmp_path,
-            {
-                "version": 1,
-                "name": "legacy",
-                "reference": {"pdf": "legacy.pdf", "page": 1, "dpi": 150},
-                "fields": [],
-            },
-        )
+def test_version_two_is_required(tmp_path: Path) -> None:
+    path = _write(
+        tmp_path,
+        {
+            "name": "missing-version",
+            "reference": {"pdf": "form.pdf", "pages": {"page_1": 1}},
+            "fields": [],
+        },
     )
-    assert v1.preprocess.crop == "off"
 
-    v2 = load_config(
+    with pytest.raises(ValueError, match="version is required and must be 2"):
+        load_config(path)
+
+
+def test_default_crop_is_content(tmp_path: Path) -> None:
+    config = load_config(
         _write(
             tmp_path,
             {
@@ -258,30 +245,27 @@ def test_default_crop_depends_on_config_version(tmp_path: Path) -> None:
             },
         )
     )
-    assert v2.preprocess.crop == "content"
+    assert config.preprocess.crop == "content"
 
 
-def test_reference_pages_normalizes_version_to_v2(tmp_path: Path) -> None:
-    config = load_config(
-        _write(
-            tmp_path,
-            {
-                "version": 1,
-                "name": "mixed",
-                "reference": {
-                    "pdf": "statement.pdf",
-                    "page": 1,
-                    "dpi": 150,
-                    "pages": {"summary": 1, "detail": 2},
-                },
-                "fields": [],
+def test_reference_page_is_rejected(tmp_path: Path) -> None:
+    path = _write(
+        tmp_path,
+        {
+            "version": 2,
+            "name": "mixed",
+            "reference": {
+                "pdf": "statement.pdf",
+                "page": 1,
+                "dpi": 150,
+                "pages": {"summary": 1, "detail": 2},
             },
-        )
+            "fields": [],
+        },
     )
 
-    assert config.version == 2
-    assert config.reference_pages == {"summary": 1, "detail": 2}
-    assert config.preprocess.crop == "content"
+    with pytest.raises(ValueError, match="reference.page is no longer supported"):
+        load_config(path)
 
 
 def _preprocess_config(
@@ -289,16 +273,11 @@ def _preprocess_config(
     *,
     defaults: dict | None = None,
     preprocess: dict | None = None,
-    version: int = 1,
 ) -> Path:
     payload: dict = {
-        "version": version,
+        "version": 2,
         "name": "preprocess",
-        "reference": (
-            {"pdf": "x.pdf", "pages": {"page_1": 1}}
-            if version >= 2
-            else {"pdf": "x.pdf", "page": 1}
-        ),
+        "reference": {"pdf": "x.pdf", "pages": {"page_1": 1}},
         "fields": [],
     }
     if defaults is not None:
@@ -338,7 +317,7 @@ def test_deskew_values_are_coerced(
     [
         (False, "off"),
         (True, "content"),
-        (None, "off"),
+        (None, "content"),
         ("false", "off"),
         ("TRUE", "content"),
         ("AUTO", "content"),
@@ -388,14 +367,36 @@ def test_invalid_preprocess_values_are_rejected(tmp_path: Path, key: str) -> Non
         load_config(path)
 
 
-def test_v2_example_parses() -> None:
-    path = Path(__file__).resolve().parents[1] / "examples" / "v2" / "multipage.example.yaml"
+def test_multipage_example_parses() -> None:
+    path = Path(__file__).resolve().parents[1] / "examples" / "multipage" / "multipage.example.yaml"
 
     config = load_config(path)
 
     assert config.version == 2
     assert set(config.reference_pages) == {"summary", "transactions", "signature"}
     assert {field.page_type for field in config.fields} == {"summary", "signature"}
+
+
+def test_field_page_type_is_required(tmp_path: Path) -> None:
+    path = _write(
+        tmp_path,
+        {
+            "version": 2,
+            "reference": {"pdf": "x.pdf", "pages": {"summary": 1}},
+            "fields": [
+                {
+                    "name": "untyped",
+                    "page": 1,
+                    "kind": "text",
+                    "box": [0, 0, 1, 1],
+                    "generator": {"type": "blank"},
+                }
+            ],
+        },
+    )
+
+    with pytest.raises(ValueError, match="must declare page_type"):
+        load_config(path)
 
 
 def test_unknown_page_type_is_rejected(tmp_path: Path) -> None:
@@ -434,12 +435,13 @@ def test_inverted_or_degenerate_boxes_are_rejected(tmp_path: Path, box: list) ->
     path = _write(
         tmp_path,
         {
-            "version": 1,
+            "version": 2,
             "name": "bad-box",
-            "reference": {"pdf": "form.pdf", "page": 1, "dpi": 150},
+            "reference": {"pdf": "form.pdf", "pages": {"page_1": 1}},
             "fields": [
                 {
                     "name": "bad",
+                    "page_type": "page_1",
                     "page": 1,
                     "kind": "text",
                     "box": box,

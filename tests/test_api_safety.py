@@ -29,13 +29,14 @@ def _write_config(tmp_path: Path, pdf: Path, name: str) -> Path:
     path.write_text(
         yaml.safe_dump(
             {
-                "version": 1,
+                "version": 2,
                 "name": name,
-                "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
                 "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
                 "fields": [
                     {
                         "name": f"{name}_field",
+                        "page_type": "page_1",
                         "page": 1,
                         "kind": "text",
                         "box": [190.0, 185.0, 280.0, 210.0],

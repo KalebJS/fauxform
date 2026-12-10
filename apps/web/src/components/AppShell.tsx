@@ -132,7 +132,7 @@ function Shell({ children }: { children: ReactNode }) {
           {config.raw ? (
             <div className="mt-2 flex flex-wrap gap-1">
               <Badge>{config.raw.name || "untitled"}</Badge>
-              <Badge>v{config.raw.version ?? 1}</Badge>
+              <Badge>v{config.raw.version ?? 2}</Badge>
               <Badge>{config.fields.length} fields</Badge>
             </div>
           ) : null}

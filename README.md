@@ -33,7 +33,7 @@ packages/
   formmask-cli/             the `formmask` command
   formmask/                 umbrella package (keeps `python -m formmask`)
 tests/                      integration suite
-examples/                   canonical template + experimental v2 examples
+examples/                   canonical template + multi-page examples
 samples/                    generated fixture PDFs
 docs/                       architecture, design notes and historical specs
 ```
@@ -103,21 +103,20 @@ uv run formmask run --config ~/docs/acct/acct.yaml \
 chosen PDF. The end-to-end walkthrough is in [`docs/usage.md`](docs/usage.md).
 
 Output: `<name>.masked.pdf` per input, `manifest.jsonl`, `review.html`.
-Version 2 configs normalize pages by default (orientation, optional perspective
-correction, content crop, raster deskew). Version 1 configs default to
-`preprocess.crop: off`, so the content crop does not trim the page; orientation
-and raster deskew still apply.
+Configs normalize pages by default (orientation, optional perspective correction,
+content crop, raster deskew). Set `preprocess.crop: off` when the original page
+geometry must be preserved; orientation and raster deskew still apply.
 
 ## How it works
 
-1. **Template config** — one YAML names the reference PDF, dpi, page templates
-   and each field's box, kind and generator (`formmask-core`). Version 1
-   configs keep `reference.page` and page-number fields; version 2 configs map
-   page types to reference pages and use `page_type` fields.
+1. **Template config** — one YAML names the reference PDF, dpi, page types
+   and each field's box, kind and generator (`formmask-core`). Every config
+   declares `reference.pages` and every field has a `page_type`; a single-page
+   form is one `page_1` type.
 2. **Page recognition** — a whole-document cascade:
    `recognition.page_map` overrides → text rules → PDF bookmark/page label →
    sequence alignment (repeats anywhere, optional entries) → single-template
-   v1 fallback → ORB layout fallback. Bookmark titles match page types
+   fallback → ORB layout fallback. Bookmark titles match page types
    case- and punctuation-insensitively (`Summary - account` → `summary`); page
    labels must match exactly. OCR runs when the native text layer is
    missing/short (`recognition.ocr: auto`), always, or never. Pages that cannot
@@ -179,12 +178,12 @@ and raster deskew still apply.
 ## Config
 
 ```yaml
-version: 1
+version: 2
 name: acct
 reference:
   pdf: /path/to/one.pdf
-  page: 1
   dpi: 150
+  pages: {page_1: 1}          # one page type per distinct layout
 defaults:
   search_radius: 60
   min_anchor_score: 0.72
@@ -197,18 +196,21 @@ preprocess:
   margin_pt: 6
 fields:
   - name: holder_name
-    page: 1
+    page_type: page_1
+    page: 1                 # optional target-page pin
     kind: text              # text | blank | region | overlay_image
     box: [218, 186, 420, 204]           # PDF points, top-left origin
     generator: {type: person_name, key: holder}
     verify: true
   - name: signature
+    page_type: page_1
     page: 1
     kind: region
     box: [226, 390, 375, 450]
     generator: {type: signature_scribble}
     erase_graphics: bands   # bands | touched | none
   - name: account_number
+    page_type: page_1
     page: 1
     kind: text
     anchor: {patch: anchors/acct_label.png, search: [70, 135, 85, 20]}
@@ -220,14 +222,15 @@ fields:
 `true` selects the default behaviour), `auto`, and case-insensitive names such
 as `Straighten` or `OFF`. `defaults.crop` / `defaults.deskew` act as config-wide
 fallbacks when the `preprocess` keys are absent or null; the `preprocess` block
-wins. v1 configs default crop to `off`; v2 configs default to `content`.
+wins. `preprocess.crop` defaults to `content`; set it to `off` to preserve the
+original page geometry.
 
 `erase_graphics: none` keeps drawing objects in the PDF content stream while
 the local patch still masks the field visually. It preserves PDF structure, not
 visible graphics, and is not a way to remove vector data; use `bands` or
 `touched` when the old art must be deleted.
 
-### Multi-page config (v2)
+### Multi-page config
 
 ```yaml
 version: 2
@@ -277,7 +280,7 @@ fields:
 ```
 
 Fields apply to every target page recognized as their `page_type`; an explicit
-`page:` on a v2 field pins it to that target page. Pages with no matching type
+`page:` pins the field to that target page. Pages with no matching type
 or no applicable fields are recorded and normalized, but no fields are masked.
 An unmatched page fails verification when the config has fields unless
 `--allow-unrecognized` is passed. Unpinned fields whose page type is absent are
@@ -329,8 +332,9 @@ Candidates carry three boxes in PDF points: `box_source` (raw input),
 `box_target` (normalized page) and `box_ref` (reference page). Only `box_ref`
 can become a field, so run detection with the config. Accepted candidates are
 appended to the YAML with `source: auto_pii`, `pii_type`, `confidence` and a
-generator (`email`, `phone`, `digits`, `date`, …). v2 configs get a `page_type`
-and pin the detected `page`. Nothing is accepted automatically.
+generator (`email`, `phone`, `digits`, `date`, …). Accepted target scans get a
+`page_type` and pin the detected `page`; reference scans fan out by page type.
+Nothing is accepted automatically.
 
 The optional Presidio detector needs its extra and a local spaCy model:
 
@@ -431,7 +435,7 @@ small JSON hint, not a page. The UI is the alpha React/Vite app in `apps/web`,
 which runs as a separate dev-server process and proxies `/api` to the backend.
 
 `apps/web` implements the wizard Document → Template → Fields → Run → Review,
-with v1 and v2 page-type editing, new-project creation, PII acceptance, live
+with page-type editing, new-project creation, PII acceptance, live
 batch polling, field-crop review and a full-page before/after inspector.
 
 ```bash
@@ -450,8 +454,10 @@ commands and the alpha scope.
 
 The SPA covers the editor workflow:
 
-- **New project** — pick a reference PDF, name the project and choose where the
-  v1 YAML is written (beside the PDF by default). No existing config is needed.
+- **New project** — pick a reference PDF, declare its page types (one row per
+  distinct layout, defaulting to a single `page_1`), name the project and choose
+  where the YAML is written (beside the PDF by default). No existing config is
+  needed.
 - **Template / Fields** — draw / move / resize boxes on the rendered page, edit
   name, kind, generator and options, save to YAML.
 - **Run** — pick inputs, seed and output dir, watch the batch complete document
@@ -462,16 +468,16 @@ The SPA covers the editor workflow:
   run's `pii_queue.jsonl` (API jobs keep it in `<out>/<job_id>/`); inspect
   candidate crops and explicitly accept selected candidates into the config.
 
-To exercise the v2 routing immediately (from the repo root):
+To exercise multi-page routing immediately (from the repo root):
 
 ```bash
 python samples/make_samples.py
 uv run formmask stage recognize \
-  --config examples/v2/multipage.sample.yaml \
+  --config examples/multipage/multipage.sample.yaml \
   --input samples/multipage_statement.pdf --page 1
 ```
 
-API routes: `/api/projects` (POST creates and activates a v1 config for a PDF;
+API routes: `/api/projects` (POST creates and activates a config for a PDF;
 409 when the target exists unless `overwrite` is set), `/api/config` (`?path=`
 reads a specific config; POST saves and activates it; with no path and no active
 config it returns `path: null`), `/api/pdfinfo`, `/api/pdfs`, `/api/page`,
@@ -568,7 +574,7 @@ value gone, rules intact), scan-path ink masking, registration against a known
 affine, banded region redaction (signature gone, rule kept), signature
 replacement, transform map/unmap round-trips, crop/orientation detection,
 deskew at 3° (straighten / rotate-back / off), end-to-end page crop on text and
-raster pages, quarter-turn orientation correction, config v2 parsing, multi-page
+raster pages, quarter-turn orientation correction, config parsing, multi-page
 routing/repeated page types/mixed text+raster order, per-page manifest
 verification, hybrid scan patch verification, AcroForm widget removal, page-count
 and out-of-range verification failures, and stage mask/verify/preprocess.

@@ -17,14 +17,15 @@ from formmask_core import pt_to_px
 
 def _scan_text_config(samples: Path, tmp_path: Path) -> Path:
     cfg = {
-        "version": 1,
+        "version": 2,
         "name": "baseline_test",
-        "reference": {"pdf": str(samples / "form4471c_scan.pdf"), "page": 1, "dpi": 150},
+        "reference": {"pdf": str(samples / "form4471c_scan.pdf"), "dpi": 150, "pages": {"page_1": 1}},
         "defaults": {"search_radius": 60, "min_anchor_score": 0.72, "font_family": "auto"},
         "preprocess": {"auto_rotate": False, "crop": "off", "deskew": "off"},
         "fields": [
             {
                 "name": "holder_name",
+                "page_type": "page_1",
                 "page": 1,
                 "kind": "text",
                 "box": [210, 105, 290, 119],
@@ -33,6 +34,7 @@ def _scan_text_config(samples: Path, tmp_path: Path) -> Path:
             },
             {
                 "name": "account_number",
+                "page_type": "page_1",
                 "page": 1,
                 "kind": "text",
                 "box": [210, 135, 300, 149],
@@ -41,6 +43,7 @@ def _scan_text_config(samples: Path, tmp_path: Path) -> Path:
             },
             {
                 "name": "dob",
+                "page_type": "page_1",
                 "page": 1,
                 "kind": "text",
                 "box": [210, 165, 300, 179],

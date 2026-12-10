@@ -106,7 +106,7 @@ to the API). The end-to-end user workflow for both front ends is in
 |---|---|
 | Document | config path switch, reference PDF, page sizes/thumbnails |
 | Template | page types, editable OCR/rules/sequence/page-map, preprocess and PII policy |
-| Fields | draw/move/resize on the reference page, v1 target `page` + v2 `page_type`, generator options, PII scan/accept, save |
+| Fields | draw/move/resize on a page type's reference page, `page_type` plus optional target `page` pin, generator options, PII scan/accept, save |
 | Run | input scan, test one/batch, poll, cancel, per-doc status |
 | Review | before/after crops with filters and reviewed state; full-page before/after with field overlays and page metrics |
 
@@ -120,7 +120,7 @@ PII settings, anchors and unknown keys.
 Deferred: anchor auto-crop UI, production static serving, per-stage debug
 screens, evaluation dashboard.
 
-## Config v2 target
+## Config schema
 
 ```yaml
 version: 2
@@ -177,14 +177,15 @@ fields:
     generator: {type: person_name, key: holder}
 ```
 
-v1 configs are upgraded internally to a single `page_1` template. Field boxes
-remain in reference-page PDF points. A v2 field without `page` applies to every
-target page recognized as its `page_type`; an explicit `page` pins it to that
-target page.
+Every config has at least one page type. A single-page form is one `page_1`
+type; multi-page documents declare one type per distinct layout. Field boxes
+remain in the reference-page PDF points of their `page_type`. A field without
+`page` applies to every target page recognized as its type; an explicit `page`
+pins it to that target page.
 
-v1 configs default `preprocess.crop` to `off` so existing layouts are not
-trimmed; v2 configs default to `content`. Set `preprocess.crop` explicitly to
-override either default. Orientation and raster deskew are still applied.
+`preprocess.crop` defaults to `content`. Set it to `off` for layouts that must
+keep their original page geometry. Orientation and raster deskew are still
+applied.
 
 `crop` and `deskew` coerce common spellings: booleans (`false` disables,
 `true` selects the default), `auto`, and case-insensitive names. `defaults.crop`
@@ -201,7 +202,7 @@ Input PDF
   → recognize the whole document:
        page_map → rules → bookmark/label → sequence → single-template → ORB layout
   → resolve the matched reference page template
-  → select v2 fields by page_type (v1 fields by page number; explicit page pins)
+  → select fields by page_type (explicit page pins narrow to one target page)
   → register the normalized target page to that reference page
   → resolve field boxes through registration and anchors
        (box_target = normalized; box_source = raw input page)
@@ -335,10 +336,11 @@ already in the normalized frame. `box_ref` is produced by inverting the
 registration matrix, so it is only available when the stage runs with a config.
 
 Accepted candidates append fields with `source: auto_pii`, `pii_type`,
-`confidence` and the generator mapping from `formmask-pii`. Both v1 and v2
-write the detected target page as an explicit `page`, so a per-transaction
-value is masked only where it was found; on v2, delete `page` to opt into
-applying the field to every target page of its `page_type`. Detection counts
+`confidence` and the generator mapping from `formmask-pii`. Target-document
+scans write the detected page as an explicit `page`, so a per-transaction value
+is masked only where it was found; reference-page scans omit `page` to apply the
+field to every target page of its `page_type`. Delete `page` to opt into that
+fan-out for a target scan. Detection counts
 duplicate spans in document order, so two identical values map to two word
 boxes instead of collapsing onto the first. Acceptance is explicit through
 `formmask pii --accept`, `POST /api/pii/accept`, or the SPA PII tab; PII is
@@ -353,7 +355,7 @@ selected rows without rescanning. API runs write each job under
 
 ## Feature roadmap
 
-1. **Config v2 + transforms** — ✅ done: shared schemas, v1 migration, page templates and box mapping tests.
+1. **Config schema + transforms** — ✅ done: shared schemas, page types, page templates and box mapping tests.
 2. **Preprocessing** — ✅ done: orientation, crop, raster deskew, transform
    mapping, normalized-target registration, box_source/box_target previews.
 3. **Recognition + registration** — ✅ done: page-map overrides, rules,
@@ -366,7 +368,7 @@ selected rows without rescanning. API runs write each job under
    OCR box mapping, optional Presidio, and the accepted-candidate → field
    workflow in the CLI, API and SPA.
 6. **React UI** — ✅ alpha landed in `apps/web`: document/template/fields/run/review,
-   v1+v2 field editing, PII acceptance, full-page before/after viewer and
+   page-type field editing, PII acceptance, full-page before/after viewer and
    field-crop review. The inline workbench was removed; the API is backend-only
    and the SPA runs on Vite. Production static serving is deferred.
 7. **Evaluation harness** — ✅ stage-report and run-manifest aggregation.

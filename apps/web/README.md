@@ -70,7 +70,7 @@ All views are reloadable and shareable through search params:
 - `config` — config YAML path
 - `pdf` — reference PDF path
 - `page` — page number
-- `pageType` — reference page type (v2)
+- `pageType` — reference page type
 - `out` — run output directory
 - `mode` — `fields`, `pages` or `pii` in Review
 - `doc` — selected manifest document index
@@ -89,8 +89,7 @@ Everything else uses the existing `/api/config`, `/api/pdfs`, `/api/page`,
 
 ## Config semantics
 
-- v1 fields are saved with `page`.
-- v2 fields are saved with `page_type`; an explicit `page` is preserved as a
+- Fields are saved with `page_type`; an explicit `page` is preserved as a
   target-page pin.
 - Saving sends the **whole raw config**, replacing only the sections the UI
   edits (`fields`, plus `recognition`/`preprocess` when changed), so
@@ -116,7 +115,7 @@ Everything else uses the existing `/api/config`, `/api/pdfs`, `/api/page`,
 Vitest covers the parts that are easy to get invisibly wrong:
 
 - CSS↔PDF-point conversion and box clamping.
-- v1/v2 field construction and raw-config preservation on save.
+- Page-type field construction and raw-config preservation on save.
 - Manifest page grouping, crop URLs and review keys.
 
 Manual alpha checklist:
@@ -125,10 +124,10 @@ Manual alpha checklist:
 .venv/bin/formmask serve --config examples/form4471c.yaml --port 8765
 ```
 
-1. Load a v1 config, add or edit a field, save, run one input, review crops and
+1. Load the canonical single-page config, add or edit a field, save, run one input, review crops and
    the page inspector.
 2. Scan PII on the reference page and accept a field-ready candidate.
-3. Copy `examples/v2/multipage.sample.yaml` to a scratch path, load the copy,
+3. Copy `examples/multipage/multipage.sample.yaml` to a scratch path, load the copy,
    annotate a page type, save, run and review.
 
 ## Deferred

@@ -330,7 +330,7 @@ export function RunStep() {
                 disabled={running}
               />
               <p className="pl-5 text-[10px] leading-4 text-muted">
-                Fail when a configured v2 page type is absent, instead of leaving
+                Fail when a configured page type is absent, instead of leaving
                 those fields unmasked with a warning.
               </p>
             </div>

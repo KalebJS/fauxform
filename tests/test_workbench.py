@@ -78,9 +78,9 @@ def test_api_config_read_does_not_switch_active_path(tmp_path: Path) -> None:
         path.write_text(
             yaml.safe_dump(
                 {
-                    "version": 1,
+                    "version": 2,
                     "name": name,
-                    "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                    "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
                     "defaults": {},
                     "fields": [],
                 },
@@ -121,12 +121,13 @@ def test_api_config_reports_validation_errors(tmp_path: Path) -> None:
     path.write_text(
         yaml.safe_dump(
             {
-                "version": 1,
+                "version": 2,
                 "name": "bad",
-                "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
                 "fields": [
                     {
                         "name": "broken",
+                        "page_type": "page_1",
                         "page": 1,
                         "kind": "nonsense",
                         "box": [0, 0, 10, 10],
@@ -230,13 +231,14 @@ def test_api_config_round_trips_and_validates(tmp_path: Path) -> None:
     assert "fields" not in cfg
 
     payload = {
-        "version": 1,
+        "version": 2,
         "name": "roundtrip",
-        "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+        "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
         "defaults": {"search_radius": 60, "min_anchor_score": 0.72, "font_family": "auto"},
         "fields": [
             {
                 "name": "name_field",
+                "page_type": "page_1",
                 "page": 1,
                 "kind": "text",
                 "box": [190.0, 185.0, 280.0, 210.0],
@@ -256,7 +258,7 @@ def test_api_config_round_trips_and_validates(tmp_path: Path) -> None:
     assert any(f["name"] == "name_field" for f in loaded["fields"])
 
     bad = dict(payload)
-    bad["fields"].append({"name": "bad", "page": 1, "kind": "bogus", "box": [0, 0, 1, 1], "generator": {"type": "blank"}})
+    bad["fields"].append({"name": "bad", "page_type": "page_1", "page": 1, "kind": "bogus", "box": [0, 0, 1, 1], "generator": {"type": "blank"}})
     r = client.post("/api/config", json=bad)
     assert r.status_code == 400
     assert r.json().get("ok") is False
@@ -267,13 +269,14 @@ def test_api_run_batch_masks_pdf(tmp_path: Path) -> None:
     _make_text_pdf(pdf, "Alice Smith")
 
     payload = {
-        "version": 1,
+        "version": 2,
         "name": "runtest",
-        "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+        "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
         "defaults": {"search_radius": 60, "min_anchor_score": 0.72, "font_family": "auto"},
         "fields": [
             {
                 "name": "name_field",
+                "page_type": "page_1",
                 "page": 1,
                 "kind": "text",
                 "box": [190.0, 185.0, 280.0, 210.0],
@@ -353,9 +356,9 @@ def test_api_run_rejects_empty_fields(tmp_path: Path) -> None:
     _make_text_pdf(pdf, "x")
 
     payload = {
-        "version": 1,
+        "version": 2,
         "name": "empty",
-        "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+        "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
         "defaults": {"search_radius": 60, "min_anchor_score": 0.72, "font_family": "auto"},
         "fields": [],
     }
@@ -375,13 +378,14 @@ def test_manifest_records_absolute_input_path_and_crop_loads(tmp_path: Path) -> 
     _make_text_pdf(pdf, "Alice Smith")
 
     payload = {
-        "version": 1,
+        "version": 2,
         "name": "pathtest",
-        "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+        "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
         "defaults": {"search_radius": 60, "min_anchor_score": 0.72, "font_family": "auto"},
         "fields": [
             {
                 "name": "name_field",
+                "page_type": "page_1",
                 "page": 1,
                 "kind": "text",
                 "box": [190.0, 185.0, 280.0, 210.0],
@@ -423,15 +427,15 @@ def test_manifest_records_absolute_input_path_and_crop_loads(tmp_path: Path) -> 
     assert crop.content[:4] == b"\x89PNG"
 
 
-def test_api_config_post_preserves_v2_keys(tmp_path: Path) -> None:
+def test_api_config_post_preserves_page_type_keys(tmp_path: Path) -> None:
     pdf = tmp_path / "form.pdf"
     _make_text_pdf(pdf)
-    config_path = tmp_path / "v2.yaml"
+    config_path = tmp_path / "statement.yaml"
     config_path.write_text(
         yaml.safe_dump(
             {
                 "version": 2,
-                "name": "v2",
+                "name": "statement",
                 "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
                 "recognition": {"ocr": "never", "rules": []},
                 "preprocess": {"deskew": "off", "crop": "off"},
@@ -473,7 +477,7 @@ def test_api_config_post_preserves_v2_keys(tmp_path: Path) -> None:
     assert saved["fields"][0]["font_size_pt"] == 11.5
 
 
-def test_v2_reference_change_saves_and_validates(tmp_path: Path) -> None:
+def test_reference_change_saves_and_validates(tmp_path: Path) -> None:
     pdf = tmp_path / "statement.pdf"
     replacement = tmp_path / "replacement.pdf"
     for path in (pdf, replacement):
@@ -483,7 +487,7 @@ def test_v2_reference_change_saves_and_validates(tmp_path: Path) -> None:
         doc.save(str(path))
         doc.close()
 
-    config_path = tmp_path / "v2.yaml"
+    config_path = tmp_path / "statement.yaml"
     config_path.write_text(
         yaml.safe_dump(
             {
@@ -518,7 +522,6 @@ def test_v2_reference_change_saves_and_validates(tmp_path: Path) -> None:
     # What DocumentStep does through changeReferencePdf: swap the PDF and keep
     # the page-type reference map.
     body["reference"]["pdf"] = str(replacement)
-    body["reference"]["page"] = 1
     response = client.post("/api/config", json=body)
     assert response.status_code == 200, response.text
 

@@ -1,14 +1,18 @@
-version: 1
+version: 2
 name: form4471c
 reference:
   pdf: samples/form4471c.pdf
-  page: 1
   dpi: 150
+  pages:
+    page_1: 1
+preprocess:
+  crop: "off"
 defaults:
   search_radius: 60
   min_anchor_score: 0.72
 fields:
   - name: holder_name
+    page_type: page_1
     page: 1
     kind: text
     anchor:
@@ -20,6 +24,7 @@ fields:
       key: holder
     verify: true
   - name: account_number
+    page_type: page_1
     page: 1
     kind: text
     anchor:
@@ -30,6 +35,7 @@ fields:
       type: digits
       groups: [4, 4, 4]
   - name: date_of_birth
+    page_type: page_1
     page: 1
     kind: text
     anchor:
@@ -42,6 +48,7 @@ fields:
       min_age: 18
       max_age: 90
   - name: signature
+    page_type: page_1
     page: 1
     kind: region
     box: [222, 195, 400, 215]

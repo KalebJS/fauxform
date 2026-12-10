@@ -36,12 +36,15 @@ Alpha additions:
   config; the response includes `valid` and `validation_error`.
 - `POST /api/config?path=` — validate and save a config; a successful save makes
   it the active config.
+- `POST /api/projects` — create and activate a config from
+  `{pdf, name?, path?, dpi?, pages?}`. `pages` maps page types to reference
+  pages; omit it for a single `page_1` type.
 - `POST /api/run` — `{config?, inputs, seed, out?, allow_unrecognized?,
   require_registration?, require_page_types?}` runs a batch.
-  `allow_unrecognized` accepts unmatched pages (for example a v2 cover page)
+  `allow_unrecognized` accepts unmatched pages (for example an unrecognized cover page)
   instead of failing verification; `require_registration` fails field pages
   that fall back to identity registration; `require_page_types` fails when a
-  configured v2 page type is absent instead of leaving its unpinned fields
+  configured page type is absent instead of leaving its unpinned fields
   unmasked with a warning. All three default to `false`, match the CLI flags of
   the same name, and are exposed in the SPA run form. Each job writes
   to `<out>/<job_id>/` and appends prefixed records to `<out>/manifest.jsonl`,
@@ -56,8 +59,8 @@ PII routes:
   candidates with `box_source`, `box_target` and `box_ref`. Omitted
   detector/language/model/threshold fall back to the config `pii` block.
   `scan_source` is `reference` or `target`: use `reference` when `pdf` is the
-  config's reference page, so accepted v1 fields are not pinned to the
-  reference page number as a target page.
+  config's reference page, so accepted fields fan out by page type instead of
+  being pinned to the reference page number as a target page.
 - `POST /api/pii/accept` — `{config?, candidates: [...]}` appends explicitly
   selected candidates to the named config and returns the new fields. It does
   not change the active config.

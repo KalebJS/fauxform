@@ -23,14 +23,15 @@ def _config(tmp_path: Path, pdf: Path) -> Path:
     path.write_text(
         yaml.safe_dump(
             {
-                "version": 1,
+                "version": 2,
                 "name": "stage_test",
-                "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
                 "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
                 "preprocess": {"crop": "content"},
                 "fields": [
                     {
                         "name": "holder_name",
+                        "page_type": "page_1",
                         "page": 1,
                         "kind": "text",
                         "box": [222.0, 109.0, 276.0, 123.0],
@@ -241,9 +242,9 @@ def test_stage_preprocess_uses_reference_dpi(
     config_path.write_text(
         yaml.safe_dump(
             {
-                "version": 1,
+                "version": 2,
                 "name": "dpi",
-                "reference": {"pdf": str(pdf), "page": 1, "dpi": 200},
+                "reference": {"pdf": str(pdf), "dpi": 200, "pages": {"page_1": 1}},
                 "fields": [],
             },
             sort_keys=False,
@@ -270,7 +271,7 @@ def test_stage_preprocess_uses_reference_dpi(
     assert result["data"]["dpi"] == 200
 
 
-def test_document_pipeline_runs_single_page_v1(tmp_path: Path, samples: Path) -> None:
+def test_document_pipeline_runs_single_page_config(tmp_path: Path, samples: Path) -> None:
     config_path = _config(tmp_path, samples / "form4471c.pdf")
     context = build_context(
         input_path=samples / "form4471c.pdf",

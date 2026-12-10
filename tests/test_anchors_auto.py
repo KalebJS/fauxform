@@ -23,13 +23,14 @@ def test_anchors_auto_assigns_patches_and_preserves_optional_keys(tmp_path: Path
     cfg_path.write_text(
         yaml.safe_dump(
             {
-                "version": 1,
+                "version": 2,
                 "name": "anchors_auto",
-                "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
                 "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
                 "fields": [
                     {
                         "name": "name_field",
+                        "page_type": "page_1",
                         "page": 1,
                         "kind": "text",
                         "box": [190.0, 185.0, 300.0, 215.0],
@@ -77,13 +78,14 @@ def test_anchors_auto_keeps_generated_patches_relative_for_absolute_existing_pat
     cfg_path.write_text(
         yaml.safe_dump(
             {
-                "version": 1,
+                "version": 2,
                 "name": "anchors_absolute",
-                "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
                 "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
                 "fields": [
                     {
                         "name": "existing",
+                        "page_type": "page_1",
                         "page": 1,
                         "kind": "text",
                         "box": [190.0, 185.0, 300.0, 215.0],
@@ -95,6 +97,7 @@ def test_anchors_auto_keeps_generated_patches_relative_for_absolute_existing_pat
                     },
                     {
                         "name": "new_field",
+                        "page_type": "page_1",
                         "page": 1,
                         "kind": "text",
                         "box": [190.0, 230.0, 300.0, 260.0],
@@ -127,13 +130,14 @@ def test_anchors_writes_to_the_configured_patch_directory(tmp_path: Path) -> Non
     cfg_path.write_text(
         yaml.safe_dump(
             {
-                "version": 1,
+                "version": 2,
                 "name": "anchors_dir",
-                "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
                 "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
                 "fields": [
                     {
                         "name": "name_field",
+                        "page_type": "page_1",
                         "page": 1,
                         "kind": "text",
                         "box": [190.0, 185.0, 300.0, 215.0],

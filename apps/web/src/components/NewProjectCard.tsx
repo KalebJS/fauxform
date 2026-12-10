@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { FilePlus2, RefreshCw } from "lucide-react";
+import { FilePlus2, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { api, ApiError } from "@/api/client";
@@ -18,9 +18,16 @@ import {
 import { defaultProjectName, defaultProjectPath } from "@/lib/config";
 import { useConfig } from "@/state/config";
 
+type PageTypeRow = {
+  key: number;
+  name: string;
+  page: string;
+};
+
 /**
- * First-run project creation: choose a representative PDF, then let the API
- * scaffold a v1 config beside it. This mirrors `formmask init`.
+ * First-run project creation: choose a representative PDF and declare its
+ * page types, then let the API scaffold a config beside it. This mirrors
+ * `formmask init`. A single-page form is one page type.
  */
 export function NewProjectCard({
   onCancel,
@@ -36,12 +43,15 @@ export function NewProjectCard({
   const [pdf, setPdf] = useState("");
   const [name, setName] = useState("");
   const [path, setPath] = useState("");
-  const [page, setPage] = useState("1");
   const [dpi, setDpi] = useState("150");
+  const [pageTypes, setPageTypes] = useState<PageTypeRow[]>([
+    { key: 1, name: "page_1", page: "1" },
+  ]);
   const [nameTouched, setNameTouched] = useState(false);
   const [pathTouched, setPathTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const nextKey = useRef(2);
 
   const pdfs = usePdfs(dir || undefined);
   // Only query page info once the path looks like a PDF; otherwise every
@@ -62,23 +72,85 @@ export function NewProjectCard({
     setPdfPath(value);
   };
 
+  const updatePageType = (key: number, patch: Partial<PageTypeRow>) => {
+    setPageTypes((rows) =>
+      rows.map((row) => (row.key === key ? { ...row, ...patch } : row)),
+    );
+  };
+
+  const addPageType = () => {
+    const usedPages = new Set(
+      pageTypes
+        .map((row) => Number(row.page))
+        .filter((page) => Number.isFinite(page) && page > 0),
+    );
+    const pageCount = info.data?.page_count ?? 0;
+    let nextPage = 1;
+    if (pageCount > 0) {
+      for (let candidate = 1; candidate <= pageCount; candidate += 1) {
+        if (!usedPages.has(candidate)) {
+          nextPage = candidate;
+          break;
+        }
+      }
+    }
+    const key = nextKey.current;
+    nextKey.current += 1;
+    setPageTypes((rows) => [
+      ...rows,
+      { key, name: `page_${rows.length + 1}`, page: String(nextPage) },
+    ]);
+  };
+
+  const removePageType = (key: number) => {
+    setPageTypes((rows) => rows.filter((row) => row.key !== key));
+  };
+
+  const pages = (): Record<string, number> | null => {
+    if (!pageTypes.length) {
+      setError("Add at least one page type.");
+      return null;
+    }
+    const result: Record<string, number> = {};
+    const pageCount = info.data?.page_count;
+    for (const row of pageTypes) {
+      const pageType = row.name.trim();
+      if (!pageType) {
+        setError("Page type names must not be empty.");
+        return null;
+      }
+      if (pageType in result) {
+        setError(`Duplicate page type: ${pageType}`);
+        return null;
+      }
+      const page = Number(row.page);
+      if (!Number.isInteger(page) || page < 1) {
+        setError(`Page type ${pageType} needs an integer page >= 1.`);
+        return null;
+      }
+      if (pageCount != null && page > pageCount) {
+        setError(`Page type ${pageType} page ${page} is outside 1..${pageCount}.`);
+        return null;
+      }
+      result[pageType] = page;
+    }
+    return result;
+  };
+
   const create = async () => {
     const targetPdf = pdf.trim();
     const targetPath = path.trim();
-    const parsedPage = Number(page);
     const parsedDpi = Number(dpi);
     if (!targetPdf) {
       setError("Choose a reference PDF first.");
-      return;
-    }
-    if (!Number.isInteger(parsedPage) || parsedPage < 1) {
-      setError("Reference page must be an integer >= 1.");
       return;
     }
     if (!Number.isInteger(parsedDpi) || parsedDpi < 1) {
       setError("DPI must be an integer >= 1.");
       return;
     }
+    const parsedPages = pages();
+    if (!parsedPages) return;
     if (
       config.dirty &&
       !window.confirm("Discard unsaved changes in the current config?")
@@ -92,8 +164,8 @@ export function NewProjectCard({
       pdf: targetPdf,
       name: name.trim() || defaultProjectName(targetPdf),
       path: targetPath || undefined,
-      page: parsedPage,
       dpi: parsedDpi,
+      pages: parsedPages,
     };
     try {
       let response: CreateProjectResponse;
@@ -125,7 +197,7 @@ export function NewProjectCard({
     <Card>
       <CardHeader
         title="Start a project"
-        description="Pick one representative PDF. formmask creates a v1 template config beside it; add fields next."
+        description="Pick one representative PDF and declare its page types. formmask creates the config beside it; add fields next."
       />
       <div className="grid gap-3 p-4 md:grid-cols-2">
         <Field
@@ -218,23 +290,8 @@ export function NewProjectCard({
               setPath(event.target.value);
               setPathTouched(true);
             }}
-            placeholder="samples/form4471c.yaml"
+            placeholder="examples/form4471c.yaml"
             spellCheck={false}
-          />
-        </Field>
-
-        <Field
-          label="Reference page"
-          hint={
-            info.data ? `${info.data.page_count} page(s) in the PDF.` : "Defaults to page 1."
-          }
-        >
-          <Input
-            aria-label="Reference page"
-            type="number"
-            min={1}
-            value={page}
-            onChange={(event) => setPage(event.target.value)}
           />
         </Field>
 
@@ -247,6 +304,63 @@ export function NewProjectCard({
             onChange={(event) => setDpi(event.target.value)}
           />
         </Field>
+
+        <div className="md:col-span-2">
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+              Page types
+            </span>
+            <Button size="xs" variant="ghost" onClick={addPageType}>
+              <Plus className="h-3 w-3" />
+              Add page type
+            </Button>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            {pageTypes.map((row, index) => (
+              <div key={row.key} className="flex items-center gap-2">
+                <Input
+                  aria-label={`Page type ${index + 1} name`}
+                  value={row.name}
+                  onChange={(event) =>
+                    updatePageType(row.key, { name: event.target.value })
+                  }
+                  placeholder="summary"
+                  spellCheck={false}
+                />
+                <span className="text-[11px] text-muted">p</span>
+                <Input
+                  aria-label={`Page type ${index + 1} reference page`}
+                  type="number"
+                  min={1}
+                  className="w-24"
+                  value={row.page}
+                  onChange={(event) =>
+                    updatePageType(row.key, { page: event.target.value })
+                  }
+                />
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  className="text-bad hover:bg-bad-soft"
+                  aria-label={`Remove page type ${index + 1}`}
+                  onClick={() => removePageType(row.key)}
+                >
+                  <Trash2 className="h-3 w-3" />
+                </Button>
+              </div>
+            ))}
+            {!pageTypes.length ? (
+              <div className="text-[11px] text-bad">
+                Add at least one page type.
+              </div>
+            ) : null}
+          </div>
+          <p className="mt-1.5 text-[11px] leading-4 text-muted">
+            One row per distinct layout. Each page type maps to one reference
+            page; fields are drawn on that page.
+            {info.data ? ` ${info.data.page_count} page(s) in the PDF.` : ""}
+          </p>
+        </div>
       </div>
 
       {error ? (

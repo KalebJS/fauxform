@@ -33,9 +33,9 @@ def _config(
     path.write_text(
         yaml.safe_dump(
             {
-                "version": 1,
+                "version": 2,
                 "name": "pii_stage",
-                "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
                 "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
                 "recognition": recognition or {},
                 "preprocess": {
@@ -147,9 +147,9 @@ def test_pii_reference_scan_does_not_pin_reference_page(
     config_path.write_text(
         yaml.safe_dump(
             {
-                "version": 1,
+                "version": 2,
                 "name": "reference_scan",
-                "reference": {"pdf": str(reference), "page": 2, "dpi": 150},
+                "reference": {"pdf": str(reference), "dpi": 150, "pages": {"page_1": 2}},
                 "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
                 "preprocess": {
                     "auto_rotate": False,
@@ -186,8 +186,9 @@ def test_pii_reference_scan_does_not_pin_reference_page(
     assert account["box_ref"] == account["box_source"]
 
     accepted, _ = accept_candidates(config_path, [account])
-    # The reference page is 2, but the v1 target page must still default to 1.
-    assert accepted[0]["page"] == 1
+    # A reference scan has no target page, so the field fans out by page type.
+    assert "page" not in accepted[0]
+    assert accepted[0]["page_type"] == "page_1"
 
 
 def test_pii_reference_scan_rejects_an_unknown_page_type(
@@ -236,9 +237,9 @@ def test_cli_pii_scan_source_reference_reaches_the_stage(
     config_path.write_text(
         yaml.safe_dump(
             {
-                "version": 1,
+                "version": 2,
                 "name": "reference_scan",
-                "reference": {"pdf": str(reference), "page": 2, "dpi": 150},
+                "reference": {"pdf": str(reference), "dpi": 150, "pages": {"page_1": 2}},
                 "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
                 "preprocess": {
                     "auto_rotate": False,
@@ -301,21 +302,22 @@ def test_cli_pii_scan_source_reference_reaches_the_stage(
     )
     payload = json.loads(capsys.readouterr().out)
     assert payload["data"]["scan_source"] == "reference"
-    assert payload["accepted_fields"][0]["page"] == 1
+    assert "page" not in payload["accepted_fields"][0]
+    assert payload["accepted_fields"][0]["page_type"] == "page_1"
 
 
-def test_v2_reference_pii_acceptance_fans_out_by_page_type(
+def test_reference_pii_acceptance_fans_out_by_page_type(
     tmp_path: Path,
     samples: Path,
     capsys,
 ) -> None:
     pdf = samples / "form4471c.pdf"
-    config_path = tmp_path / "v2_reference.yaml"
+    config_path = tmp_path / "reference_fanout.yaml"
     config_path.write_text(
         yaml.safe_dump(
             {
                 "version": 2,
-                "name": "v2_reference",
+                "name": "reference_fanout",
                 "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
                 "recognition": {"ocr": "never"},
                 "preprocess": {

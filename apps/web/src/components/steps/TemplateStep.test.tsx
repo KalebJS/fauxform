@@ -9,16 +9,29 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/state/config", () => ({
   useConfig: () => ({
     raw: {
-      version: 1,
-      name: "legacy",
-      reference: { pdf: "/tmp/reference.pdf", page: 2, dpi: 150 },
+      version: 2,
+      name: "statement",
+      reference: {
+        pdf: "/tmp/reference.pdf",
+        dpi: 150,
+        pages: { summary: 1, detail: 2 },
+      },
       defaults: {},
       recognition: { rules: [] },
       fields: [],
     },
-    fields: [{ name: "holder", page: 1, kind: "text", box: [0, 0, 10, 10] }],
-    isV2: false,
-    pageTypes: [["page_1", 2]],
+    fields: [
+      {
+        name: "holder",
+        page_type: "summary",
+        kind: "text",
+        box: [0, 0, 10, 10],
+      },
+    ],
+    pageTypes: [
+      ["summary", 1],
+      ["detail", 2],
+    ],
     configPath: "/tmp/config.yaml",
     updateRecognition: vi.fn(),
     updatePreprocess: vi.fn(),
@@ -29,9 +42,10 @@ vi.mock("@/state/config", () => ({
 import { TemplateStep } from "./TemplateStep";
 
 describe("TemplateStep", () => {
-  it("counts v1 fields by their target page, not the reference page", () => {
+  it("counts fields by page type", () => {
     render(<TemplateStep />);
 
     expect(screen.getByText("1 fields")).toBeInTheDocument();
+    expect(screen.getByText("0 fields")).toBeInTheDocument();
   });
 });

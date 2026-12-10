@@ -53,8 +53,8 @@ def stage_inspect(context: PipelineContext, **options: Any) -> StageResult:
 
 def stage_preprocess(context: PipelineContext, **options: Any) -> StageResult:
     config = context.config
-    # No config means no v1/v2 policy: keep the raw page frame instead of
-    # silently applying the v2 default content crop.
+    # No config means no preprocessing policy: keep the raw page frame instead
+    # of silently applying the default content crop.
     preprocess_options = (
         config.preprocess if config is not None else PreprocessConfig(crop="off")
     )

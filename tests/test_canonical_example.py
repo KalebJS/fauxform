@@ -41,20 +41,22 @@ def test_canonical_example_fields_and_anchors() -> None:
     assert signature.generator.get("type") == "signature_scribble"
 
     raw = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
-    assert raw["version"] == 1
+    assert raw["version"] == 2
     assert raw["reference"] == {
         "pdf": "samples/form4471c.pdf",
-        "page": 1,
         "dpi": 150,
+        "pages": {"page_1": 1},
     }
+    assert raw["preprocess"] == {"crop": "off"}
     assert raw["defaults"] == {
         "search_radius": 60,
         "min_anchor_score": 0.72,
     }
-    # Keep the canonical file in the v1 shape: no v2 templates or recognition
-    # block, and every field routes by page number.
+    # Keep the canonical file in the unified shape: no recognition block, every
+    # field typed with page_1, and explicit target-page pins.
     assert "page_templates" not in raw
     assert "recognition" not in raw
+    assert all(field["page_type"] == "page_1" for field in raw["fields"])
     assert all(field["page"] == 1 for field in raw["fields"])
     assert not any(field.get("source") == "auto_pii" for field in raw["fields"])
 

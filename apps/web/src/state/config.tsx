@@ -24,7 +24,6 @@ import type {
 import {
   buildSavePayload,
   cloneField,
-  isV2Config,
   pageTypes as configPageTypes,
 } from "@/lib/config";
 
@@ -37,7 +36,6 @@ type ConfigContextValue = {
   configPath: string | null;
   valid: boolean;
   validationError: string | null;
-  isV2: boolean;
   pageTypes: [string, number][];
   selected: number;
   select: (index: number) => void;
@@ -279,7 +277,6 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   }, [configPath, load]);
 
   const value = useMemo<ConfigContextValue>(() => {
-    const v2 = isV2Config(raw);
     return {
       loading,
       error,
@@ -289,7 +286,6 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
       configPath,
       valid,
       validationError,
-      isV2: v2,
       pageTypes: raw ? configPageTypes(raw) : [],
       selected,
       select: setSelected,

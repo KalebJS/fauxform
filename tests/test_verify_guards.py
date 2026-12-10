@@ -380,15 +380,16 @@ def test_run_fails_when_anchor_cannot_be_located(
     config.write_text(
         yaml.safe_dump(
             {
-                "version": 1,
+                "version": 2,
                 "name": "missing-anchor",
-                "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
                 "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
                 "recognition": {"ocr": "never"},
                 "preprocess": {"auto_rotate": False, "crop": "off", "deskew": "off"},
                 "fields": [
                     {
                         "name": "holder_name",
+                        "page_type": "page_1",
                         "page": 1,
                         "kind": "text",
                         "anchor": {
@@ -459,15 +460,16 @@ def test_run_exits_nonzero_for_field_outside_page(tmp_path: Path, samples: Path)
     config.write_text(
         yaml.safe_dump(
             {
-                "version": 1,
+                "version": 2,
                 "name": "outside",
-                "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
                 "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
                 "recognition": {"ocr": "never"},
                 "preprocess": {"auto_rotate": False, "crop": "off", "deskew": "off"},
                 "fields": [
                     {
                         "name": "outside",
+                        "page_type": "page_1",
                         "page": 1,
                         "kind": "blank",
                         "box": [5000, 5000, 5010, 5010],
@@ -536,15 +538,16 @@ def test_run_fails_when_field_targets_a_missing_page(tmp_path: Path) -> None:
     config.write_text(
         yaml.safe_dump(
             {
-                "version": 1,
+                "version": 2,
                 "name": "missing-page",
-                "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
                 "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
                 "recognition": {"ocr": "never"},
                 "preprocess": {"auto_rotate": False, "crop": "off", "deskew": "off"},
                 "fields": [
                     {
                         "name": "secret",
+                        "page_type": "page_1",
                         "page": 2,
                         "kind": "text",
                         "box": [45, 85, 150, 110],
@@ -592,12 +595,13 @@ def test_field_page_must_be_positive(tmp_path: Path) -> None:
         config.write_text(
             yaml.safe_dump(
                 {
-                    "version": 1,
+                    "version": 2,
                     "name": "bad-page",
-                    "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                    "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
                     "fields": [
                         {
                             "name": "bad",
+                            "page_type": "page_1",
                             "page": page_number,
                             "kind": "text",
                             "box": [10, 10, 100, 40],

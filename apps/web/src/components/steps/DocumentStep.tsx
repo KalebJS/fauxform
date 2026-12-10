@@ -80,7 +80,7 @@ export function DocumentStep() {
       return;
     }
     config.updateReference(changeReferencePdf(config.raw, configPdf));
-    if (config.isV2 && config.fields.some((field) => Boolean(field.page_type))) {
+    if (config.fields.length) {
       toast.warning(
         "Page-type reference pages were kept; verify each mapping for the new PDF before running.",
       );
@@ -125,7 +125,8 @@ export function DocumentStep() {
     setShowNew(true);
   };
 
-  const currentPage = search.page ?? Number(config.raw?.reference?.page ?? 1);
+  const currentPage =
+    search.page ?? config.pageTypes[0]?.[1] ?? 1;
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-3">
@@ -172,7 +173,7 @@ export function DocumentStep() {
               <>
                 <Badge tone="ok">loaded</Badge>
                 <Badge>{config.raw?.name || "untitled"}</Badge>
-                <Badge>v{config.raw?.version ?? 1}</Badge>
+                <Badge>v{config.raw?.version ?? 2}</Badge>
                 <Badge>{config.fields.length} fields</Badge>
               </>
             ) : (

@@ -97,12 +97,13 @@ def test_generator_must_be_a_mapping(tmp_path: Path) -> None:
     config.write_text(
         yaml.safe_dump(
             {
-                "version": 1,
+                "version": 2,
                 "name": "bad-generator",
-                "reference": {"pdf": "form.pdf", "page": 1, "dpi": 150},
+                "reference": {"pdf": "form.pdf", "dpi": 150, "pages": {"page_1": 1}},
                 "fields": [
                     {
                         "name": "field",
+                        "page_type": "page_1",
                         "page": 1,
                         "kind": "text",
                         "box": [10, 10, 100, 40],

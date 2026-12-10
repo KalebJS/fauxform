@@ -13,13 +13,14 @@ from formmask_registration import register_reference_to_target, search_anchor
 
 def _reg_config(samples: Path, tmp_path: Path) -> Path:
     cfg = {
-        "version": 1,
+        "version": 2,
         "name": "reg_test",
-        "reference": {"pdf": str(samples / "form4471c_scan.pdf"), "page": 1, "dpi": 150},
+        "reference": {"pdf": str(samples / "form4471c_scan.pdf"), "dpi": 150, "pages": {"page_1": 1}},
         "defaults": {"search_radius": 120, "min_anchor_score": 0.72, "font_family": "auto"},
         "fields": [
             {
                 "name": "holder_name",
+                "page_type": "page_1",
                 "page": 1,
                 "kind": "text",
                 "anchor": {"patch": "anchors/title.png", "search": [70, 55, 120, 25]},
@@ -44,7 +45,7 @@ def test_registration(samples: Path, tmp_path: Path) -> None:
     ref_doc = pymupdf.open(str(config.reference_pdf))
     tgt_doc = pymupdf.open(str(samples / "form4471c_registered.pdf"))
     reg = register_reference_to_target(
-        ref_doc[config.reference_page - 1], tgt_doc[0], config.reference_dpi
+        ref_doc[config.default_reference_page - 1], tgt_doc[0], config.reference_dpi
     )
 
     assert abs(reg.angle_deg - 1.5) < 0.5

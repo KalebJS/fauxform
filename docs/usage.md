@@ -25,6 +25,13 @@ writes:
 Everything is local. There is no network access at runtime, no CDN assets and
 no downloaded fonts.
 
+For realistic test material, see
+[`examples/real_forms/README.md`](../examples/real_forms/README.md). Those
+fixtures are built from pinned public-domain IRS/USCIS templates and include
+dense text layers, hybrid text/image pages, two value variants per form, and a
+six-case W-9 transform set (scale, rotation, noise, and combinations) plus an
+I-9 scan.
+
 ## Before you start
 
 From the repository root:
@@ -97,38 +104,42 @@ This step answers one question: **which PDF is representative of the family?**
 
 - **Open an existing config** by typing its path and pressing Load, or
 - **New project**: choose the reference PDF (typed or discovered by scanning a
-  directory), project name, config file, reference page and DPI.
+  directory), project name, config file, DPI and page types.
 
-`POST /api/projects` scaffolds a minimal v1 config beside the PDF by default:
+`POST /api/projects` scaffolds a config beside the PDF:
 
 ```yaml
-version: 1
+version: 2
 name: acct
 reference:
   pdf: /path/to/one.pdf
-  page: 1
   dpi: 150
+  pages:
+    page_1: 1
 defaults:
   search_radius: 60
   min_anchor_score: 0.72
 fields: []
 ```
 
-If the target already exists, the UI asks before overwriting. The SPA then
-shows page thumbnails, sizes and any v2 page-type labels so you can confirm the
-reference page.
+A single-page form is one page type. For a multi-page document, add one row per
+distinct layout and map each page type to its reference page. If the target
+already exists, the UI asks before overwriting.
 
-The reference page is the **coordinate system**. All field boxes are authored
-in its PDF points (top-left origin, y down), and every target page is registered
-against it later. For multi-page forms, use a v2 config whose
-`reference.pages` maps page types to reference pages.
+Each page type's reference page is its **coordinate system**. Field boxes are
+authored in that page's PDF points (top-left origin, y down), and every target
+page is registered against the reference page for its recognized type.
+
+Legacy version 1 configs are rejected. Convert `reference.page: N` to
+`reference.pages: {page_1: N}` and give every field `page_type: page_1`; keep
+explicit `page` pins where the field should apply to one target page only.
 
 ## 3. Template — routing and preprocessing
 
 For a one-page form this is mostly a review. For multi-page documents it is
 where recognition is configured:
 
-- **Page types** and their reference pages (v2), with field counts.
+- **Page types** and their reference pages, with field counts.
 - **Recognition**: text rules (`text_any` / `text_none`), document sequence
   (including `repeat` and `optional`), page-map overrides, OCR policy, and the
   ORB layout fallback.
@@ -140,7 +151,7 @@ where recognition is configured:
 
 Recognition is deterministic and offline. The cascade is: `page_map` overrides
 → text rules → PDF bookmarks/page labels → whole-document sequence alignment →
-single-template v1 fallback → ORB layout fallback. Pages that cannot be matched
+single-template fallback → ORB layout fallback. Pages that cannot be matched
 are normalized but get no fields; with fields configured, an unmatched page
 fails verification unless `--allow-unrecognized` is passed.
 
@@ -151,16 +162,16 @@ Save writes the whole raw config, replacing only the sections the UI edits, so
 
 This is the main authoring screen.
 
-1. Work on the configured reference page (v1) or choose a page type (v2).
+1. Choose a page type; the annotator shows that type's reference page.
 2. Draw boxes; move and resize them. The live `Box (pt)` readout is the guard
    against coordinate mistakes.
 3. For each field, set:
    - **name** and **kind** — `text`, `blank`, `region` (signatures, stamps) or
      `overlay_image`.
-   - **target** — a v1 target page, or a v2 `page_type`. A v2 field applies to
-     every target page recognized as that type; an explicit `page` is a
-     target-page pin. In v1, the box stays authored on the reference page even
-     when the target page is another output page.
+   - **target** — a `page_type`. The field applies to every target page
+     recognized as that type; an explicit `page` is a target-page pin. The box
+     stays authored on the page type's reference page even when the field targets
+     another output page.
    - **box** in PDF points.
    - **generator** and options: `person_name`, `first_name`, `last_name`,
      `email`, `phone`, `digits` (groups/separator), `date` (format/age range),
@@ -210,7 +221,7 @@ The Run step configures and starts the background job:
 - **Policy**:
   - *Accept unrecognized pages* — match the CLI `--allow-unrecognized`.
   - *Require registration* — fail field pages that fall back to identity.
-  - *Require page types* — fail when a configured v2 page type is absent
+  - *Require page types* — fail when a configured page type is absent
     instead of leaving its fields unmasked with a warning.
 
 Use **Test reference** for a one-file smoke test and **Run selected** for the
@@ -274,6 +285,9 @@ The same arc without the SPA:
 ```bash
 # 1. Optional template scaffold (the SPA New project does this via the API)
 formmask init --pdf one.pdf --out acct.yaml
+# Multi-page: one row per distinct layout
+formmask init --pdf doc.pdf --out doc.yaml \
+  --page-type summary=1 --page-type transactions=2
 
 # 2. Optional anchors
 formmask anchors --config acct.yaml --auto
@@ -358,7 +372,7 @@ Getting a template right is iterative:
   shows up as a low inlier ratio and a warning.
 - **Blank fields are still filled.** A field with no old value is not detected
   as blank.
-- **Repeated page types share values.** v2 fields on a repeated page type reuse
+- **Repeated page types share values.** fields on a repeated page type reuse
   one generated value per document; add per-page field definitions when a page
   needs a different value.
 - **PII masking replaces the enclosing text span.** A value embedded in a
@@ -366,7 +380,7 @@ Getting a template right is iterative:
   before accepting.
 - **Out-of-page boxes fail verification** instead of silently doing nothing.
 - **Page policy is strict by default.** Unmatched pages fail when fields are
-  configured; absent v2 page types warn unless `--require-page-types` is set,
+  configured; absent page types warn unless `--require-page-types` is set,
   and identity registration warns unless `--require-registration` is set.
 
 ## Where to read more

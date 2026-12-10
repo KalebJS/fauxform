@@ -26,9 +26,7 @@ import {
 } from "@/components/ui";
 import { boxLabel } from "@/lib/coords";
 import {
-  annotatorPageFor,
   fieldsForView,
-  isV2Config,
   newField,
   referencePageFor,
 } from "@/lib/config";
@@ -47,24 +45,20 @@ export function FieldsStep() {
   const referencePdf = search.pdf || String(raw?.reference?.pdf ?? "");
   const info = usePdfInfo(referencePdf || undefined);
   const dpi = Number(raw?.reference?.dpi ?? 150) || 150;
-  const v2 = raw ? isV2Config(raw) : false;
 
   const availableTypes = config.pageTypes;
   const pageType = useMemo(() => {
-    if (!v2) return "page_1";
     const requested = search.pageType;
     if (requested && availableTypes.some(([name]) => name === requested)) return requested;
     return availableTypes[0]?.[0] ?? "page_1";
-  }, [availableTypes, search.pageType, v2]);
+  }, [availableTypes, search.pageType]);
 
   const referencePage = raw ? referencePageFor(raw, pageType) : 1;
-  const viewPage = raw
-    ? annotatorPageFor(raw, pageType, search.page)
-    : referencePage;
+  const viewPage = referencePage;
 
   const canvasFields = useMemo(
-    () => (raw ? fieldsForView(raw, config.fields, pageType, viewPage) : []),
-    [config.fields, pageType, raw, viewPage],
+    () => (raw ? fieldsForView(config.fields, pageType) : []),
+    [config.fields, pageType, raw],
   );
 
   const selectedField =
@@ -111,13 +105,13 @@ export function FieldsStep() {
     config.select(index);
     const field = config.fields[index];
     if (!field) return;
-    if (v2 && field.page_type && field.page_type !== pageType) {
+    if (field.page_type && field.page_type !== pageType) {
       void navigate({
         to: "/fields",
         search: {
           ...search,
           pageType: field.page_type,
-          page: referencePageFor(raw, field.page_type as string),
+          page: referencePageFor(raw, field.page_type),
         },
         replace: true,
       });
@@ -130,18 +124,18 @@ export function FieldsStep() {
     const height = pageInfo?.height_pt ?? 792;
     const cx = width / 2;
     const cy = height / 2;
-    const field = newField(raw, {
+    const field = newField({
       box: [cx - 40, cy - 10, cx + 40, cy + 10],
-      pageType: v2 ? pageType : undefined,
+      pageType,
       existing: config.fields,
     });
     config.addField(field);
   };
 
   const onCreate = (box: Box) => {
-    const field = newField(raw, {
+    const field = newField({
       box,
-      pageType: v2 ? pageType : undefined,
+      pageType,
       existing: config.fields,
     });
     config.addField(field);
@@ -151,9 +145,9 @@ export function FieldsStep() {
     <div className="flex h-full min-h-0 gap-3">
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          {v2 ? (
-            <div className="flex flex-wrap items-center gap-1">
-              {config.pageTypes.map(([name, page]) => (
+          <div className="flex flex-wrap items-center gap-1">
+            {config.pageTypes.length ? (
+              config.pageTypes.map(([name, page]) => (
                 <button
                   key={name}
                   type="button"
@@ -167,14 +161,13 @@ export function FieldsStep() {
                   {name}
                   <span className="text-[9px] opacity-70">p{page}</span>
                 </button>
-              ))}
-            </div>
-          ) : (
-            <div className="text-[11px] text-muted">
-              Reference page {referencePage} — boxes are reference-frame; set the
-              target page per field.
-            </div>
-          )}
+              ))
+            ) : (
+              <span className="text-[11px] text-bad">
+                This config has no page types. Fix reference.pages in the YAML.
+              </span>
+            )}
+          </div>
 
           <div className="ml-auto flex flex-wrap items-center gap-1">
             <span className="mr-1 font-mono text-[10px] text-muted">
@@ -322,7 +315,7 @@ export function FieldsStep() {
               configPath={config.configPath}
               pdf={referencePdf}
               page={referencePage}
-              pageType={v2 ? pageType : undefined}
+              pageType={pageType}
               pii={raw?.pii}
               dirty={config.dirty}
               onAccepted={config.reload}

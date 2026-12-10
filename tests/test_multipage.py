@@ -124,7 +124,7 @@ def _copy_pages(source: Path, target: Path, pages: list[int]) -> None:
         src.close()
 
 
-def test_v2_routing_registers_and_masks_each_page(
+def test_page_type_routing_registers_and_masks_each_page(
     tmp_path: Path,
     multipage_pdf: Path,
     multipage_shifted_pdf: Path,
@@ -210,7 +210,7 @@ def test_v2_routing_registers_and_masks_each_page(
     assert not remaining, remaining
 
 
-def test_v1_multipage_fields_get_page_specific_registration(
+def test_single_page_type_fields_get_page_specific_registration(
     tmp_path: Path,
     text_pdf: Path,
 ) -> None:
@@ -219,13 +219,14 @@ def test_v1_multipage_fields_get_page_specific_registration(
     config_path = _write_config(
         tmp_path,
         {
-            "version": 1,
-            "name": "v1-two-page",
-            "reference": {"pdf": str(text_pdf), "page": 1, "dpi": 150},
+            "version": 2,
+            "name": "single-type-two-page",
+            "reference": {"pdf": str(text_pdf), "dpi": 150, "pages": {"page_1": 1}},
             "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
             "fields": [
                 {
                     "name": "holder_page_1",
+                    "page_type": "page_1",
                     "page": 1,
                     "kind": "text",
                     "box": [222, 109, 276, 123],
@@ -233,6 +234,7 @@ def test_v1_multipage_fields_get_page_specific_registration(
                 },
                 {
                     "name": "holder_page_2",
+                    "page_type": "page_1",
                     "page": 2,
                     "kind": "text",
                     "box": [222, 109, 276, 123],
@@ -484,7 +486,7 @@ def test_unrecognized_page_is_recorded_and_left_untouched(
         doc.close()
 
 
-def test_explicit_v2_page_pins_field_to_one_target_page(
+def test_explicit_page_pins_field_to_one_target_page(
     tmp_path: Path,
     multipage_pdf: Path,
 ) -> None:
@@ -549,9 +551,9 @@ def test_explicit_v2_page_pins_field_to_one_target_page(
     assert record["fields"][0]["page"] == 3
 
 
-def test_runnable_v2_sample_config(tmp_path: Path, multipage_pdf: Path) -> None:
+def test_runnable_multipage_sample_config(tmp_path: Path, multipage_pdf: Path) -> None:
     root = Path(__file__).resolve().parents[1]
-    config_path = root / "examples" / "v2" / "multipage.sample.yaml"
+    config_path = root / "examples" / "multipage" / "multipage.sample.yaml"
     config = load_config(config_path)
     assert set(config.reference_pages) == {"summary", "transactions", "signature"}
 
@@ -582,7 +584,7 @@ def test_runnable_v2_sample_config(tmp_path: Path, multipage_pdf: Path) -> None:
     assert record["verify"]["old_removed"] is True
 
 
-def test_v2_anchors_and_doctor_use_page_type_reference_pages(
+def test_anchors_and_doctor_use_page_type_reference_pages(
     tmp_path: Path,
     multipage_pdf: Path,
     multipage_shifted_pdf: Path,
@@ -678,7 +680,7 @@ def test_stage_mask_and_verify(tmp_path: Path, multipage_pdf: Path) -> None:
     assert report["data"]["old_removed"] is True
 
 
-def test_v2_pinned_field_on_wrong_page_type_fails_verification(tmp_path: Path) -> None:
+def test_pinned_field_on_wrong_page_type_fails_verification(tmp_path: Path) -> None:
     pdf = tmp_path / "two_summaries.pdf"
     doc = pymupdf.open()
     for _ in range(2):
@@ -749,7 +751,7 @@ def test_v2_pinned_field_on_wrong_page_type_fails_verification(tmp_path: Path) -
     )
 
 
-def test_v2_absent_page_type_warns_for_unpinned_fields(tmp_path: Path) -> None:
+def test_absent_page_type_warns_for_unpinned_fields(tmp_path: Path) -> None:
     pdf = tmp_path / "summary_only.pdf"
     doc = pymupdf.open()
     page = doc.new_page(width=400, height=500)
@@ -862,14 +864,15 @@ def test_require_registration_fails_identity_fallback(
     config_path = _write_config(
         tmp_path,
         {
-            "version": 1,
+            "version": 2,
             "name": "require-registration",
-            "reference": {"pdf": str(text_pdf), "page": 1, "dpi": 150},
+            "reference": {"pdf": str(text_pdf), "dpi": 150, "pages": {"page_1": 1}},
             "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
             "preprocess": {"auto_rotate": False, "crop": "off", "deskew": "off"},
             "fields": [
                 {
                     "name": "holder",
+                    "page_type": "page_1",
                     "page": 1,
                     "kind": "text",
                     "box": [222, 109, 276, 123],

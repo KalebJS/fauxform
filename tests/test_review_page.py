@@ -14,13 +14,13 @@ from formmask_pipeline.review import generate_review
 
 def _review_config(samples: Path, tmp_path: Path) -> Path:
     cfg = {
-        "version": 1,
+        "version": 2,
         "name": "review_test",
-        "reference": {"pdf": str(samples / "form4471c.pdf"), "page": 1, "dpi": 150},
+        "reference": {"pdf": str(samples / "form4471c.pdf"), "dpi": 150, "pages": {"page_1": 1}},
         "defaults": {"search_radius": 60, "min_anchor_score": 0.72, "font_family": "auto"},
         "fields": [
-            {"name": "holder_name", "page": 1, "kind": "text", "box": [222, 109, 276, 123], "generator": {"type": "person_name"}},
-            {"name": "account_number", "page": 1, "kind": "text", "box": [222, 139, 294, 153], "generator": {"type": "digits", "groups": [4, 4, 4]}},
+            {"name": "holder_name", "page_type": "page_1", "page": 1, "kind": "text", "box": [222, 109, 276, 123], "generator": {"type": "person_name"}},
+            {"name": "account_number", "page_type": "page_1", "page": 1, "kind": "text", "box": [222, 139, 294, 153], "generator": {"type": "digits", "groups": [4, 4, 4]}},
         ],
     }
     path = tmp_path / "review.yaml"

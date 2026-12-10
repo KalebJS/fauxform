@@ -49,7 +49,7 @@ def resolve_inputs(pattern: str) -> list[Path]:
 def open_reference(config: Config) -> tuple[pymupdf.Document, int]:
     """Open the reference PDF and return (doc, page_index)."""
     doc = pymupdf.open(str(config.reference_pdf.resolve()))
-    page_index = config.reference_page - 1
+    page_index = config.default_reference_page - 1
     return doc, page_index
 
 

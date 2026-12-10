@@ -18,14 +18,15 @@ from formmask_masking.raster_layer import _raster_box_patch
 
 def _font_size_config(samples: Path, tmp_path: Path) -> Path:
     cfg = {
-        "version": 1,
+        "version": 2,
         "name": "font_size_test",
-        "reference": {"pdf": str(samples / "form4471c_scan.pdf"), "page": 1, "dpi": 150},
+        "reference": {"pdf": str(samples / "form4471c_scan.pdf"), "dpi": 150, "pages": {"page_1": 1}},
         "defaults": {"search_radius": 60, "min_anchor_score": 0.72, "font_family": "auto"},
         "preprocess": {"auto_rotate": False, "crop": "off", "deskew": "off"},
         "fields": [
             {
                 "name": "holder_name",
+                "page_type": "page_1",
                 "page": 1,
                 "kind": "text",
                 "box": [210, 105, 290, 119],
@@ -34,6 +35,7 @@ def _font_size_config(samples: Path, tmp_path: Path) -> Path:
             },
             {
                 "name": "account_number",
+                "page_type": "page_1",
                 "page": 1,
                 "kind": "text",
                 "box": [210, 135, 300, 149],

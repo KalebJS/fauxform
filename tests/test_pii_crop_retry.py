@@ -49,9 +49,9 @@ def test_scan_on_run_reobserves_after_a_crop_retry(tmp_path: Path) -> None:
     config.write_text(
         yaml.safe_dump(
             {
-                "version": 1,
+                "version": 2,
                 "name": "crop_retry",
-                "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
                 "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
                 "recognition": {
                     "ocr": "always",
@@ -67,6 +67,7 @@ def test_scan_on_run_reobserves_after_a_crop_retry(tmp_path: Path) -> None:
                 "fields": [
                     {
                         "name": "margin",
+                        "page_type": "page_1",
                         "page": 1,
                         "kind": "blank",
                         "box": [20, 20, 120, 60],

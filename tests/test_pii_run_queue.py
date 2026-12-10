@@ -26,9 +26,9 @@ def _config(tmp_path: Path, pdf: Path, *, scan_on_run: bool) -> Path:
     path.write_text(
         yaml.safe_dump(
             {
-                "version": 1,
+                "version": 2,
                 "name": "pii_run",
-                "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
                 "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
                 "preprocess": {
                     "auto_rotate": False,
@@ -39,6 +39,7 @@ def _config(tmp_path: Path, pdf: Path, *, scan_on_run: bool) -> Path:
                 "fields": [
                     {
                         "name": "account",
+                        "page_type": "page_1",
                         "page": 1,
                         "kind": "text",
                         "box": [135, 80, 305, 115],
@@ -149,9 +150,9 @@ def test_run_scans_pii_on_page_without_configured_fields(tmp_path: Path) -> None
     config.write_text(
         yaml.safe_dump(
             {
-                "version": 1,
+                "version": 2,
                 "name": "pii_no_fields",
-                "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
                 "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
                 "preprocess": {"auto_rotate": False, "crop": "off", "deskew": "off"},
                 "pii": {"scan_on_run": True, "detector": "regex"},

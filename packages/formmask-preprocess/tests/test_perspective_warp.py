@@ -166,9 +166,9 @@ def test_config_parses_and_validates_perspective_quad(tmp_path: Path) -> None:
     path.write_text(
         "\n".join(
             [
-                "version: 1",
+                "version: 2",
                 "name: perspective",
-                "reference: {pdf: form.pdf, page: 1, dpi: 150}",
+                "reference: {pdf: form.pdf, dpi: 150, pages: {page_1: 1}}",
                 "preprocess:",
                 "  perspective: true",
                 "  perspective_quad: [80, 60, 520, 100, 560, 740, 40, 700]",
@@ -184,9 +184,9 @@ def test_config_parses_and_validates_perspective_quad(tmp_path: Path) -> None:
     path.write_text(
         "\n".join(
             [
-                "version: 1",
+                "version: 2",
                 "name: bad",
-                "reference: {pdf: form.pdf, page: 1, dpi: 150}",
+                "reference: {pdf: form.pdf, dpi: 150, pages: {page_1: 1}}",
                 "preprocess:",
                 "  perspective_quad: [1, 2, 3]",
                 "fields: []",

@@ -40,8 +40,8 @@
 
 - Anchor search is NCC-based and is not rotation/scale invariant; large skews may fall back to the nominal box.
 - The API is backend-only: `GET /` returns a JSON hint and no page. The React app in `apps/web` is the only UI and runs as a separate Vite dev-server process; it needs no CDN assets.
-- Registration is computed per target page against the reference page for its recognized page type. v1 configs use `reference.page`; v2 configs use `reference.pages`.
-- Page recognition runs a whole-document cascade: page-map override, text rules, sequence alignment (repeats anywhere, optional entries), the v1 single-template fallback, then ORB layout similarity for unresolved pages. Image-only pages work with OCR (`tesseract`/`rapidocr` extras) or a declared sequence; layout fallback compares normalized page rasters against raw reference pages and is never used to overrule a confident rule or sequence placement.
+- Registration is computed per target page against the reference page for its recognized page type from `reference.pages`.
+- Page recognition runs a whole-document cascade: page-map override, text rules, sequence alignment (repeats anywhere, optional entries), the single-template fallback, then ORB layout similarity for unresolved pages. Image-only pages work with OCR (`tesseract`/`rapidocr` extras) or a declared sequence; layout fallback compares normalized page rasters against raw reference pages and is never used to overrule a confident rule or sequence placement.
 - OCR `auto` uses the native text layer when it has at least `ocr_min_chars` characters; otherwise it tries Tesseract, then RapidOCR, then falls back to native text with a warning. OCR boxes are in the normalized page frame when preprocessing is enabled.
 - PII candidates map their text spans to OCR word boxes. Native boxes are converted to the normalized frame with `PageTransform`; external OCR boxes are already normalized. `box_ref` comes from inverting the registration matrix, so accepted candidates can be written as regular reference-page fields (`source: auto_pii`); identity-fallback registrations leave `box_ref` empty. Presidio stays opt-in and needs a local spaCy model; nothing is downloaded at runtime.
 - Perspective correction runs on raster pages when `preprocess.perspective` is true, or when `preprocess.perspective_quad` supplies four manual corners in the oriented frame. Auto-detection is opt-in (default `false`) and targets photographed/scanned pages; it skips low-confidence quads with a warning, and text-layer pages are never warped and report a warning instead. A full-frame page needs no correction, so the detector returns an identity result at near-full coverage.
@@ -111,5 +111,5 @@ font size into the raster text measurement. That path kept the rotated centre bu
   inlier ratio plus a warning.
 - Repeated page types share one document value cache, so fields with the same name
   or `generator.key` receive the same replacement value on every occurrence.
-- The SPA is the only field editor. It preserves the raw config and v1 anchors when saving v1, and supports v2 page types and pins.
+- The SPA is the only field editor. It preserves the raw config, anchors and page-type pins on save.
 - Verification now fails on output page-count drift, missing output pages, out-of-range requested pages, field boxes outside the page, surviving form widgets, and unchanged visible ink in raster/image-backed field boxes.

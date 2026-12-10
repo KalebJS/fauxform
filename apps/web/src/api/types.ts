@@ -40,9 +40,8 @@ export type FieldConfig = {
 
 export type ReferenceConfig = {
   pdf: string;
-  page?: number;
   dpi?: number;
-  pages?: Record<string, number>;
+  pages: Record<string, number>;
   [key: string]: unknown;
 };
 
@@ -101,6 +100,7 @@ export type CreateProjectRequest = {
   path?: string;
   page?: number;
   dpi?: number;
+  pages?: Record<string, number>;
   overwrite?: boolean;
 };
 

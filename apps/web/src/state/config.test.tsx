@@ -36,13 +36,13 @@ const mockedSave = vi.mocked(api.saveConfig);
 
 function response(name: string, path: string): ConfigResponse {
   return {
-    version: 1,
+    version: 2,
     name,
-    reference: { pdf: "/tmp/form.pdf", page: 1, dpi: 150 },
+    reference: { pdf: "/tmp/form.pdf", pages: { page_1: 1 }, dpi: 150 },
     fields: [
       {
         name: "holder_name",
-        page: 1,
+        page_type: "page_1",
         kind: "text",
         box: [10, 20, 30, 40],
         generator: { type: "person_name" },
@@ -54,7 +54,7 @@ function response(name: string, path: string): ConfigResponse {
   };
 }
 
-function v2Response(path: string): ConfigResponse {
+function multipageResponse(path: string): ConfigResponse {
   return {
     version: 2,
     name: "statement",
@@ -107,9 +107,7 @@ function Probe() {
         preprocess
       </button>
       <button onClick={() => config.updatePii({ scan_on_run: true })}>pii</button>
-      <button
-        onClick={() => config.updateReference({ pdf: "/tmp/new.pdf", page: 1 })}
-      >
+      <button onClick={() => config.updateReference({ pdf: "/tmp/new.pdf" })}>
         reference
       </button>
       <button onClick={() => void config.reload()}>reload</button>
@@ -229,7 +227,7 @@ describe("ConfigProvider", () => {
       ...accepted.fields,
       {
         name: "pii_email",
-        page: 1,
+        page_type: "page_1",
         kind: "text",
         box: [40, 50, 60, 70],
         generator: { type: "email" },
@@ -272,10 +270,10 @@ describe("ConfigProvider", () => {
     );
   });
 
-  it("keeps v2 page types when the reference PDF changes before save", async () => {
-    routerState.config = "v2.yaml";
-    mockedConfig.mockResolvedValueOnce(v2Response("v2.yaml"));
-    mockedSave.mockResolvedValueOnce({ ok: true, path: "v2.yaml" });
+  it("keeps page types when the reference PDF changes before save", async () => {
+    routerState.config = "statement.yaml";
+    mockedConfig.mockResolvedValueOnce(multipageResponse("statement.yaml"));
+    mockedSave.mockResolvedValueOnce({ ok: true, path: "statement.yaml" });
 
     render(
       <ConfigProvider>

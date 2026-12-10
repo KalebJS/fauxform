@@ -18,9 +18,9 @@ def _write(tmp_path: Path, payload: dict) -> Path:
 
 def _base() -> dict:
     return {
-        "version": 1,
+        "version": 2,
         "name": "validation",
-        "reference": {"pdf": "form.pdf", "page": 1, "dpi": 150},
+        "reference": {"pdf": "form.pdf", "dpi": 150, "pages": {"page_1": 1}},
         "fields": [],
     }
 
@@ -31,6 +31,7 @@ def test_font_size_must_be_positive_and_finite(tmp_path: Path, size) -> None:
     payload["fields"] = [
         {
             "name": "field",
+            "page_type": "page_1",
             "page": 1,
             "kind": "text",
             "box": [10, 10, 100, 40],
@@ -52,6 +53,7 @@ def test_anchor_search_must_contain_a_positive_box(tmp_path: Path, search) -> No
     payload["fields"] = [
         {
             "name": "field",
+            "page_type": "page_1",
             "page": 1,
             "kind": "text",
             "box": [10, 10, 100, 40],
@@ -78,11 +80,15 @@ def test_search_radius_and_margin_must_be_non_negative(tmp_path: Path) -> None:
 
 def test_numeric_string_reference_values_are_normalized(tmp_path: Path) -> None:
     payload = _base()
-    payload["reference"] = {"pdf": "form.pdf", "page": "1.0", "dpi": "150.0"}
+    payload["reference"] = {
+        "pdf": "form.pdf",
+        "pages": {"page_1": "1.0"},
+        "dpi": "150.0",
+    }
 
     config = load_config(_write(tmp_path, payload))
 
-    assert config.reference_page == 1
+    assert config.default_reference_page == 1
     assert config.reference_dpi == 150
 
 
@@ -100,6 +106,7 @@ def test_field_page_must_be_an_integer(tmp_path: Path, page) -> None:
     payload["fields"] = [
         {
             "name": "field",
+            "page_type": "page_1",
             "page": page,
             "kind": "text",
             "box": [10, 10, 100, 40],
@@ -122,6 +129,7 @@ def test_field_page_must_be_an_integer(tmp_path: Path, page) -> None:
                 "fields": [
                     {
                         "name": "field",
+                        "page_type": "page_1",
                         "page": 1,
                         "kind": "text",
                         "box": [10, 10, 100, 40],
@@ -136,6 +144,7 @@ def test_field_page_must_be_an_integer(tmp_path: Path, page) -> None:
                 "fields": [
                     {
                         "name": "field",
+                        "page_type": "page_1",
                         "page": 1,
                         "kind": "text",
                         "box": [10, 10, 100, 40],
@@ -154,11 +163,19 @@ def test_field_page_must_be_an_integer(tmp_path: Path, page) -> None:
             "reference.pdf must be a non-empty string",
         ),
         (
-            {"reference": {"pdf": "form.pdf", "page": 0}},
-            "reference.page must be an integer >= 1",
+            {"reference": {"pdf": "form.pdf"}},
+            "reference.pages must declare at least one page type",
         ),
         (
-            {"reference": {"pdf": "form.pdf", "page": 1, "pages": {"a": 0}}},
+            {"reference": {"pdf": "form.pdf", "pages": {}}},
+            "reference.pages must declare at least one page type",
+        ),
+        (
+            {"reference": {"pdf": "form.pdf", "page": 1}},
+            "reference.page is no longer supported",
+        ),
+        (
+            {"reference": {"pdf": "form.pdf", "pages": {"a": 0}}},
             "reference.pages.*must be an integer >= 1",
         ),
     ],
@@ -191,6 +208,7 @@ def test_quoted_booleans_are_parsed_by_value(tmp_path: Path) -> None:
     payload["fields"] = [
         {
             "name": "field",
+            "page_type": "page_1",
             "page": 1,
             "kind": "text",
             "box": [10, 10, 100, 40],

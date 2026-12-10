@@ -19,9 +19,9 @@ def _config(tmp_path: Path, pdf: Path) -> Path:
     path.write_text(
         yaml.safe_dump(
             {
-                "version": 1,
+                "version": 2,
                 "name": "pii_api",
-                "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
                 "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
                 "preprocess": {
                     "auto_rotate": False,
@@ -175,6 +175,7 @@ def test_pii_accept_returns_an_absolute_config_path(
                     "pii_type": "account",
                     "confidence": 0.75,
                     "box_ref": [222, 139, 294, 153],
+                    "page_type": "page_1",
                 }
             ],
         },
@@ -204,6 +205,7 @@ def test_pii_accept_does_not_repoint_the_active_config(
                     "pii_type": "account",
                     "confidence": 0.75,
                     "box_ref": [222, 139, 294, 153],
+                    "page_type": "page_1",
                 }
             ],
         },
@@ -249,9 +251,9 @@ def _scan_config(
     path.write_text(
         yaml.safe_dump(
             {
-                "version": 1,
+                "version": 2,
                 "name": "api_scan",
-                "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
                 "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
                 "preprocess": {
                     "auto_rotate": False,
@@ -264,6 +266,7 @@ def _scan_config(
                 else [
                     {
                         "name": "account",
+                        "page_type": "page_1",
                         "page": 1,
                         "kind": "text",
                         "box": [130, 75, 320, 105],

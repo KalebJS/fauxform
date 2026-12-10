@@ -2,8 +2,8 @@
 
 Shared foundation for the formmask pipeline:
 
-- YAML template parsing and validation (`formmask_core.config`), including v2
-  page templates, recognition, preprocess and explicit page pins
+- YAML template parsing and validation (`formmask_core.config`), including page
+  types, recognition, preprocess and explicit page pins
 - PDF page rendering plus point/pixel conversion (`formmask_core.render`)
 - `manifest.jsonl` writing (`formmask_core.manifest`)
 - Shared page/stage contracts (`formmask_core.schemas`, `formmask_core.stages`)

@@ -17,7 +17,7 @@ const field = {
   generator: { type: "constant", value: "$1.00" },
 };
 
-describe("FieldEditor v2 pin", () => {
+describe("FieldEditor pin", () => {
   it("asks for a target page instead of reusing the reference page", () => {
     const onChange = vi.fn();
     render(

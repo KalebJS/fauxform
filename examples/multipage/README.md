@@ -1,4 +1,4 @@
-# v2 examples
+# Multi-page examples
 
 `multipage.example.yaml` is the illustrative shape for a multi-page statement.
 Replace its reference path and page numbers before using it. It also shows the
@@ -15,7 +15,7 @@ root:
 
 ```bash
 python samples/make_samples.py
-formmask run --config examples/v2/multipage.sample.yaml \
+formmask run --config examples/multipage/multipage.sample.yaml \
   --input samples/multipage_statement.pdf --out /tmp/fm_mp --seed 7 --review
 ```
 

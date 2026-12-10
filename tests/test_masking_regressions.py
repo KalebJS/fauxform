@@ -19,9 +19,9 @@ def _write_config(
     fields: list[dict],
 ) -> Path:
     config = {
-        "version": 1,
+        "version": 2,
         "name": path.stem,
-        "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+        "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
         "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
         "recognition": {"ocr": "never"},
         "preprocess": {"auto_rotate": False, "crop": "off", "deskew": "off"},
@@ -52,6 +52,7 @@ def test_duplicate_value_outside_field_keeps_text_path(tmp_path: Path) -> None:
         [
             {
                 "name": "holder",
+                "page_type": "page_1",
                 "page": 1,
                 "kind": "text",
                 "box": [295, 85, 380, 110],
@@ -106,6 +107,7 @@ def test_region_erase_graphics_none_keeps_objects_but_masks_visually(
         [
             {
                 "name": "signature",
+                "page_type": "page_1",
                 "page": 1,
                 "kind": "region",
                 "box": [90, 85, 250, 120],
@@ -183,6 +185,7 @@ def test_rotated_span_is_replaced_with_original_direction(tmp_path: Path) -> Non
         [
             {
                 "name": "holder",
+                "page_type": "page_1",
                 "page": 1,
                 "kind": "text",
                 "box": box,
@@ -245,6 +248,7 @@ def test_overlay_image_on_rotated_text_page_stays_upright(tmp_path: Path) -> Non
         [
             {
                 "name": "mark",
+                "page_type": "page_1",
                 "page": 1,
                 "kind": "overlay_image",
                 "box": [50, 100, 200, 150],
@@ -307,6 +311,7 @@ def test_overlay_image_path_resolves_against_config_directory(
         [
             {
                 "name": "mark",
+                "page_type": "page_1",
                 "page": 1,
                 "kind": "overlay_image",
                 "box": [50, 100, 200, 150],
@@ -348,6 +353,7 @@ def test_missing_overlay_image_fails_run(tmp_path: Path) -> None:
         [
             {
                 "name": "mark",
+                "page_type": "page_1",
                 "page": 1,
                 "kind": "overlay_image",
                 "box": [50, 100, 200, 150],
@@ -392,6 +398,7 @@ def test_corrupt_input_exits_nonzero(tmp_path: Path) -> None:
         [
             {
                 "name": "name",
+                "page_type": "page_1",
                 "page": 1,
                 "kind": "text",
                 "box": [115, 70, 220, 90],
@@ -466,6 +473,7 @@ def test_missing_overlay_fails_on_an_image_only_page(tmp_path: Path) -> None:
         [
             {
                 "name": "mark",
+                "page_type": "page_1",
                 "page": 1,
                 "kind": "overlay_image",
                 "box": [50, 100, 200, 150],

@@ -122,6 +122,48 @@ def _positive_int(value: Any, key: str) -> int:
     return int(numeric)
 
 
+def _project_page_types(
+    value: Any,
+    *,
+    default_page: int,
+    page_count: int,
+) -> dict[str, int]:
+    """Validate the ``pages`` request mapping or return a single page_1."""
+    if value is None:
+        return {"page_1": default_page}
+    if not isinstance(value, dict):
+        raise HTTPException(
+            status_code=400,
+            detail="pages must be an object mapping page type to reference page",
+        )
+    if not value:
+        raise HTTPException(
+            status_code=400,
+            detail="pages must declare at least one page type",
+        )
+    pages: dict[str, int] = {}
+    for raw_name, raw_page in value.items():
+        name = str(raw_name).strip()
+        if not name:
+            raise HTTPException(
+                status_code=400,
+                detail="page type names must not be empty",
+            )
+        if name in pages:
+            raise HTTPException(
+                status_code=400,
+                detail=f"duplicate page type: {name}",
+            )
+        page_number = _positive_int(raw_page, f"pages[{name!r}]")
+        if page_number < 1 or page_number > page_count:
+            raise HTTPException(
+                status_code=400,
+                detail=f"page {page_number} out of range 1..{page_count}",
+            )
+        pages[name] = page_number
+    return pages
+
+
 def _open_pdf(pdf: str) -> pymupdf.Document:
     """Open a PDF path or return a 400 for a missing/corrupt file."""
     path = Path(pdf)
@@ -137,9 +179,9 @@ def _open_pdf(pdf: str) -> pymupdf.Document:
 
 def _load_config_for_app(config_path: Path | None) -> dict[str, Any]:
     raw: dict[str, Any] = {
-        "version": 1,
+        "version": 2,
         "name": "untitled",
-        "reference": {"pdf": "", "page": 1, "dpi": 150},
+        "reference": {"pdf": "", "pages": {"page_1": 1}, "dpi": 150},
         "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
         "fields": [],
     }
@@ -368,11 +410,11 @@ def create_app(config_path: Path | None = None) -> FastAPI:
 
     @app.post("/api/projects")
     def create_project(body: dict[str, Any]) -> JSONResponse:
-        """Create and activate a v1 config for a reference PDF.
+        """Create and activate a config for a reference PDF.
 
         This is the UI counterpart to ``formmask init``: the caller names a
-        PDF and (optionally) where the YAML should live. The scaffold comes
-        from formmask-core so the CLI and API cannot drift.
+        PDF, its page types and (optionally) where the YAML should live. The
+        scaffold comes from formmask-core so the CLI and API cannot drift.
         """
         pdf_value = str(body.get("pdf") or "").strip()
         if not pdf_value:
@@ -398,6 +440,11 @@ def create_app(config_path: Path | None = None) -> FastAPI:
         doc = _open_pdf(pdf_value)
         try:
             _page_in_range(doc, page)
+            pages = _project_page_types(
+                body.get("pages"),
+                default_page=page,
+                page_count=doc.page_count,
+            )
         finally:
             doc.close()
 
@@ -432,6 +479,7 @@ def create_app(config_path: Path | None = None) -> FastAPI:
             pdf=_config_relative(pdf),
             page=page,
             dpi=dpi,
+            page_types=pages,
         )
         tmp = target.parent / f".formmask-{target.name}.tmp"
         try:

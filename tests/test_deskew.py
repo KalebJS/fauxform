@@ -47,13 +47,15 @@ def _rotated_scan(tmp_path: Path, angle_deg: float) -> tuple[Path, float]:
 
 def _config(tmp_path: Path, pdf: Path, deskew: str) -> Path:
     cfg = {
-        "version": 1,
+        "version": 2,
         "name": f"deskew-{deskew}",
-        "reference": {"pdf": str(SRC), "page": 1, "dpi": DPI},
+        "reference": {"pdf": str(SRC), "dpi": DPI, "pages": {"page_1": 1}},
+        "preprocess": {"crop": "off"},
         "defaults": {"search_radius": 45, "min_anchor_score": 0.7, "deskew": deskew},
         "fields": [
             {
                 "name": "holder_name",
+                "page_type": "page_1",
                 "page": 1,
                 "kind": "text",
                 "box": [218, 186, 420, 204],

@@ -33,13 +33,14 @@ def test_api_config_writes_and_round_trips(tmp_path: Path) -> None:
     app = create_app(None)
     client = TestClient(app)
     payload = {
-        "version": 1,
+        "version": 2,
         "name": "annotated",
-        "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+        "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
         "defaults": {"search_radius": 60, "min_anchor_score": 0.72, "font_family": "auto"},
         "fields": [
             {
                 "name": "x",
+                "page_type": "page_1",
                 "page": 1,
                 "kind": "text",
                 "box": [220.0, 186.0, 420.0, 204.0],

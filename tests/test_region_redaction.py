@@ -54,14 +54,15 @@ def _make_pdf_with_signature_rule(path: Path) -> None:
 
 def _config_for(tmp_path: Path, pdf: Path) -> Path:
     cfg = {
-        "version": 1,
+        "version": 2,
         "name": "region_redaction",
-        "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+        "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
         "defaults": {"search_radius": 60, "min_anchor_score": 0.72, "font_family": "auto"},
         "preprocess": {"auto_rotate": False, "crop": "off", "deskew": "off"},
         "fields": [
             {
                 "name": "signature",
+                "page_type": "page_1",
                 "page": 1,
                 "kind": "region",
                 "box": list(BOX),
@@ -155,14 +156,15 @@ def test_region_real_text_page_keeps_rule_and_text_layer(tmp_path: Path) -> None
     sig_box = [226, 390, 375, 450]
 
     cfg = {
-        "version": 1,
+        "version": 2,
         "name": "region_real",
-        "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+        "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
         "defaults": {"search_radius": 45, "min_anchor_score": 0.7, "font_family": "auto"},
         "preprocess": {"auto_rotate": False, "crop": "off", "deskew": "off"},
         "fields": [
             {
                 "name": "signature",
+                "page_type": "page_1",
                 "page": 1,
                 "kind": "region",
                 "box": sig_box,
@@ -262,14 +264,15 @@ def test_region_with_scribble_draws_replacement_signature(tmp_path: Path) -> Non
     sig_box = [226, 390, 375, 450]
 
     cfg = {
-        "version": 1,
+        "version": 2,
         "name": "sigdraw",
-        "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+        "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
         "defaults": {"search_radius": 45, "min_anchor_score": 0.7, "font_family": "auto"},
         "preprocess": {"auto_rotate": False, "crop": "off", "deskew": "off"},
         "fields": [
             {
                 "name": "signature",
+                "page_type": "page_1",
                 "page": 1,
                 "kind": "region",
                 "box": sig_box,
@@ -346,14 +349,15 @@ def test_region_patch_preserves_colored_paper(tmp_path: Path) -> None:
     doc.close()
 
     cfg = {
-        "version": 1,
+        "version": 2,
         "name": "colored_region",
-        "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+        "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
         "defaults": {"search_radius": 60, "min_anchor_score": 0.72, "font_family": "auto"},
         "preprocess": {"auto_rotate": False, "crop": "off", "deskew": "off"},
         "fields": [
             {
                 "name": "signature",
+                "page_type": "page_1",
                 "page": 1,
                 "kind": "region",
                 "box": list(BOX),

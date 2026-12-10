@@ -1,10 +1,10 @@
 import { useMemo } from "react";
-import { Anchor, AlertTriangle, Sparkles } from "lucide-react";
+import { Anchor, Sparkles } from "lucide-react";
 
 import type { ConfigRaw, FieldConfig } from "@/api/types";
 import { Badge } from "@/components/ui";
 import { boxLabel } from "@/lib/coords";
-import { generatorLabel, isV2Config } from "@/lib/config";
+import { generatorLabel } from "@/lib/config";
 import { cn } from "@/lib/cn";
 
 type FieldListProps = {
@@ -22,45 +22,28 @@ type Group = {
 };
 
 function groupFields(config: ConfigRaw, fields: FieldConfig[]): Group[] {
-  if (isV2Config(config)) {
-    const order = new Map<string, number>();
-    Object.keys(config.reference?.pages ?? {}).forEach((pageType, index) => {
-      order.set(pageType, index);
-    });
-    const groups = new Map<string, Group>();
-    fields.forEach((field, index) => {
-      const key = field.page_type || "unassigned";
-      if (!groups.has(key)) {
-        groups.set(key, {
-          key,
-          label: field.page_type ? `page_type: ${field.page_type}` : "no page_type",
-          page: null,
-          entries: [],
-        });
-      }
-      groups.get(key)?.entries.push({ field, index });
-    });
-    return [...groups.values()].sort((a, b) => {
-      const aIndex = order.get(a.key) ?? 999;
-      const bIndex = order.get(b.key) ?? 999;
-      return aIndex - bIndex;
-    });
-  }
-
-  const groups = new Map<number, Group>();
+  const order = new Map<string, number>();
+  Object.keys(config.reference?.pages ?? {}).forEach((pageType, index) => {
+    order.set(pageType, index);
+  });
+  const groups = new Map<string, Group>();
   fields.forEach((field, index) => {
-    const page = Number(field.page ?? 1);
-    if (!groups.has(page)) {
-      groups.set(page, {
-        key: String(page),
-        label: `page ${page}`,
-        page,
+    const key = field.page_type || "unassigned";
+    if (!groups.has(key)) {
+      groups.set(key, {
+        key,
+        label: field.page_type ? `page_type: ${field.page_type}` : "no page_type",
+        page: null,
         entries: [],
       });
     }
-    groups.get(page)?.entries.push({ field, index });
+    groups.get(key)?.entries.push({ field, index });
   });
-  return [...groups.values()].sort((a, b) => (a.page ?? 0) - (b.page ?? 0));
+  return [...groups.values()].sort((a, b) => {
+    const aIndex = order.get(a.key) ?? 999;
+    const bIndex = order.get(b.key) ?? 999;
+    return aIndex - bIndex;
+  });
 }
 
 export function FieldList({ config, fields, selected, onSelect }: FieldListProps) {
@@ -87,7 +70,6 @@ export function FieldList({ config, fields, selected, onSelect }: FieldListProps
           <div className="flex flex-col gap-1">
             {group.entries.map(({ field, index }) => {
               const active = index === selected;
-              const missingPageType = isV2Config(config) && !field.page_type;
               return (
                 <button
                   key={`${field.name}-${index}`}
@@ -120,12 +102,6 @@ export function FieldList({ config, fields, selected, onSelect }: FieldListProps
                       <span className="inline-flex items-center gap-0.5" title={field.anchor.patch}>
                         <Anchor className="h-2.5 w-2.5" />
                         anchor
-                      </span>
-                    ) : null}
-                    {missingPageType ? (
-                      <span className="inline-flex items-center gap-0.5 text-warn" title="v2 fields need a page_type">
-                        <AlertTriangle className="h-2.5 w-2.5" />
-                        no type
                       </span>
                     ) : null}
                   </div>

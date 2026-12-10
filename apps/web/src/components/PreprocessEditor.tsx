@@ -10,13 +10,12 @@ import {
 
 type PreprocessEditorProps = {
   preprocess: PreprocessConfig | undefined;
-  v2: boolean;
   onChange: (patch: Partial<PreprocessConfig>) => void;
 };
 
-export function PreprocessEditor({ preprocess, v2, onChange }: PreprocessEditorProps) {
+export function PreprocessEditor({ preprocess, onChange }: PreprocessEditorProps) {
   const margin = preprocess?.margin_pt ?? 6;
-  const defaultCrop = v2 ? "content" : "off";
+  const defaultCrop = "content";
 
   return (
     <Card>
