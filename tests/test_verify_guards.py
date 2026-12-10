@@ -526,7 +526,92 @@ def test_field_page_must_be_positive(tmp_path: Path) -> None:
             load_config(config)
 
 
+def test_verify_false_does_not_suppress_structural_failures(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "source.pdf"
+    _two_page_pdf(source)
+    output = tmp_path / "output.pdf"
+    output.write_bytes(source.read_bytes())
 
+    masked = MaskedDocument()
+    masked.page_results[0] = PageMaskResult(
+        page=1,
+        fields=[
+            {
+                "name": "missing",
+                "kind": "text",
+                "box_target": None,
+                "status": "anchor-missing",
+                "verify": False,
+            },
+            {
+                "name": "outside",
+                "kind": "text",
+                "box_target": [5000, 5000, 5010, 5010],
+                "status": "outside-page",
+                "verify": False,
+            },
+            {
+                "name": "overlay",
+                "kind": "overlay_image",
+                "box_target": [10, 10, 50, 50],
+                "status": "overlay-missing",
+                "verify": False,
+            },
+            {
+                "name": "degenerate",
+                "kind": "region",
+                "box_target": [],
+                "status": "degenerate-box",
+                "verify": False,
+            },
+        ],
+    )
+
+    report = verify_document(source, output, masked, 2, page_numbers=[1])
+    assert report.ok is False
+    assert report.pages[1]["ok"] is False
+    assert report.pages[1]["fields_checked"] == 4
+    assert report.pages[1]["fields_failed"] == 4
+    assert report.summary["fields_checked"] == 4
+    assert report.summary["fields_failed"] == 4
+    assert all(
+        str(row["status"]).endswith("-verify-failed")
+        for row in masked.page_results[0].fields
+    )
+
+
+def test_verify_false_still_skips_content_checks(tmp_path: Path) -> None:
+    source = tmp_path / "source.pdf"
+    _two_page_pdf(source)
+    output = tmp_path / "output.pdf"
+    output.write_bytes(source.read_bytes())
+
+    masked = MaskedDocument()
+    masked.page_results[0] = PageMaskResult(
+        page=1,
+        fields=[
+            {
+                "name": "replaced",
+                "kind": "text",
+                "box_target": [50, 70, 160, 100],
+                "old_text": "page 1",
+                "new_text": "replacement",
+                "status": "replaced",
+                "verify": False,
+            }
+        ],
+    )
+
+    # The box still contains the old text, but verify: false opts out of the
+    # text/ink checks; there is no structural failure to report.
+    report = verify_document(source, output, masked, 2, page_numbers=[1])
+    assert report.ok is True
+    assert report.pages[1]["fields_checked"] == 0
+
+
+def test_verify_fails_when_pixel_measurement_is_unavailable(tmp_path: Path) -> None:
     source = tmp_path / "source.pdf"
     doc = pymupdf.open()
     page = doc.new_page(width=400, height=500)

@@ -227,6 +227,24 @@ def _normalized_text(text: str) -> str:
     return " ".join(str(text).split())
 
 
+STRUCTURAL_STATUSES = {
+    "anchor-missing",
+    "degenerate-box",
+    "not-located",
+    "outside-page",
+    "overlay-missing",
+    "page-not-present",
+}
+
+
+def _base_status(row: dict[str, Any]) -> str:
+    """Return the row status without a verification suffix from an earlier run."""
+    status = str(row.get("status") or "")
+    if status.endswith("-verify-failed"):
+        return status[: -len("-verify-failed")]
+    return status
+
+
 def _field_box_text(page: pymupdf.Page, box: list[float] | None) -> str:
     """Return the text inside a field box in the output page's text frame."""
     if box_is_degenerate(box):
@@ -306,6 +324,12 @@ def verify_document(
                     f"page {page_number} has no output page "
                     f"(output has {len(out_doc)} page(s))"
                 )
+                counted = sum(
+                    1
+                    for row in fields
+                    if row.get("verify", True) is not False
+                    or _base_status(row) in STRUCTURAL_STATUSES
+                )
                 report.ok = False
                 report.errors.append(message)
                 report.warnings.append(message)
@@ -313,15 +337,12 @@ def verify_document(
                     "ok": False,
                     "old_removed": False,
                     "changed_outside_fields": 0.0,
-                    "fields_checked": 0,
-                    "fields_failed": sum(
-                        1 for row in fields if row.get("verify", True) is not False
-                    ),
+                    "fields_checked": counted,
+                    "fields_failed": counted,
                     "status": "missing-output-page",
                 }
-                total_failed += sum(
-                    1 for row in fields if row.get("verify", True) is not False
-                )
+                total_checked += counted
+                total_failed += counted
                 continue
 
             output_page = out_doc[index]
@@ -340,80 +361,86 @@ def verify_document(
             pixel_unverified = bool(fields) and page_pair is None
 
             for row in fields:
-                if row.get("verify", True) is False:
+                status = _base_status(row)
+                structural = status in STRUCTURAL_STATUSES
+                verify_enabled = row.get("verify", True) is not False
+                if not structural and not verify_enabled:
                     continue
                 fields_checked += 1
                 failures: list[str] = []
                 box = row.get("box_target")
-                if row.get("status") == "overlay-missing":
+                if status == "overlay-missing":
                     failures.append("configured overlay image is missing")
-                elif row.get("status") in ("not-located", "anchor-missing"):
+                elif status in ("not-located", "anchor-missing", "page-not-present"):
                     failures.append(
                         "configured field could not be located on the target page"
                     )
-                elif not box_has_page_area(box, output_page):
+                elif status == "degenerate-box":
+                    failures.append("field box is degenerate")
+                elif status == "outside-page" or not box_has_page_area(box, output_page):
                     failures.append("field box is outside the output page")
                 box_text = _field_box_text(output_page, box)
 
-                old = row.get("old_text", "")
-                if _text_contains(box_text, old):
-                    failures.append("old text remains in the output field box")
+                if verify_enabled:
+                    old = row.get("old_text", "")
+                    if _text_contains(box_text, old):
+                        failures.append("old text remains in the output field box")
 
-                if box and widgets_in_box(
-                    output_page,
-                    display_box_to_text_frame(output_page, box),
-                ):
-                    failures.append("a form widget remains in the field box")
-                for entry in row.get("old_widget_values") or []:
-                    value = ""
-                    if isinstance(entry, dict):
-                        value = str(entry.get("value") or "")
-                    elif entry:
-                        value = str(entry)
-                    if _text_contains(box_text, value):
-                        failures.append(
-                            "old form widget value remains in the output field box"
+                    if box and widgets_in_box(
+                        output_page,
+                        display_box_to_text_frame(output_page, box),
+                    ):
+                        failures.append("a form widget remains in the field box")
+                    for entry in row.get("old_widget_values") or []:
+                        value = ""
+                        if isinstance(entry, dict):
+                            value = str(entry.get("value") or "")
+                        elif entry:
+                            value = str(entry)
+                        if _text_contains(box_text, value):
+                            failures.append(
+                                "old form widget value remains in the output field box"
+                            )
+
+                    box_has_image = False
+                    if input_page is not None and box:
+                        source_box = (
+                            transform.unmap_box(box)
+                            if transform is not None
+                            and not transform.is_identity
+                            else list(box)
+                        )
+                        box_has_image = box_intersects_image(
+                            input_page,
+                            display_box_to_text_frame(input_page, source_box),
                         )
 
-                box_has_image = False
-                if input_page is not None and box:
-                    source_box = (
-                        transform.unmap_box(box)
-                        if transform is not None
-                        and not transform.is_identity
-                        else list(box)
-                    )
-                    box_has_image = box_intersects_image(
-                        input_page,
-                        display_box_to_text_frame(input_page, source_box),
-                    )
-
-                if _needs_visible_ink_check(row, image_backed or box_has_image):
-                    if page_pair is not None and box:
-                        changed = _old_ink_changed_fraction(
-                            page_pair[0],
-                            page_pair[1],
-                            box,
-                            dpi,
-                        )
-                        if changed is None and row.get("kind") == "region":
-                            # No paper/ink split, but the region may still hold
-                            # visible structure.  Compare all box pixels.
-                            changed = _region_box_changed_fraction(
+                    if _needs_visible_ink_check(row, image_backed or box_has_image):
+                        if page_pair is not None and box:
+                            changed = _old_ink_changed_fraction(
                                 page_pair[0],
                                 page_pair[1],
                                 box,
                                 dpi,
                             )
-                        same_text = (
-                            row.get("kind") == "text"
-                            and bool(row.get("new_text"))
-                            and row.get("new_text") == row.get("old_text")
-                        )
-                        if changed is not None and changed < 0.25 and not same_text:
-                            failures.append(
-                                "visible ink in the field box was not removed"
+                            if changed is None and row.get("kind") == "region":
+                                # No paper/ink split, but the region may still
+                                # hold visible structure.  Compare all box pixels.
+                                changed = _region_box_changed_fraction(
+                                    page_pair[0],
+                                    page_pair[1],
+                                    box,
+                                    dpi,
+                                )
+                            same_text = (
+                                row.get("kind") == "text"
+                                and bool(row.get("new_text"))
+                                and row.get("new_text") == row.get("old_text")
                             )
+                            if changed is not None and changed < 0.25 and not same_text:
+                                failures.append(
+                                    "visible ink in the field box was not removed"
+                                )
 
                 if failures:
                     old_removed = False
