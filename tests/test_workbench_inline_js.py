@@ -118,6 +118,7 @@ const waitFor = async (fn, label) => {
   const input = window.document.getElementById('pageinput');
   input.value = '2';
   input.dispatchEvent(new window.Event('change'));
+  window.eval('addCenterField()');
   window.eval('markUnsaved()');
   window.document.getElementById('savebtn').click();
   const payload = await Promise.race([
@@ -251,6 +252,7 @@ def test_inline_defaults_do_not_rewrite_v1_page_or_dpi(tmp_path: Path) -> None:
     assert payload["reference"]["page"] == 2
     assert payload["reference"]["dpi"] == 150
     assert payload["fields"][0]["page"] == 1
+    assert payload["fields"][-1]["page"] == 1
     assert result["reviewKey"] == "formmask.reviewed.out.a.pdf.2.holder"
 
 

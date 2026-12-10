@@ -395,7 +395,10 @@ $('canvas').addEventListener('pointerup', e => {
   if (mode === 'new' && currentBox) {
     const w = currentBox[2] - currentBox[0], h = currentBox[3] - currentBox[1];
     if (w > 2 && h > 2) {
-      state.fields.push({name: `field_${state.fields.length + 1}`, page: state.page, kind: 'text', generator: {type: 'person_name'}, verify: true, erase_graphics: 'bands', box: currentBox});
+      // New v1 fields target page 1, matching the loader's default for
+      // existing fields.  The annotator frame stays pinned to reference.page,
+      // which is not necessarily the target page.
+      state.fields.push({name: `field_${state.fields.length + 1}`, page: 1, kind: 'text', generator: {type: 'person_name'}, verify: true, erase_graphics: 'bands', box: currentBox});
       state.selected = state.fields.length - 1;
       markUnsaved(); renderFields();
     }
@@ -484,7 +487,8 @@ function addCenterField() {
   const wpt = img.naturalWidth * 72 / state.reference.dpi;
   const hpt = img.naturalHeight * 72 / state.reference.dpi;
   const cx = wpt / 2, cy = hpt / 2;
-  state.fields.push({name: `field_${state.fields.length+1}`, page: state.page, kind: 'text', generator: {type:'person_name'}, verify:true, erase_graphics:'bands', box: [cx-40, cy-10, cx+40, cy+10]});
+  // Match the loader's v1 default; the page view is the reference frame.
+  state.fields.push({name: `field_${state.fields.length+1}`, page: 1, kind: 'text', generator: {type:'person_name'}, verify:true, erase_graphics:'bands', box: [cx-40, cy-10, cx+40, cy+10]});
   markUnsaved(); renderFields(); draw();
 }
 function sortFields() {
