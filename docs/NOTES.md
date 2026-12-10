@@ -32,7 +32,7 @@
 
 10. **Deterministic seeding** — `seed_for` is `sha256(config.name + input file name + run seed)`. Same config + input + run seed ⇒ same generated values.
 
-11. **Hybrid text/image pages** — a page with both extractable text and a significant displayed image (≥25 % coverage) is still edited as a text page, never flattened. After redacting the OCR text spans, each field box gets a local inpainted patch so visible scan ink cannot survive an offset text layer. Verification measures the changed fraction of old ink inside those boxes.
+11. **Hybrid text/image pages** — a page with both extractable text and a displayed image is still edited as a text page, never flattened. This applies when the image covers ≥25 % of the page or intersects a configured field box. After redacting the OCR text spans, each field box gets a local inpainted patch so visible scan ink cannot survive an offset text layer. Verification measures the changed fraction of old ink inside those boxes.
 
 12. **AcroForm widgets** — PyMuPDF text extraction includes widget values, but redaction annotations do not delete the widget itself. Widgets intersecting a field box are deleted explicitly (`page.delete_widget`) and their values recorded in the manifest for verification. Widgets outside configured fields are removed by output sanitization, so the masked PDF is not an interactive form; verification fails if any widget survives.
 

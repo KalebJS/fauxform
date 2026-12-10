@@ -96,7 +96,6 @@ def cmd_init(args: argparse.Namespace) -> int:
         "defaults": {
             "search_radius": 60,
             "min_anchor_score": 0.72,
-            "font_family": "auto",
         },
         "fields": [],
     }

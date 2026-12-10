@@ -9,8 +9,9 @@ The masking engine. It chooses between two paths per page:
 Region fields use rule-aware banded redaction; optional signatures are
 composited over the cleared box. `mask_page` applies one page's resolved
 fields, `mask_document` defers and applies raster page replacements in reverse
-order, and `verify_document` checks old text removal plus pixel changes outside
-field boxes on every page.
+order, and `verify_document` checks old text removal, surviving widgets and
+leaks, visible ink changes inside field boxes (including image-backed and
+hybrid pages), plus pixel changes outside field boxes on every page.
 
 Module map: `engine.py` owns the public facade (`mask_page`, `mask_document`,
 `resolve_field_box`), `field_ops.py` owns per-field masking, `text_layer.py`

@@ -124,7 +124,7 @@ def _load_config_for_app(config_path: Path | None) -> dict[str, Any]:
         "version": 1,
         "name": "untitled",
         "reference": {"pdf": "", "page": 1, "dpi": 150},
-        "defaults": {"search_radius": 60, "min_anchor_score": 0.72, "font_family": "auto"},
+        "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
         "fields": [],
     }
     if config_path and config_path.exists():

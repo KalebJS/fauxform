@@ -7,7 +7,6 @@ reference:
 defaults:
   search_radius: 60
   min_anchor_score: 0.72
-  font_family: auto
 fields:
   - name: holder_name
     page: 1

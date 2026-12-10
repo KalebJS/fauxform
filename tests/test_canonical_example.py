@@ -50,7 +50,6 @@ def test_canonical_example_fields_and_anchors() -> None:
     assert raw["defaults"] == {
         "search_radius": 60,
         "min_anchor_score": 0.72,
-        "font_family": "auto",
     }
     # Keep the canonical file in the v1 shape: no v2 templates or recognition
     # block, and every field routes by page number.

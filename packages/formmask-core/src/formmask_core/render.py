@@ -89,14 +89,6 @@ def pixmap_to_numpy(pix: pymupdf.Pixmap) -> np.ndarray:
     return np.array(img)
 
 
-def numpy_to_pil(arr: np.ndarray) -> Image.Image:
-    return Image.fromarray(arr)
-
-
-def page_rect_in_points(page: pymupdf.Page) -> pymupdf.Rect:
-    return page.rect
-
-
 def apply_page_geometry(page: pymupdf.Page, transform: PageTransform) -> None:
     """Apply a transform's orientation and crop to a text page.
 

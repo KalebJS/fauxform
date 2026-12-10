@@ -69,9 +69,6 @@ class PageOutcome:
 
 
 @dataclass
-
-
-@dataclass
 class DocumentResult:
     record: dict[str, Any]
 

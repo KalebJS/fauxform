@@ -169,7 +169,7 @@ const state = {
   configPath: '',
   name: 'untitled',
   reference: {pdf: '', page: 1, dpi: 150},
-  defaults: {search_radius: 60, min_anchor_score: 0.72, font_family: 'auto'},
+  defaults: {search_radius: 60, min_anchor_score: 0.72},
   rawConfig: null,
   isV2: false,
   fields: [],
@@ -235,7 +235,7 @@ async function loadConfig() {
     state.reference = Object.assign({pdf:'',page:1,dpi:150}, cfg.reference || {});
     state.reference.page = Number(state.reference.page) || 1;
     state.reference.dpi = Number(state.reference.dpi) || 150;
-    state.defaults = cfg.defaults || {search_radius:60,min_anchor_score:0.72,font_family:'auto'};
+    state.defaults = cfg.defaults || {search_radius:60,min_anchor_score:0.72};
     state.fields = (cfg.fields || []).map(f => ({verify:true, erase_graphics:'bands', page: 1, ...f}));
     state.page = state.reference.page || 1;
     $('configpath').value = state.configPath;
