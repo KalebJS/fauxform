@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+from dataclasses import replace as dataclass_replace
 from pathlib import Path
 from typing import Any
 
@@ -462,7 +463,21 @@ def mask_page(
         result.image = Image.fromarray(page_img)
         result.raster = True
         result.page_size = (page_width, page_height)
-        result.links = _mapped_links(page, transform if has_transform else None)
+        links = _mapped_links(page, transform if has_transform else None)
+        if (
+            has_transform
+            and mode == "rotate-back"
+            and abs(applied) >= DESKEW_MIN_DEG
+        ):
+            # The raster is rotated back to its pre-deskew orientation, so
+            # link hotspots belong in that frame too.  Mapping without the
+            # deskew step avoids rotating the box through a second bounding
+            # rectangle (which would inflate it).
+            links = _mapped_links(
+                page,
+                dataclass_replace(transform, deskew_deg=0.0),
+            )
+        result.links = links
     return result
 
 

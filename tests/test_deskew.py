@@ -115,6 +115,48 @@ def test_rotate_back_preserves_original_tilt(tmp_path: Path) -> None:
     assert abs(abs(_output_angle(masked)) - 3.0) < 0.6
 
 
+def test_rotate_back_keeps_link_hotspots(tmp_path: Path) -> None:
+    rotated, _ = _rotated_scan(tmp_path, 3.0)
+    linked = tmp_path / "linked.pdf"
+    doc = pymupdf.open(str(rotated))
+    try:
+        doc[0].insert_link(
+            {
+                "kind": pymupdf.LINK_URI,
+                "from": pymupdf.Rect(100, 100, 200, 140),
+                "uri": "https://example.invalid",
+            }
+        )
+        doc.save(str(linked))
+    finally:
+        doc.close()
+
+    _, masked = _run(tmp_path, "rotate-back", linked)
+
+    in_doc = pymupdf.open(str(linked))
+    out_doc = pymupdf.open(str(masked))
+    try:
+        input_link = pymupdf.Rect(in_doc[0].get_links()[0]["from"])
+        output_link = pymupdf.Rect(out_doc[0].get_links()[0]["from"])
+    finally:
+        in_doc.close()
+        out_doc.close()
+
+    input_center = ((input_link.x0 + input_link.x1) / 2, (input_link.y0 + input_link.y1) / 2)
+    output_center = (
+        (output_link.x0 + output_link.x1) / 2,
+        (output_link.y0 + output_link.y1) / 2,
+    )
+    # The rotate-back frame is the pre-deskew frame, so the link must return
+    # to its original rectangle (within rounding), not stay deskewed.
+    assert abs(output_center[0] - input_center[0]) < 1.0
+    assert abs(output_center[1] - input_center[1]) < 1.0
+    assert abs(output_link.x0 - input_link.x0) < 1.5
+    assert abs(output_link.y0 - input_link.y0) < 1.5
+    assert abs(output_link.x1 - input_link.x1) < 1.5
+    assert abs(output_link.y1 - input_link.y1) < 1.5
+
+
 def test_deskew_off_is_exact_legacy_behaviour(tmp_path: Path) -> None:
     rotated, _ = _rotated_scan(tmp_path, 3.0)
     rec, masked = _run(tmp_path, "off", rotated)
