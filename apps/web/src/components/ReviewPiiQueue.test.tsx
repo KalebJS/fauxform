@@ -1,3 +1,5 @@
+import type { ComponentProps } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -13,16 +15,18 @@ vi.mock("sonner", () => ({
 vi.mock("@/api/client", () => ({
   api: {
     acceptPii: vi.fn(),
+    config: vi.fn(),
   },
 }));
 
 import { api } from "@/api/client";
-import type { ManifestRecord, PiiQueueRow } from "@/api/types";
+import type { ConfigResponse, ManifestRecord, PiiQueueRow } from "@/api/types";
 import { toast } from "sonner";
 
 import { ReviewPiiQueue } from "./ReviewPiiQueue";
 
 const mockedAccept = vi.mocked(api.acceptPii);
+const mockedConfig = vi.mocked(api.config);
 const mockedToastError = vi.mocked(toast.error);
 
 const email: PiiQueueRow = {
@@ -53,8 +57,19 @@ const record: ManifestRecord = {
   page_count: 1,
 };
 
+const runConfig: ConfigResponse = {
+  version: 2,
+  name: "run",
+  reference: { pdf: "/tmp/in/form.pdf", pages: { page_1: 1 } },
+  fields: [],
+  path: "/tmp/run.yaml",
+  valid: true,
+  validation_error: null,
+};
+
 beforeEach(() => {
   mockedAccept.mockReset();
+  mockedConfig.mockReset();
   mockedToastError.mockReset();
   mockedAccept.mockResolvedValue({
     ok: true,
@@ -62,19 +77,29 @@ beforeEach(() => {
     fields: [{ name: "pii_email", kind: "text", box: [1, 2, 3, 4] }],
     skipped: [],
   });
+  mockedConfig.mockResolvedValue(runConfig);
 });
+
+function renderQueue(props: ComponentProps<typeof ReviewPiiQueue>) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <ReviewPiiQueue {...props} />
+    </QueryClientProvider>,
+  );
+}
 
 describe("ReviewPiiQueue", () => {
   it("accepts only mapped selections into the run config", async () => {
     const onAccepted = vi.fn();
-    render(
-      <ReviewPiiQueue
-        records={[record]}
-        out="/tmp/out"
-        rows={[email, unmapped]}
-        onAccepted={onAccepted}
-      />,
-    );
+    renderQueue({
+      records: [record],
+      out: "/tmp/out",
+      rows: [email, unmapped],
+      onAccepted,
+    });
 
     expect(screen.getByLabelText("Select account candidate")).toBeDisabled();
     fireEvent.click(screen.getByLabelText("Select email candidate"));
@@ -105,14 +130,12 @@ describe("ReviewPiiQueue", () => {
       entity_reasons: ["same first/last across pages"],
     };
     const onAccepted = vi.fn();
-    render(
-      <ReviewPiiQueue
-        records={[record]}
-        out="/tmp/out"
-        rows={[entityEmail]}
-        onAccepted={onAccepted}
-      />,
-    );
+    renderQueue({
+      records: [record],
+      out: "/tmp/out",
+      rows: [entityEmail],
+      onAccepted,
+    });
 
     expect(screen.getByText("Suggested entities")).toBeInTheDocument();
     expect(screen.getByText("Employee")).toBeInTheDocument();
@@ -135,14 +158,12 @@ describe("ReviewPiiQueue", () => {
       config: "/tmp/second.yaml",
       run_id: "run-b",
     };
-    render(
-      <ReviewPiiQueue
-        records={[]}
-        out="/tmp/out"
-        rows={[first, second]}
-        onAccepted={vi.fn()}
-      />,
-    );
+    renderQueue({
+      records: [],
+      out: "/tmp/out",
+      rows: [first, second],
+      onAccepted: vi.fn(),
+    });
 
     fireEvent.click(screen.getByLabelText("Select all field-ready"));
     fireEvent.click(
@@ -161,14 +182,12 @@ describe("ReviewPiiQueue", () => {
   });
 
   it("selects every field-ready row with the bulk checkbox", async () => {
-    render(
-      <ReviewPiiQueue
-        records={[record]}
-        out="/tmp/out"
-        rows={[email, { ...email, text: "bob@example.com" }, unmapped]}
-        onAccepted={vi.fn()}
-      />,
-    );
+    renderQueue({
+      records: [record],
+      out: "/tmp/out",
+      rows: [email, { ...email, text: "bob@example.com" }, unmapped],
+      onAccepted: vi.fn(),
+    });
 
     fireEvent.click(screen.getByLabelText("Select all field-ready"));
     expect(screen.getByText("2 selected")).toBeInTheDocument();
@@ -177,14 +196,12 @@ describe("ReviewPiiQueue", () => {
   });
 
   it("refuses acceptance without a config path", () => {
-    render(
-      <ReviewPiiQueue
-        records={[{ ...record, config: undefined }]}
-        out="/tmp/out"
-        rows={[email]}
-        onAccepted={vi.fn()}
-      />,
-    );
+    renderQueue({
+      records: [{ ...record, config: undefined }],
+      out: "/tmp/out",
+      rows: [email],
+      onAccepted: vi.fn(),
+    });
 
     expect(
       screen.getByText(/Open the config that produced the run/),
@@ -197,16 +214,14 @@ describe("ReviewPiiQueue", () => {
   });
 
   it("blocks acceptance while the active config has unsaved edits", () => {
-    render(
-      <ReviewPiiQueue
-        records={[record]}
-        out="/tmp/out"
-        rows={[email]}
-        activeConfigPath="/tmp/run.yaml"
-        dirty
-        onAccepted={vi.fn()}
-      />,
-    );
+    renderQueue({
+      records: [record],
+      out: "/tmp/out",
+      rows: [email],
+      activeConfigPath: "/tmp/run.yaml",
+      dirty: true,
+      onAccepted: vi.fn(),
+    });
 
     fireEvent.click(screen.getByLabelText("Select email candidate"));
     fireEvent.click(
@@ -220,16 +235,14 @@ describe("ReviewPiiQueue", () => {
   });
 
   it("normalizes config paths before applying the dirty guard", () => {
-    render(
-      <ReviewPiiQueue
-        records={[record]}
-        out="/tmp/out"
-        rows={[email]}
-        activeConfigPath="/tmp/./run.yaml"
-        dirty
-        onAccepted={vi.fn()}
-      />,
-    );
+    renderQueue({
+      records: [record],
+      out: "/tmp/out",
+      rows: [email],
+      activeConfigPath: "/tmp/./run.yaml",
+      dirty: true,
+      onAccepted: vi.fn(),
+    });
 
     fireEvent.click(screen.getByLabelText("Select email candidate"));
     fireEvent.click(
@@ -240,5 +253,82 @@ describe("ReviewPiiQueue", () => {
     expect(
       screen.getByText(/Field changes are unsaved/),
     ).toBeInTheDocument();
+  });
+
+  it("reuses an accepted entity key from the active config", async () => {
+    const entityEmail: PiiQueueRow = {
+      ...email,
+      entity_key: "employee",
+      entity_label: "Employee",
+      entity_kind: "person",
+      entity_role: "email",
+      entity_confidence: 0.95,
+    };
+    renderQueue({
+      records: [record],
+      out: "/tmp/out",
+      rows: [entityEmail],
+      activeConfigPath: "/tmp/run.yaml",
+      activeEntityKeys: ["account_holder"],
+      onAccepted: vi.fn(),
+    });
+
+    fireEvent.change(screen.getByLabelText("Entity key for Employee"), {
+      target: { value: "account_holder" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Accept entity/ }));
+
+    await waitFor(() =>
+      expect(mockedAccept).toHaveBeenCalledWith({
+        config: "/tmp/run.yaml",
+        candidates: [{ ...entityEmail, entity_key: "account_holder" }],
+      }),
+    );
+    expect(mockedConfig).not.toHaveBeenCalled();
+  });
+
+  it("loads accepted keys from a run config that is not active", async () => {
+    mockedConfig.mockResolvedValueOnce({
+      ...runConfig,
+      fields: [
+        {
+          name: "customer_name",
+          page_type: "page_1",
+          kind: "text",
+          box: [10, 10, 100, 20],
+          generator: { type: "person_name", key: "customer" },
+        },
+      ],
+    });
+    const entityEmail: PiiQueueRow = {
+      ...email,
+      entity_key: "employee",
+      entity_label: "Employee",
+      entity_kind: "person",
+      entity_role: "email",
+      entity_confidence: 0.95,
+    };
+    renderQueue({
+      records: [record],
+      out: "/tmp/out",
+      rows: [entityEmail],
+      onAccepted: vi.fn(),
+    });
+
+    const keySelect = await screen.findByRole("combobox", {
+      name: "Entity key for Employee",
+    });
+    await waitFor(() =>
+      expect(mockedConfig).toHaveBeenCalledWith("/tmp/run.yaml"),
+    );
+    fireEvent.change(keySelect, { target: { value: "customer" } });
+    fireEvent.click(screen.getByRole("button", { name: /Accept entity/ }));
+
+    await waitFor(() =>
+      expect(mockedAccept).toHaveBeenCalledWith({
+        config: "/tmp/run.yaml",
+        candidates: [{ ...entityEmail, entity_key: "customer" }],
+      }),
+    );
   });
 });

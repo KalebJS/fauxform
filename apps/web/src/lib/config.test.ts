@@ -7,6 +7,8 @@ import {
   changeReferencePdf,
   defaultProjectName,
   defaultProjectPath,
+  entityKeys,
+  fieldEntityKeys,
   fieldsForView,
   newField,
   nextPageTypeName,
@@ -54,6 +56,42 @@ describe("config helpers", () => {
     expect(referencePageFor(config, "missing")).toBe(1);
     expect(pageTypeFor(config, 2)).toBe("detail");
     expect(pageTypeFor(config, 3)).toBeNull();
+  });
+
+  it("lists sorted, unique entity keys from field generators", () => {
+    expect(entityKeys(config)).toEqual(["holder"]);
+    expect(entityKeys(null)).toEqual([]);
+    expect(fieldEntityKeys(config.fields)).toEqual(["holder"]);
+    expect(fieldEntityKeys(undefined)).toEqual([]);
+
+    const keyed: ConfigRaw = {
+      ...config,
+      fields: [
+        ...config.fields,
+        {
+          name: "unkeyed",
+          page_type: "summary",
+          kind: "text",
+          box: [0, 0, 1, 1],
+          generator: { type: "email" },
+        },
+        {
+          name: "duplicate",
+          page_type: "summary",
+          kind: "text",
+          box: [0, 0, 1, 1],
+          generator: { type: "email", key: " holder " },
+        },
+        {
+          name: "customer",
+          page_type: "summary",
+          kind: "text",
+          box: [0, 0, 1, 1],
+          generator: { type: "email", key: "customer" },
+        },
+      ],
+    };
+    expect(entityKeys(keyed)).toEqual(["customer", "holder"]);
   });
 
   it("suggests the next page type name and reference page", () => {

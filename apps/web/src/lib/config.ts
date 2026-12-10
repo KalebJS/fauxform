@@ -256,6 +256,30 @@ export function generatorType(field: FieldConfig): string {
   return String((generator as Generator).type || "blank");
 }
 
+/**
+ * Every non-empty `generator.key` in the config, sorted for the entity picker.
+ *
+ * This is the same set the pipeline passes to `infer_entities` as
+ * `existing_keys`, so a key typed by hand is just as valid a merge target as
+ * one accepted from a PII suggestion.
+ */
+export function fieldEntityKeys(
+  fields: FieldConfig[] | null | undefined,
+): string[] {
+  const keys = new Set<string>();
+  for (const field of fields ?? []) {
+    const generator = field.generator;
+    if (!generator || typeof generator === "string") continue;
+    const key = String(generator.key ?? "").trim();
+    if (key) keys.add(key);
+  }
+  return [...keys].sort((left, right) => left.localeCompare(right));
+}
+
+export function entityKeys(config: ConfigRaw | null | undefined): string[] {
+  return fieldEntityKeys(config?.fields);
+}
+
 export function generatorLabel(field: FieldConfig): string {
   const generator = field.generator;
   if (!generator || typeof generator === "string") return generatorType(field);

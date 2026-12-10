@@ -1,9 +1,10 @@
 import { Copy, Trash2 } from "lucide-react";
-import { useId, useState } from "react";
+import { useState } from "react";
 
 import type { ConfigRaw, FieldConfig, Generator } from "@/api/types";
+import { EntityKeyPicker } from "@/components/EntityKeyPicker";
 import { Badge, Button, Checkbox, Field, Input, Select } from "@/components/ui";
-import { generatorType, pageTypes } from "@/lib/config";
+import { entityKeys, generatorType, pageTypes } from "@/lib/config";
 
 type FieldEditorProps = {
   config: ConfigRaw;
@@ -71,18 +72,7 @@ export function FieldEditor({
   const box = Array.isArray(field.box) && field.box.length === 4 ? field.box : [0, 0, 0, 0];
   const types = pageTypes(config);
   const fieldKey = `${field.name ?? ""}|${field.page_type ?? ""}`;
-  const entityListId = useId();
-  const entityKeys = [
-    ...new Set(
-      (config.fields ?? [])
-        .map((item) => {
-          const value = item.generator;
-          if (!value || typeof value === "string") return "";
-          return String(value.key ?? "").trim();
-        })
-        .filter(Boolean),
-    ),
-  ].sort();
+  const entityKeyOptions = entityKeys(config);
   const [pinDraftFor, setPinDraftFor] = useState<string | null>(null);
   const showPin = field.page != null || pinDraftFor === fieldKey;
 
@@ -261,20 +251,19 @@ export function FieldEditor({
         <div className="grid gap-2">
           <Field
             label="Entity key"
-            hint="Fields sharing an entity key keep names, email, phone, address and dates consistent. Leave blank to generate independently."
+            hint="Fields sharing an entity key keep names, email, phone, address and dates consistent. Choose an accepted key or create a new one; independent fields generate their own values."
           >
-            <Input
-              list={entityListId}
+            <EntityKeyPicker
+              key={fieldKey}
+              ariaLabel="Entity key"
+              newAriaLabel="New entity key"
               value={String(generator.key ?? "")}
-              onChange={(event) => updateGenerator({ key: event.target.value || undefined })}
+              existingKeys={entityKeyOptions}
+              allowEmpty
+              className="flex-col items-stretch"
               placeholder="optional, e.g. employee"
-              spellCheck={false}
+              onChange={(next) => updateGenerator({ key: next || undefined })}
             />
-            <datalist id={entityListId}>
-              {entityKeys.map((key) => (
-                <option key={key} value={key} />
-              ))}
-            </datalist>
           </Field>
 
           {type === "template" ? (

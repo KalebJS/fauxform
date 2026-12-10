@@ -3,6 +3,7 @@ import { ListChecks, ScanSearch, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
 import { api } from "@/api/client";
+import { useConfigEntityKeys } from "@/api/queries";
 import type { ManifestRecord, PiiEntitySuggestion, PiiQueueRow } from "@/api/types";
 import { EntitySuggestions } from "@/components/EntitySuggestions";
 import {
@@ -30,9 +31,57 @@ type ReviewPiiQueueProps = {
   loading?: boolean;
   error?: string | null;
   activeConfigPath?: string | null;
+  activeEntityKeys?: string[];
   dirty?: boolean;
   onAccepted: () => Promise<void> | void;
 };
+
+type ReviewEntityGroup = {
+  config: string | null;
+  pdf: string;
+  entity: PiiEntitySuggestion;
+  entities: PiiEntitySuggestion[];
+};
+
+type ReviewEntitySuggestionProps = {
+  group: ReviewEntityGroup;
+  activeConfigPath: string | null;
+  activeEntityKeys: string[];
+  dirty: boolean;
+  onAccepted: () => Promise<void> | void;
+  onAcceptedEntity: (members: PiiEntitySuggestion["members"]) => void;
+};
+
+/**
+ * One queued entity group. Keys come from memory when the group belongs to the
+ * active config and from the side-effect-free config read otherwise, so a
+ * review can span runs with different configs.
+ */
+function ReviewEntitySuggestion({
+  group,
+  activeConfigPath,
+  activeEntityKeys,
+  dirty,
+  onAccepted,
+  onAcceptedEntity,
+}: ReviewEntitySuggestionProps) {
+  const isActive = sameConfigPath(group.config, activeConfigPath);
+  const fetched = useConfigEntityKeys(isActive ? null : group.config);
+  const entityKeys = isActive ? activeEntityKeys : fetched.data ?? [];
+
+  return (
+    <EntitySuggestions
+      entities={group.entities}
+      pdf={group.pdf}
+      configPath={group.config}
+      entityKeys={entityKeys}
+      dirty={dirty}
+      heading={false}
+      onAccepted={onAccepted}
+      onAcceptedEntity={(_entity, members) => onAcceptedEntity(members)}
+    />
+  );
+}
 
 export function ReviewPiiQueue({
   records,
@@ -41,6 +90,7 @@ export function ReviewPiiQueue({
   loading = false,
   error = null,
   activeConfigPath = null,
+  activeEntityKeys = [],
   dirty = false,
   onAccepted,
 }: ReviewPiiQueueProps) {
@@ -74,10 +124,7 @@ export function ReviewPiiQueue({
   );
 
   const entityGroups = useMemo(() => {
-    const groups = new Map<
-      string,
-      { config: string | null; pdf: string; entity: PiiEntitySuggestion }
-    >();
+    const groups = new Map<string, ReviewEntityGroup>();
     for (const row of visible) {
       const key = String(row.entity_key ?? "").trim();
       if (!key) continue;
@@ -92,19 +139,16 @@ export function ReviewPiiQueue({
       ].join("|");
       let group = groups.get(groupKey);
       if (!group) {
-        group = {
-          config,
-          pdf,
-          entity: {
-            key,
-            label: row.entity_label ?? key,
-            kind: row.entity_kind ?? "person",
-            confidence: 0,
-            reasons: row.entity_reasons ?? [],
-            members: [],
-            pages: [],
-          },
+        const entity: PiiEntitySuggestion = {
+          key,
+          label: row.entity_label ?? key,
+          kind: row.entity_kind ?? "person",
+          confidence: 0,
+          reasons: row.entity_reasons ?? [],
+          members: [],
+          pages: [],
         };
+        group = { config, pdf, entity, entities: [entity] };
         groups.set(groupKey, group);
       }
       group.entity.members.push(row);
@@ -336,15 +380,14 @@ export function ReviewPiiQueue({
             </span>
           </div>
           {entityGroups.map((group, index) => (
-            <EntitySuggestions
+            <ReviewEntitySuggestion
               key={`${group.entity.key}-${index}`}
-              entities={[group.entity]}
-              pdf={group.pdf}
-              configPath={group.config}
+              group={group}
+              activeConfigPath={activeConfigPath}
+              activeEntityKeys={activeEntityKeys}
               dirty={dirty}
-              heading={false}
               onAccepted={onAccepted}
-              onAcceptedEntity={(_entity, members) => {
+              onAcceptedEntity={(members) => {
                 setAccepted((previous) => {
                   const next = new Set(previous);
                   for (const member of members) {

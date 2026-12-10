@@ -278,6 +278,62 @@ describe("PiiPanel", () => {
     expect(onAccepted).toHaveBeenCalledTimes(1);
   });
 
+  it("reuses an accepted entity key from the config", async () => {
+    const entityCandidate: PiiCandidate = {
+      ...candidate,
+      entity_key: "employee",
+      entity_role: "email",
+    };
+    mockedPii.mockResolvedValueOnce({
+      ...scanResult(),
+      data: {
+        page: 1,
+        candidates: [entityCandidate],
+        entities: [
+          {
+            key: "employee",
+            label: "Employee",
+            kind: "person",
+            confidence: 0.95,
+            reasons: [],
+            members: [entityCandidate],
+            pages: [1],
+          },
+        ],
+      },
+    });
+    mockedAccept.mockResolvedValueOnce({
+      ok: true,
+      path: "/tmp/config.yaml",
+      fields: [{ name: "account_holder_email", kind: "text", box: [0, 0, 1, 1] }],
+      skipped: [],
+    } satisfies PiiAcceptResponse);
+
+    render(
+      <PiiPanel
+        configPath="/tmp/config.yaml"
+        pdf="/tmp/form.pdf"
+        page={1}
+        entityKeys={["account_holder"]}
+        onAccepted={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Scan/ }));
+    await screen.findByText("Suggested entities");
+    fireEvent.change(screen.getByLabelText("Entity key for Employee"), {
+      target: { value: "account_holder" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Accept entity/ }));
+
+    await waitFor(() =>
+      expect(mockedAccept).toHaveBeenCalledWith({
+        config: "/tmp/config.yaml",
+        candidates: [{ ...entityCandidate, entity_key: "account_holder" }],
+      }),
+    );
+  });
+
   it("removes only the accepted entity from the review list", async () => {
     const employee: PiiCandidate = {
       ...candidate,

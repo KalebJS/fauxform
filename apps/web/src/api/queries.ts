@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
 import type { Job, ManifestRecord, PiiQueueRow } from "@/api/types";
+import { entityKeys } from "@/lib/config";
 
 export function usePdfs(dir?: string, config?: string) {
   return useQuery({
@@ -31,6 +32,23 @@ export function usePiiQueue(out?: string) {
     queryKey: ["pii-queue", out ?? ""],
     queryFn: () => api.piiQueue(out as string),
     enabled: Boolean(out),
+  });
+}
+
+/**
+ * Entity keys already accepted into a config file.
+ *
+ * The review queue can span several run configs, so this reads the requested
+ * path through the side-effect-free GET /api/config route. Callers compare it
+ * with the active config path and use the in-memory keys when they match.
+ */
+export function useConfigEntityKeys(path?: string | null) {
+  return useQuery({
+    queryKey: ["config-entity-keys", path ?? ""],
+    queryFn: () => api.config(path as string),
+    enabled: Boolean(path),
+    retry: false,
+    select: (response) => entityKeys(response),
   });
 }
 

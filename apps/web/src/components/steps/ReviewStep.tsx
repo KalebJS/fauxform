@@ -18,6 +18,7 @@ import {
   Input,
   Spinner,
 } from "@/components/ui";
+import { fieldEntityKeys } from "@/lib/config";
 import { manifestRecords } from "@/lib/manifest";
 import { getLastOut, recentOuts, rememberOut } from "@/lib/storage";
 import { useConfig } from "@/state/config";
@@ -42,6 +43,7 @@ export function ReviewStep() {
   const manifest = useManifest(effectiveOut || undefined);
   const piiQueue = usePiiQueue(effectiveOut || undefined);
   const records = manifestRecords(manifest.data);
+  const activeEntityKeys = fieldEntityKeys(config.fields);
   const mode = search.mode ?? "fields";
   const docIndex = Math.max(0, Math.min(search.doc ?? 0, Math.max(0, records.length - 1)));
 
@@ -228,12 +230,16 @@ export function ReviewStep() {
                   : null
               }
               activeConfigPath={config.configPath}
+              activeEntityKeys={activeEntityKeys}
               dirty={config.dirty}
               onAccepted={async () => {
                 await Promise.all([
                   manifest.refetch(),
                   piiQueue.refetch(),
                   queryClient.invalidateQueries({ queryKey: ["manifest"] }),
+                  queryClient.invalidateQueries({
+                    queryKey: ["config-entity-keys"],
+                  }),
                   // Accepted candidates were written to the config on disk.
                   // Reload so a later Save cannot overwrite them with stale
                   // in-memory fields. A dirty config is blocked earlier when

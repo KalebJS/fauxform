@@ -15,6 +15,7 @@ type PiiPanelProps = {
   page: number;
   pageType?: string;
   pii?: PiiConfig;
+  entityKeys?: string[];
   dirty?: boolean;
   onAccepted: () => Promise<void> | void;
 };
@@ -25,6 +26,7 @@ export function PiiPanel({
   page,
   pageType,
   pii,
+  entityKeys = [],
   dirty = false,
   onAccepted,
 }: PiiPanelProps) {
@@ -185,6 +187,7 @@ export function PiiPanel({
         entities={entities}
         pdf={pdf}
         configPath={configPath}
+        entityKeys={entityKeys}
         dirty={dirty}
         onAcceptedEntity={(entity, members) => {
           const accepted = new Set(members.map(piiCandidateKey));

@@ -4,13 +4,15 @@ import { toast } from "sonner";
 
 import { api } from "@/api/client";
 import type { PiiEntitySuggestion } from "@/api/types";
-import { Badge, Button, Checkbox, Input } from "@/components/ui";
+import { EntityKeyPicker } from "@/components/EntityKeyPicker";
+import { Badge, Button, Checkbox } from "@/components/ui";
 import { cropUrl } from "@/lib/urls";
 
 type EntitySuggestionsProps = {
   entities: PiiEntitySuggestion[];
   pdf: string;
   configPath: string | null;
+  entityKeys?: string[];
   dirty?: boolean;
   heading?: boolean;
   onAccepted: () => Promise<void> | void;
@@ -36,6 +38,7 @@ export function EntitySuggestions({
   entities,
   pdf,
   configPath,
+  entityKeys = [],
   dirty = false,
   heading = true,
   onAccepted,
@@ -137,14 +140,17 @@ export function EntitySuggestions({
               <span className="text-[10px] font-semibold uppercase tracking-wide text-muted">
                 Entity key
               </span>
-              <Input
-                className="h-7 w-40"
-                aria-label={`Entity key for ${entity.label}`}
+              <EntityKeyPicker
+                ariaLabel={`Entity key for ${entity.label}`}
+                newAriaLabel={`New entity key for ${entity.label}`}
                 value={key}
-                onChange={(event) =>
-                  setKeys((previous) => ({ ...previous, [index]: event.target.value }))
+                existingKeys={entityKeys}
+                selectClassName="h-7 w-40"
+                inputClassName="h-7 w-40"
+                placeholder="new entity key"
+                onChange={(next) =>
+                  setKeys((previous) => ({ ...previous, [index]: next }))
                 }
-                spellCheck={false}
               />
               <Button
                 size="xs"
@@ -157,6 +163,11 @@ export function EntitySuggestions({
                 Accept entity
               </Button>
             </div>
+            {entityKeys.length ? (
+              <p className="mt-1 text-[10px] leading-4 text-muted">
+                Pick an accepted key to merge these candidates into that entity.
+              </p>
+            ) : null}
             <ul className="mt-2 grid gap-1">
               {entity.members.map((member, memberIndex) => {
                 const box = memberBox(member);

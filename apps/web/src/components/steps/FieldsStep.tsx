@@ -26,6 +26,7 @@ import {
 } from "@/components/ui";
 import { boxLabel } from "@/lib/coords";
 import {
+  fieldEntityKeys,
   fieldsForView,
   newField,
   referencePageFor,
@@ -295,7 +296,7 @@ export function FieldsStep() {
             <div className="max-h-[54%] min-h-[180px] shrink-0 overflow-auto border-t border-line">
               {selectedField ? (
                 <FieldEditor
-                  config={raw}
+                  config={{ ...raw, fields: config.fields }}
                   field={selectedField}
                   onChange={(patch) => config.updateField(config.selected, patch)}
                   onDuplicate={() => config.duplicateField(config.selected)}
@@ -317,6 +318,7 @@ export function FieldsStep() {
               page={referencePage}
               pageType={pageType}
               pii={raw?.pii}
+              entityKeys={fieldEntityKeys(config.fields)}
               dirty={config.dirty}
               onAccepted={config.reload}
             />
