@@ -306,10 +306,24 @@ def create_app(config_path: Path | None = None) -> FastAPI:
         raw_copy = dict(raw)
         for key in ("path", "valid", "validation_error"):
             raw_copy.pop(key, None)
-        for f in raw_copy.get("fields", []):
-            gen = f.get("generator")
+        fields = raw_copy.get("fields", [])
+        if not isinstance(fields, list):
+            return JSONResponse(
+                status_code=400,
+                content={"ok": False, "error": "fields must be a list"},
+            )
+        for index, field in enumerate(fields):
+            if not isinstance(field, dict):
+                return JSONResponse(
+                    status_code=400,
+                    content={
+                        "ok": False,
+                        "error": f"fields[{index}] must be an object",
+                    },
+                )
+            gen = field.get("generator")
             if isinstance(gen, str):
-                f["generator"] = {"type": gen}
+                field["generator"] = {"type": gen}
 
         tmp = target.parent / f".formmask-{target.name}.tmp"
         try:
@@ -430,11 +444,17 @@ def create_app(config_path: Path | None = None) -> FastAPI:
         if path.exists():
             try:
                 with open(path, "r", encoding="utf-8") as f:
-                    for line in f:
+                    for number, line in enumerate(f, start=1):
                         line = line.strip()
-                        if line:
-                            rows.append(json.loads(line))
-            except (OSError, json.JSONDecodeError) as exc:
+                        if not line:
+                            continue
+                        row = json.loads(line)
+                        if not isinstance(row, dict):
+                            raise ValueError(
+                                f"queue row {number} is not a JSON object"
+                            )
+                        rows.append(row)
+            except (OSError, json.JSONDecodeError, ValueError) as exc:
                 return JSONResponse(
                     status_code=400,
                     content={"ok": False, "error": f"invalid PII queue: {exc}"},
@@ -448,11 +468,31 @@ def create_app(config_path: Path | None = None) -> FastAPI:
                 seen: set[str] = set()
                 try:
                     for record in read_manifest(manifest_path):
-                        candidates = list(record.get("pii_candidates") or [])
+                        candidates = record.get("pii_candidates") or []
+                        if not isinstance(candidates, list):
+                            raise ValueError("manifest pii_candidates must be a list")
                         if not candidates:
-                            for page in record.get("pages") or []:
-                                candidates.extend(page.get("pii_candidates") or [])
+                            pages = record.get("pages")
+                            if pages is None:
+                                pages = []
+                            if not isinstance(pages, list):
+                                raise ValueError("manifest pages must be a list")
+                            for page in pages:
+                                if not isinstance(page, dict):
+                                    raise ValueError(
+                                        "manifest pages entries must be objects"
+                                    )
+                                page_candidates = page.get("pii_candidates") or []
+                                if not isinstance(page_candidates, list):
+                                    raise ValueError(
+                                        "manifest page pii_candidates must be a list"
+                                    )
+                                candidates.extend(page_candidates)
                         for candidate in candidates:
+                            if not isinstance(candidate, dict):
+                                raise ValueError(
+                                    "manifest PII candidates must be objects"
+                                )
                             row = {
                                 "input": record.get("input"),
                                 "input_path": record.get("input_path"),
@@ -506,8 +546,21 @@ def create_app(config_path: Path | None = None) -> FastAPI:
                 },
             )
         inputs = body.get("inputs", [])
+        if not isinstance(inputs, list):
+            return JSONResponse(
+                status_code=400,
+                content={"ok": False, "error": "inputs must be a list"},
+            )
         if not inputs:
             return JSONResponse(status_code=400, content={"ok": False, "error": "no inputs"})
+        if not all(isinstance(value, str) and value.strip() for value in inputs):
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "ok": False,
+                    "error": "inputs must contain non-empty path strings",
+                },
+            )
         seed = body.get("seed", 1)
         out = str(body.get("out") or "").strip() or "./out"
         out_root = Path(out)
