@@ -104,15 +104,16 @@ to the API). The end-to-end user workflow for both front ends is in
 
 | Step | Alpha coverage |
 |---|---|
-| Document | config path switch, reference PDF, page sizes/thumbnails |
-| Template | page types, editable OCR/rules/sequence/page-map, preprocess and PII policy |
+| Document | config path switch, new-project page types, reference PDF, page sizes/thumbnails |
+| Template | page types (read-only), editable OCR/rules/sequence/page-map, preprocess and PII policy |
 | Fields | draw/move/resize on a page type's reference page, `page_type` plus optional target `page` pin, generator options, PII scan/accept, save |
 | Run | input scan, test one/batch, poll, cancel, per-doc status |
 | Review | before/after crops with filters and reviewed state; full-page before/after with field overlays and page metrics |
 
-Two additive API routes support it: `GET /api/pdfinfo?pdf=` (page geometry) and
-`GET /api/config?path=` (side-effect-free read of a config). Saving posts the
-whole raw config to `POST /api/config`, which validates it, writes it, and
+These additive API routes support it: `GET /api/pdfinfo?pdf=` (page geometry),
+`GET /api/config?path=` (side-effect-free read of a config) and
+`POST /api/projects` (create a version 2 config with page types). Saving posts
+the whole raw config to `POST /api/config`, which validates it, writes it, and
 activates that path. The whole-payload save replaces edited
 `fields`/`recognition`/`preprocess` sections and preserves `reference.pages`,
 PII settings, anchors and unknown keys.

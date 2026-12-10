@@ -3,7 +3,8 @@
 Vite + React + TypeScript alpha of the planned formmask wizard. It talks to the
 local FastAPI backend and covers the first end-to-end loop:
 
-1. **Document** — open a config path, choose the reference PDF, inspect pages.
+1. **Document** — open a config path, or create a project by choosing the
+   reference PDF and its page types; then inspect pages.
 2. **Template** — page types and field counts, editable recognition settings,
    text rules, sequence, page-map overrides, preprocessing and PII policy
    (detector, language/model, threshold, run-time queue scanning).
@@ -77,18 +78,23 @@ All views are reloadable and shareable through search params:
 
 ## API additions
 
-The alpha added two additive routes to `apps/api`:
+The alpha added these routes to `apps/api`:
 
 - `GET /api/pdfinfo?pdf=` — page count, page sizes, rotation and labels.
 - `GET /api/config?path=` — read a specific config without changing the active
   path; the response includes `valid` and `validation_error`. Saving uses
   `POST /api/config`, which activates the saved path.
+- `POST /api/projects` — scaffold and activate a version 2 config from
+  `{pdf, name?, path?, dpi?, pages?}`, where `pages` maps page types to
+  reference pages.
 
 Everything else uses the existing `/api/config`, `/api/pdfs`, `/api/page`,
 `/api/crop`, `/api/run*`, `/api/manifest` and `/api/pii*` routes.
 
 ## Config semantics
 
+- New projects are always version 2 with `reference.pages`; a single-page form
+  is one `page_1` type.
 - Fields are saved with `page_type`; an explicit `page` is preserved as a
   target-page pin.
 - Saving sends the **whole raw config**, replacing only the sections the UI

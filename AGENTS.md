@@ -19,6 +19,7 @@ uv sync        # creates .venv, installs every workspace package plus dev tools
 - CLI, from the repo root: `.venv/bin/formmask {init,anchors,doctor,run,stage,pii,eval,review,serve}`
   or `.venv/bin/python -m formmask_cli ...`. `.venv/bin/python -m formmask ...`
   still works through the umbrella package.
+  `formmask init --page-type NAME=PAGE` (repeatable) declares page types; omit it for a single `page_1` type at `--page`.
   `doctor --config X --input FILE` prints registration quality and anchor scores without writing.
   `stage NAME --input FILE [--config X] [--page N] [--out DIR]` runs one pipeline stage and writes `<stage>_report.json`.
   `stage pii` and `pii --input` accept `--scan-source reference|target`; use `reference` when the input is the config's reference PDF so accepted fields are not pinned to a target page.

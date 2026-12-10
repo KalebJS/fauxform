@@ -350,7 +350,7 @@ scan and explicit-accept flow. The tab can also load a run's `pii_queue.jsonl`
 ## CLI
 
 ```
-formmask init    --pdf SAMPLE.pdf [--page 1] [--dpi 150] --out form.yaml
+formmask init    --pdf SAMPLE.pdf [--page 1] [--page-type NAME=PAGE ...] [--dpi 150] --out form.yaml
 formmask anchors --config form.yaml [--auto]
 formmask doctor  --config form.yaml --input FILE [--page N] [--page-map P=TYPE]
 formmask run     --config form.yaml --input DIR_OR_GLOB --out OUTDIR \
@@ -435,7 +435,7 @@ small JSON hint, not a page. The UI is the alpha React/Vite app in `apps/web`,
 which runs as a separate dev-server process and proxies `/api` to the backend.
 
 `apps/web` implements the wizard Document → Template → Fields → Run → Review,
-with page-type editing, new-project creation, PII acceptance, live
+with page-type field routing, new-project creation, PII acceptance, live
 batch polling, field-crop review and a full-page before/after inspector.
 
 ```bash
