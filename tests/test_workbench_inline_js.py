@@ -46,7 +46,7 @@ const { JSDOM } = require('jsdom');
 
 const html = fs.readFileSync(process.argv[2], 'utf8');
 const config = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
-const events = { posts: [], accepts: 0, piiScans: [] };
+const events = { posts: [], accepts: 0, acceptPayloads: [], piiScans: [] };
 let resolveSaved;
 const saved = new Promise((resolve) => { resolveSaved = resolve; });
 
@@ -65,8 +65,10 @@ const fetchStub = async (url, opts = {}) => {
     return { ok: true, json: async () => [] };
   }
   if (url.startsWith('/api/pii/accept')) {
+    const body = JSON.parse(opts.body);
     events.accepts += 1;
-    return { ok: true, json: async () => ({ ok: true, path: config.path, fields: [], skipped: [] }) };
+    events.acceptPayloads.push(body);
+    return { ok: true, json: async () => ({ ok: true, path: body.config, fields: [], skipped: [] }) };
   }
   if (url === '/api/pii' && method === 'POST') {
     events.piiScans.push(JSON.parse(opts.body));
@@ -137,9 +139,26 @@ const waitFor = async (fn, label) => {
   window.eval('acceptPii()');
   await new Promise((resolve) => setTimeout(resolve, 100));
   const toast = window.document.getElementById('toastarea').textContent;
+  const dirtyAccepts = events.accepts;
 
   window.eval('state.reference.pdf = "form.pdf"');
   await window.eval('scanPii()');
+
+  // Queue rows from different runs must be written back to their own
+  // configs, not all into the active config.
+  window.eval(`
+    markSaved();
+    state.piiSource = 'queue';
+    state.piiCandidates = [
+      { page: 1, text: 'a@b.c', pii_type: 'email', confidence: 0.9,
+        box_ref: [1, 2, 3, 4], config: '/tmp/a.yaml' },
+      { page: 1, text: 'd@e.f', pii_type: 'email', confidence: 0.9,
+        box_ref: [1, 2, 3, 4], config: '/tmp/b.yaml' },
+    ];
+    renderPii({ data: { page: 1 } });
+    document.querySelectorAll('.piicb').forEach((cb) => { cb.checked = true; });
+  `);
+  await window.eval('acceptPii()');
 
   window.eval('state.job = "job-1"');
   await window.eval('pollRun()');
@@ -150,8 +169,8 @@ const waitFor = async (fn, label) => {
     lastRunDir: window.eval('state.lastRunDir'),
   };
 
-  console.log(JSON.stringify({ payload, accepts: events.accepts, toast, poll,
-    piiScans: events.piiScans,
+  console.log(JSON.stringify({ payload, accepts: events.accepts, dirtyAccepts, toast, poll,
+    piiScans: events.piiScans, acceptPayloads: events.acceptPayloads,
     reviewKey: window.eval('reviewKey("out", {input: "a.pdf"}, {page: 2, name: "holder"})') }));
   window.close();
 })().catch((err) => {
@@ -238,7 +257,7 @@ def test_inline_defaults_do_not_rewrite_v1_page_or_dpi(tmp_path: Path) -> None:
 def test_inline_accept_pii_refuses_dirty_config(tmp_path: Path) -> None:
     result = _run_harness(tmp_path)
 
-    assert result["accepts"] == 0
+    assert result["dirtyAccepts"] == 0
     assert "save or discard config changes before accepting PII" in result["toast"]
 
 
@@ -249,6 +268,22 @@ def test_inline_pii_scan_uses_the_reference_frame(tmp_path: Path) -> None:
     assert result["piiScans"][0]["scan_source"] == "reference"
     assert result["piiScans"][0]["pdf"] == "form.pdf"
     assert result["piiScans"][0]["page"] == 1
+
+
+def test_inline_pii_accept_groups_candidates_by_config(tmp_path: Path) -> None:
+    result = _run_harness(tmp_path)
+
+    payloads = result["acceptPayloads"]
+    assert len(payloads) == 2
+    assert {payload["config"] for payload in payloads} == {
+        "/tmp/a.yaml",
+        "/tmp/b.yaml",
+    }
+    assert all(len(payload["candidates"]) == 1 for payload in payloads)
+    assert {payload["candidates"][0]["config"] for payload in payloads} == {
+        "/tmp/a.yaml",
+        "/tmp/b.yaml",
+    }
 
 
 def test_inline_poll_stops_on_needs_review(tmp_path: Path) -> None:

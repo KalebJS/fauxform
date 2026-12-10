@@ -778,16 +778,31 @@ async function acceptPii() {
   // Accepting writes the config on disk and reloads it; refuse while there
   // are unsaved edits so accepted fields cannot be overwritten.
   if (state.unsaved) { toast('save or discard config changes before accepting PII'); return; }
+  // Queue rows carry the config that produced them.  A root queue can mix
+  // runs and configs, so group before writing instead of assuming the active
+  // config owns every row.
+  const groups = new Map();
+  for (const candidate of selected) {
+    const config = candidate.config || state.configPath;
+    if (!config) { toast('open the config that produced the run before accepting PII'); return; }
+    const group = groups.get(config) || [];
+    group.push(candidate);
+    groups.set(config, group);
+  }
   try {
-    const r = await api('/api/pii/accept', {
-      method: 'POST',
-      headers: {'content-type': 'application/json'},
-      body: JSON.stringify({config: state.configPath || undefined, candidates: selected}),
-    });
-    const result = await r.json();
-    const added = (result.fields || []).length;
-    const skipped = (result.skipped || []).length;
-    toast(`accepted ${added} field(s)` + (skipped ? `, ${skipped} duplicate(s) skipped` : ''));
+    let added = 0;
+    let skipped = 0;
+    for (const [config, candidates] of groups) {
+      const r = await api('/api/pii/accept', {
+        method: 'POST',
+        headers: {'content-type': 'application/json'},
+        body: JSON.stringify({config, candidates}),
+      });
+      const result = await r.json();
+      added += (result.fields || []).length;
+      skipped += (result.skipped || []).length;
+    }
+    toast(`accepted ${added} field(s)` + (skipped ? `, ${skipped} duplicate(s) skipped` : '') + (groups.size > 1 ? ` into ${groups.size} configs` : ''));
     await loadConfig();
     if (state.piiSource === 'queue') {
       state.piiCandidates = state.piiCandidates.filter(c => !selected.includes(c));
