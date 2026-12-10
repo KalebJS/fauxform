@@ -736,8 +736,12 @@ def load_config(path: Path | str) -> Config:
     pdf = reference.get("pdf")
     if not isinstance(pdf, str) or not pdf.strip():
         raise ValueError("reference.pdf must be a non-empty string")
-    _require_positive_int(reference.get("dpi", 150), "reference.dpi")
-    _require_positive_int(reference.get("page", 1), "reference.page")
+    # Normalize integer-like strings/numbers so Config.reference_dpi and
+    # reference_page cannot fail on values the validator just accepted.
+    if "dpi" in reference:
+        reference["dpi"] = _require_positive_int(reference["dpi"], "reference.dpi")
+    if "page" in reference:
+        reference["page"] = _require_positive_int(reference["page"], "reference.page")
     defaults = raw.get("defaults", {})
     _validate_defaults(defaults)
     version = int(raw.get("version", 1))

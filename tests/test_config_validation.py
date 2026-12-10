@@ -76,6 +76,16 @@ def test_search_radius_and_margin_must_be_non_negative(tmp_path: Path) -> None:
         load_config(_write(tmp_path, payload))
 
 
+def test_numeric_string_reference_values_are_normalized(tmp_path: Path) -> None:
+    payload = _base()
+    payload["reference"] = {"pdf": "form.pdf", "page": "1.0", "dpi": "150.0"}
+
+    config = load_config(_write(tmp_path, payload))
+
+    assert config.reference_page == 1
+    assert config.reference_dpi == 150
+
+
 def test_recognition_confidence_must_be_between_zero_and_one(tmp_path: Path) -> None:
     payload = _base()
     payload["recognition"] = {"min_confidence": 1.5}
