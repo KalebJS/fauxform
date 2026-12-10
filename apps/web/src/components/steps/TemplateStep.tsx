@@ -13,6 +13,7 @@ import {
   Stat,
 } from "@/components/ui";
 import { basename } from "@/lib/format";
+import { isV2Config } from "@/lib/config";
 import { pageUrl } from "@/lib/urls";
 import { useConfig } from "@/state/config";
 
@@ -122,6 +123,7 @@ export function TemplateStep() {
         <div className="flex flex-col gap-3">
           <PreprocessEditor
             preprocess={config.raw.preprocess}
+            v2={isV2Config(config.raw)}
             onChange={config.updatePreprocess}
           />
 

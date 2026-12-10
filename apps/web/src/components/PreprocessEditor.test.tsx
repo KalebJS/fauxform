@@ -16,7 +16,7 @@ const preprocess: PreprocessConfig = {
 describe("PreprocessEditor", () => {
   it("edits crop, deskew, margin and rotation", () => {
     const onChange = vi.fn();
-    render(<PreprocessEditor preprocess={preprocess} onChange={onChange} />);
+    render(<PreprocessEditor preprocess={preprocess} v2 onChange={onChange} />);
 
     fireEvent.change(screen.getByLabelText("Crop mode"), {
       target: { value: "off" },
@@ -40,13 +40,20 @@ describe("PreprocessEditor", () => {
     expect(onChange).toHaveBeenLastCalledWith({ perspective: true });
   });
 
-  it("falls back to documented defaults when keys are absent", () => {
+  it("uses the v1 crop default when keys are absent", () => {
     const onChange = vi.fn();
-    render(<PreprocessEditor preprocess={undefined} onChange={onChange} />);
+    render(<PreprocessEditor preprocess={undefined} v2={false} onChange={onChange} />);
 
-    expect(screen.getByLabelText("Crop mode")).toHaveValue("content");
+    expect(screen.getByLabelText("Crop mode")).toHaveValue("off");
     expect(screen.getByLabelText("Deskew mode")).toHaveValue("straighten");
     expect(screen.getByLabelText("Margin in points")).toHaveValue(6);
     expect(screen.getByLabelText("Auto rotate")).toBeChecked();
+  });
+
+  it("uses the v2 crop default when keys are absent", () => {
+    const onChange = vi.fn();
+    render(<PreprocessEditor preprocess={undefined} v2 onChange={onChange} />);
+
+    expect(screen.getByLabelText("Crop mode")).toHaveValue("content");
   });
 });
