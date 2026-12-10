@@ -39,7 +39,7 @@
 ## Known limitations
 
 - Anchor search is NCC-based and is not rotation/scale invariant; large skews may fall back to the nominal box.
-- The inline workbench is a hand-written FastAPI + vanilla JS UI with no build step or CDN assets. The alpha React app in `apps/web` is a separate Vite dev-server process; the inline pages remain the fallback.
+- The API is backend-only: `GET /` returns a JSON hint and no page. The React app in `apps/web` is the only UI and runs as a separate Vite dev-server process; it needs no CDN assets.
 - Registration is computed per target page against the reference page for its recognized page type. v1 configs use `reference.page`; v2 configs use `reference.pages`.
 - Page recognition runs a whole-document cascade: page-map override, text rules, sequence alignment (repeats anywhere, optional entries), the v1 single-template fallback, then ORB layout similarity for unresolved pages. Image-only pages work with OCR (`tesseract`/`rapidocr` extras) or a declared sequence; layout fallback compares normalized page rasters against raw reference pages and is never used to overrule a confident rule or sequence placement.
 - OCR `auto` uses the native text layer when it has at least `ocr_min_chars` characters; otherwise it tries Tesseract, then RapidOCR, then falls back to native text with a warning. OCR boxes are in the normalized page frame when preprocessing is enabled.
@@ -97,8 +97,8 @@ font size into the raster text measurement. That path kept the rotated centre bu
   page rotated `+3°` estimates about `-3°`, exactly what
   `PageTransform.deskew_deg` expects.
 - **Preview mapping.** Field rows carry `box_source` (raw input) and `box_target`
-  (normalized output). `review.html` and the workbench review crops use the
-  matching box for each side.
+  (normalized output). `review.html` and the SPA review crops use the matching
+  box for each side.
 
 ## Known issues after the deskew work
 
@@ -111,5 +111,5 @@ font size into the raster text measurement. That path kept the rotated centre bu
   inlier ratio plus a warning.
 - Repeated page types share one document value cache, so fields with the same name
   or `generator.key` receive the same replacement value on every occurrence.
-- The inline workbench is v1-only for field editing. It preserves the raw config and v1 anchors when saving, and blocks Save for v2 configs; use the React UI for v2 page types and pins.
+- The SPA is the only field editor. It preserves the raw config and v1 anchors when saving v1, and supports v2 page types and pins.
 - Verification now fails on output page-count drift, missing output pages, out-of-range requested pages, field boxes outside the page, surviving form widgets, and unchanged visible ink in raster/image-backed field boxes.

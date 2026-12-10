@@ -37,23 +37,6 @@ def _config(tmp_path: Path, pdf: Path) -> Path:
     return path
 
 
-def test_workbench_exposes_pii_review_controls() -> None:
-    html = TestClient(create_app(None)).get("/").text
-    for required in (
-        'id="tab-pii"',
-        'id="piidetector"',
-        'id="piiscan"',
-        'id="piiqueue"',
-        'id="piiloadqueue"',
-        'id="piitable"',
-        'id="piiaccept"',
-    ):
-        assert required in html
-    assert "/api/pii" in html
-    assert "http://" not in html
-    assert "https://" not in html
-
-
 def test_api_pii_scan_and_accept(tmp_path: Path, samples: Path) -> None:
     pdf = samples / "form4471c.pdf"
     config_path = _config(tmp_path, pdf)

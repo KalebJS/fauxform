@@ -56,21 +56,3 @@ def test_api_config_writes_and_round_trips(tmp_path: Path) -> None:
     assert cfg.fields[0].box == [220.0, 186.0, 420.0, 204.0]
     assert cfg.fields[0].name == "x"
 
-
-def test_index_image_fills_pane_no_fixed_width(samples: Path) -> None:
-    app = create_app(None)
-    client = TestClient(app)
-    r = client.get("/")
-    assert r.status_code == 200
-    html = r.text
-
-    # Controls column is fixed at 280 px.
-    assert '#right { width: 280px;' in html
-    # Image fills its pane and is not constrained by object-fit / max-height.
-    assert '#img { display: block; user-select: none; width: 100%; height: auto; }' in html
-    assert 'object-fit' not in html
-    # The generated <img> element itself carries no fixed pixel width.
-    assert 'id="img"' in html
-    img_tag = html[html.index('<img id="img"'):html.index('>', html.index('<img id="img"')) + 1]
-    assert 'px' not in img_tag
-    assert 'width:' not in img_tag

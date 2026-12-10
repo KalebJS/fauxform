@@ -1,4 +1,4 @@
-"""Tests for the formmask workbench UI and API."""
+"""Tests for the formmask API."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ import time
 from pathlib import Path
 
 import pymupdf
-import pytest
 import yaml
 from fastapi.testclient import TestClient
 
@@ -21,29 +20,14 @@ def _make_text_pdf(path: Path, text: str = "Alice Smith") -> None:
     doc.close()
 
 
-def test_index_returns_workbench_html() -> None:
-    app = create_app(None)
-    client = TestClient(app)
+def test_index_reports_api_only_service() -> None:
+    client = TestClient(create_app(None))
     r = client.get("/")
     assert r.status_code == 200
-    html = r.text
-    for required in (
-        'id="doc"',
-        'id="canvas"',
-        'id="tab-fields"',
-        'id="tab-run"',
-        'id="tab-review"',
-        'id="newbtn"',
-        'id="newdialog"',
-        'id="runbtn"',
-        'id="allowunrecognized"',
-        'id="requireregistration"',
-        'id="requirepagetypes"',
-        'id="reviewtable"',
-    ):
-        assert required in html
-    assert "http://" not in html
-    assert "https://" not in html
+    body = r.json()
+    assert body["ok"] is True
+    assert body["service"] == "formmask-api"
+    assert "apps/web" in body["ui"]
 
 
 def test_api_pdfs_excludes_masked(tmp_path: Path) -> None:
@@ -335,7 +319,6 @@ def test_removed_pipeline_and_stage_routes_are_gone() -> None:
     assert client.get("/pipeline").status_code == 404
     assert client.get("/api/stages").status_code == 404
     assert client.post("/api/stage/inspect", json={}).status_code == 404
-    assert 'href="/pipeline"' not in client.get("/").text
 
 
 def test_coordinate_conversion_round_trips_within_half_point() -> None:
@@ -384,37 +367,6 @@ def test_api_run_rejects_empty_fields(tmp_path: Path) -> None:
     r = client.post("/api/run", json={"inputs": [str(pdf)], "seed": 1, "out": str(tmp_path / "out")})
     assert r.status_code == 400
     assert r.json().get("ok") is False
-
-
-def test_served_javascript_parses(tmp_path: Path) -> None:
-    """The UI is one inline script; a syntax error leaves every button dead.
-
-    This exact failure shipped once: an over-escaped regex produced a broken
-    literal, every pytest test passed because they only inspected HTML ids,
-    and the page rendered with no working JS at all.
-    """
-    import shutil
-    import subprocess
-
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("node not installed")
-
-    client = TestClient(create_app(None))
-    html = client.get("/").text
-    script = html.split("<script>", 1)[1].rsplit("</script>", 1)[0]
-    js = tmp_path / "workbench.js"
-    js.write_text(script, encoding="utf-8")
-    proc = subprocess.run([node, "--check", str(js)], capture_output=True, text=True)
-    assert proc.returncode == 0, proc.stderr[:2000]
-
-
-def test_workbench_script_handles_cancel_and_sort_selection() -> None:
-    html = TestClient(create_app(None)).get("/").text
-
-    assert "addEventListener('pointercancel'" in html
-    assert "state.fields[state.selected].box = [...startBox];" in html
-    assert "state.selected = selected ? state.fields.indexOf(selected) : -1;" in html
 
 
 def test_manifest_records_absolute_input_path_and_crop_loads(tmp_path: Path) -> None:
@@ -469,13 +421,6 @@ def test_manifest_records_absolute_input_path_and_crop_loads(tmp_path: Path) -> 
     assert crop.status_code == 200
     assert crop.headers["content-type"] == "image/png"
     assert crop.content[:4] == b"\x89PNG"
-
-
-def test_inline_workbench_carries_raw_config_and_blocks_v2_save() -> None:
-    html = TestClient(create_app(None)).get("/").text
-    assert "state.rawConfig" in html
-    assert "state.isV2" in html
-    assert 'id="v2note"' in html
 
 
 def test_api_config_post_preserves_v2_keys(tmp_path: Path) -> None:
@@ -583,19 +528,3 @@ def test_v2_reference_change_saves_and_validates(tmp_path: Path) -> None:
     assert loaded["reference"]["pdf"] == str(replacement)
     assert loaded["reference"]["pages"] == {"summary": 1, "detail": 2}
     assert loaded["fields"][0]["page_type"] == "summary"
-
-
-def test_inline_pii_accept_guards_unsaved_config() -> None:
-    html = TestClient(create_app(None)).get("/").text
-    assert "save or discard config changes before accepting PII" in html
-    assert "state.unsaved" in html
-
-
-def test_inline_annotator_is_pinned_to_the_reference_page() -> None:
-    html = TestClient(create_app(None)).get("/").text
-    assert "state.reference.page = state.page" not in html
-    assert (
-        'id="pageinput" type="number" value="1" min="1" disabled'
-        in html
-    )
-    assert "state.page = state.reference.page || 1" in html

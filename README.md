@@ -14,7 +14,7 @@ package under `packages/`; deployable apps live under `apps/`.
 
 ```
 apps/
-  api/                      formmask-api     FastAPI backend + inline workbench fallback
+  api/                      formmask-api     FastAPI backend (API-only; UI is apps/web)
   web/                      formmask-web     alpha React/Vite SPA
 packages/
   formmask-core/            config, PDF rendering, geometry, manifest, stage contracts
@@ -78,9 +78,10 @@ uv pip install -e 'packages/formmask-pii[presidio]'    # + local spaCy model
 # 1. a template from one representative document
 uv run formmask init --pdf ~/docs/acct/one.pdf --out ~/docs/acct/acct.yaml
 
-# 2. draw the fields
+# 2. draw the fields in the alpha SPA (terminal 1: API, terminal 2: Vite)
 uv run formmask serve --config ~/docs/acct/acct.yaml --port 8765
-#    ssh -L 8765:localhost:8765 coruscant  ->  http://localhost:8765
+npm --prefix apps/web run dev        # http://127.0.0.1:5173
+#    ssh -L 5173:localhost:5173 -L 8765:localhost:8765 coruscant
 
 # 3. smoke-test one file
 uv run formmask doctor --config ~/docs/acct/acct.yaml --input ~/docs/acct/one.pdf
@@ -93,8 +94,8 @@ uv run formmask run --config ~/docs/acct/acct.yaml \
 ```
 
 `formmask init` is optional for the UI. Start `uv run formmask serve` without
-`--config` and click **New project** to create the YAML beside a chosen PDF; the
-same flow is in the alpha React UI.
+`--config` and click **New project** in the SPA to create the YAML beside a
+chosen PDF.
 
 Output: `<name>.masked.pdf` per input, `manifest.jsonl`, `review.html`.
 Version 2 configs normalize pages by default (orientation, optional perspective
@@ -160,7 +161,7 @@ and raster deskew still apply.
    surviving widgets fail verification.
 7. **Manifest v2** — one JSONL record per document with a `pages` array,
    per-page preprocess/recognition/registration/verification, flattened fields
-   for review/workbench compatibility, boxes in PDF points, old/new values,
+   for review compatibility, boxes in PDF points, old/new values,
    anchor scores, deskew angle and warnings (`formmask-pipeline`). Field rows
    carry `box_ref` (reference), `box_target` (normalized output) and
    `box_source` (raw input page) so previews can crop both PDFs correctly.
@@ -317,7 +318,7 @@ formmask pii --config form.yaml --queue out/pii_queue.jsonl --accept 1,3
 The CLI writes the queue directly under `--out`. API runs write each job to
 `<out>/<job_id>/`, so their queue is `<out>/<job_id>/pii_queue.jsonl`; pass that
 job directory as `?out=DIR`. `GET /api/pii/queue?out=DIR` returns the rows for
-the workbench/SPA, and `POST /api/pii/accept` accepts selected rows as fields.
+the SPA, and `POST /api/pii/accept` accepts selected rows as fields.
 
 Candidates carry three boxes in PDF points: `box_source` (raw input),
 `box_target` (normalized page) and `box_ref` (reference page). Only `box_ref`
@@ -333,10 +334,9 @@ uv pip install -e 'packages/formmask-pii[presidio]'
 python -m spacy download en_core_web_lg
 ```
 
-The workbench PII tab and `POST /api/pii` / `POST /api/pii/accept` expose the
-same scan and explicit-accept flow. The tab can also load a run's
-`pii_queue.jsonl` (for API jobs, from `<out>/<job_id>/`), matching the SPA review
-tab and the CLI `--queue` path.
+The SPA PII tab and `POST /api/pii` / `POST /api/pii/accept` expose the same
+scan and explicit-accept flow. The tab can also load a run's `pii_queue.jsonl`
+(for API jobs, from `<out>/<job_id>/`), matching the CLI `--queue` path.
 
 ## CLI
 
@@ -411,7 +411,7 @@ verification.
 Labeled page-type and field-box scoring is deferred until real labeled fixtures
 exist; the aggregation path stays deliberately narrow.
 
-## API and workbench
+## API and UI
 
 The FastAPI backend is `formmask-api`:
 
@@ -421,34 +421,19 @@ uv run formmask-api --config examples/form4471c.yaml --port 8765
 uv run formmask serve --config examples/form4471c.yaml --port 8765
 ```
 
-It binds `127.0.0.1` only. The inline workbench is a single-page vanilla JS UI
-served inline (no CDN, no build step, no static directory). It covers:
+It binds `127.0.0.1` only and serves **API routes only**: `GET /` returns a
+small JSON hint, not a page. The UI is the alpha React/Vite app in `apps/web`,
+which runs as a separate dev-server process and proxies `/api` to the backend.
 
-- **New project** — pick a reference PDF, name the project and choose where the
-  v1 YAML is written (beside the PDF by default). No existing config is needed.
-- **Fields** — draw / move / resize boxes on the rendered page, edit name, kind,
-  generator and options, save to YAML (`Ctrl/Cmd+S`).
-- **Run** — pick inputs, seed and output dir, watch the batch complete document
-  by document.
-- **Review** — full-width table of before/after crops with per-field checkboxes
-  and a reviewed counter.
-- **PII** — scan the current page with regex or optional Presidio, or load a
-  run's `pii_queue.jsonl` (API jobs keep it in `<out>/<job_id>/`); inspect
-  candidate crops and explicitly accept selected candidates into the config.
-
-### Alpha React UI
-
-`apps/web` contains the first React/Vite implementation of the planned wizard:
-Document → Template → Fields → Run → Review, with v1 and v2 page-type editing,
-PII acceptance, live batch polling, field-crop review and a full-page
-before/after inspector. It is a dev-server app for now; the inline workbench
-remains the fallback.
+`apps/web` implements the wizard Document → Template → Fields → Run → Review,
+with v1 and v2 page-type editing, new-project creation, PII acceptance, live
+batch polling, field-crop review and a full-page before/after inspector.
 
 ```bash
-# Terminal 1
+# Terminal 1 — backend
 uv run formmask serve --config examples/form4471c.yaml --port 8765
 
-# Terminal 2
+# Terminal 2 — UI
 npm --prefix apps/web install
 npm --prefix apps/web run dev
 # open http://127.0.0.1:5173
@@ -457,6 +442,20 @@ npm --prefix apps/web run dev
 Vite proxies `/api` to port 8765. Override with
 `VITE_API_TARGET=http://127.0.0.1:8766`. See `apps/web/README.md` for routes,
 commands and the alpha scope.
+
+The SPA covers the editor workflow:
+
+- **New project** — pick a reference PDF, name the project and choose where the
+  v1 YAML is written (beside the PDF by default). No existing config is needed.
+- **Template / Fields** — draw / move / resize boxes on the rendered page, edit
+  name, kind, generator and options, save to YAML.
+- **Run** — pick inputs, seed and output dir, watch the batch complete document
+  by document.
+- **Review** — full-width table of before/after crops with per-field checkboxes
+  and a reviewed counter.
+- **PII** — scan the current page with regex or optional Presidio, or load a
+  run's `pii_queue.jsonl` (API jobs keep it in `<out>/<job_id>/`); inspect
+  candidate crops and explicitly accept selected candidates into the config.
 
 To exercise the v2 routing immediately (from the repo root):
 
@@ -528,7 +527,7 @@ stronger isolation is required.
 
 `pages` is the authoritative per-page record. The top-level `fields`,
 `registration`, `deskew`, `sanitize`, `pii_candidates`, `verify` and `warnings`
-keys are compatibility views used by `review.html` and the workbench; `fields`
+keys are compatibility views used by `review.html` and the SPA; `fields`
 is the flattened per-page list. Boxes are PDF points; for a model working in
 pixels, `px = pt * dpi / 72`.
 
@@ -557,8 +556,7 @@ deskew at 3° (straighten / rotate-back / off), end-to-end page crop on text and
 raster pages, quarter-turn orientation correction, config v2 parsing, multi-page
 routing/repeated page types/mixed text+raster order, per-page manifest
 verification, hybrid scan patch verification, AcroForm widget removal, page-count
-and out-of-range verification failures, stage mask/verify/preprocess, and that
-the served inline JS actually parses (`node --check`).
+and out-of-range verification failures, and stage mask/verify/preprocess.
 
 The target architecture and remaining pipeline phases are in
 `docs/architecture.md`.
@@ -594,7 +592,6 @@ See `docs/NOTES.md`. The ones that matter in practice:
   widget. The masked PDF is not an interactive form.
 - Field boxes that fall completely outside the target page fail verification
   instead of reporting a successful no-op.
-- The inline workbench field editor is single-page and v1-only. It preserves the
-  raw config and anchors when saving v1, and blocks Save for v2 configs. Use the
-  alpha React UI in `apps/web` for v2 page-type editing; the inline UI remains
-  the fallback.
+- The API is backend-only; `GET /` returns a JSON hint, not a page. Run
+  `npm --prefix apps/web run dev` for the UI. `formmask serve` alone does not
+  give you an editor.

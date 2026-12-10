@@ -96,9 +96,10 @@ Every stage can write `<stage>_report.json` into the output directory.
 
 ## Alpha React UI
 
-`apps/web` is the first React/Vite implementation of the planned wizard. It is a
-dev-server app for now (Vite on `127.0.0.1:5173`, `/api` proxied to the FastAPI
-process); the inline workbench at `/` remains the fallback.
+`apps/web` is the React/Vite implementation of the planned wizard and the only
+UI. The FastAPI process is API-only (`GET /` returns a JSON hint), so the SPA
+runs as a separate dev-server process (Vite on `127.0.0.1:5173`, `/api` proxied
+to the API).
 
 | Step | Alpha coverage |
 |---|---|
@@ -301,7 +302,7 @@ re-registered without the crop so a blank field is never trimmed away.
 `pages` is the authoritative per-page record. The top-level `fields`,
 `registration`, `deskew`, `sanitize`, `pii_candidates`, `verify` and `warnings`
 keys remain for
-review, workbench and legacy consumers; `fields` is the flattened page field
+review and legacy consumers; `fields` is the flattened page field
 list. Every page, including unmatched and no-field pages, gets a record and is
 normalized in the output. Field rows also carry `box_source` (the raw input
 page region used for before-crops), while `box_target` is the normalized output
@@ -339,15 +340,15 @@ value is masked only where it was found; on v2, delete `page` to opt into
 applying the field to every target page of its `page_type`. Detection counts
 duplicate spans in document order, so two identical values map to two word
 boxes instead of collapsing onto the first. Acceptance is explicit through
-`formmask pii --accept`, `POST /api/pii/accept`, or the workbench PII tab; PII
-is never auto-applied during a batch run.
+`formmask pii --accept`, `POST /api/pii/accept`, or the SPA PII tab; PII is
+never auto-applied during a batch run.
 
 With `pii.scan_on_run: true`, `run` scans each page after recognition and
 writes candidates to `<out>/pii_queue.jsonl` and the manifest. The queue is
 advisory: `formmask pii --queue <out>/pii_queue.jsonl --accept ...` applies
 selected rows without rescanning. API runs write each job under
 `<out>/<job_id>/`, so their queue is `<out>/<job_id>/pii_queue.jsonl`;
-`GET /api/pii/queue?out=<out>/<job_id>` returns it to the workbench/SPA.
+`GET /api/pii/queue?out=<out>/<job_id>` returns it to the SPA.
 
 ## Feature roadmap
 
@@ -362,10 +363,11 @@ selected rows without rescanning. API runs write each job under
    `verify` stages, per-page `doctor`/`anchors`.
 5. **OCR/PII** — ✅ done: native/Tesseract/RapidOCR policy, recognition wiring,
    OCR box mapping, optional Presidio, and the accepted-candidate → field
-   workflow in the CLI, API and workbench.
+   workflow in the CLI, API and SPA.
 6. **React UI** — ✅ alpha landed in `apps/web`: document/template/fields/run/review,
    v1+v2 field editing, PII acceptance, full-page before/after viewer and
-   field-crop review. Production static serving is deferred.
+   field-crop review. The inline workbench was removed; the API is backend-only
+   and the SPA runs on Vite. Production static serving is deferred.
 7. **Evaluation harness** — ✅ stage-report and run-manifest aggregation.
    Labeled page-type and field/box scoring is deferred until real labeled
    fixtures exist.

@@ -1,4 +1,4 @@
-"""FastAPI workbench and batch API for formmask."""
+"""FastAPI backend and batch API for formmask."""
 
 from __future__ import annotations
 

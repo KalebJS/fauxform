@@ -1,6 +1,6 @@
 # formmask-api
 
-FastAPI backend for the local workbench and batch runs.
+FastAPI backend for the alpha SPA and batch runs.
 
 ```bash
 formmask-api --config examples/form4471c.yaml --port 8765
@@ -10,9 +10,10 @@ python -m formmask_api --config examples/form4471c.yaml
 
 The API binds a loopback address only; `--host` rejects anything else because
 the routes expose unauthenticated local-path reads and writes. `app.py` contains
-the routes, `ui.py` holds the inline workbench fallback, and `jobs.py` holds
-background job state. The alpha React SPA in `apps/web` consumes the same
-`/api/*` routes; CORS is preconfigured for Vite on port 5173.
+the routes and `jobs.py` holds background job state. The app is API-only:
+`GET /` returns a small JSON hint rather than a page. The alpha React SPA in
+`apps/web` consumes the `/api/*` routes; CORS is preconfigured for Vite on port
+5173, so run `npm --prefix apps/web run dev` alongside it.
 
 ## Path and trust model
 
@@ -42,11 +43,11 @@ Alpha additions:
   that fall back to identity registration; `require_page_types` fails when a
   configured v2 page type is absent instead of leaving its unpinned fields
   unmasked with a warning. All three default to `false`, match the CLI flags of
-  the same name, and are exposed in the SPA and inline run forms. Each job writes
+  the same name, and are exposed in the SPA run form. Each job writes
   to `<out>/<job_id>/` and appends prefixed records to `<out>/manifest.jsonl`,
   so earlier runs and their masked PDFs are preserved. Jobs end as `done`,
   `verify-failed`, `needs-review` (some inputs errored), `cancelled` or `error`;
-  the SPA and inline workbench treat all of these as terminal.
+  the SPA treats all of these as terminal.
 
 PII routes:
 
@@ -64,6 +65,6 @@ PII routes:
   the queued candidates. For API jobs, pass the job directory (`<out>/<job_id>`),
   which is where a run with `pii.scan_on_run: true` writes the queue.
 
-The workbench PII tab uses these routes, including loading a run's queue;
+The SPA PII tab uses these routes, including loading a run's queue;
 candidates are never auto-accepted. The CLI `formmask stage` command runs the
 same `formmask_pipeline.registry` stages locally.

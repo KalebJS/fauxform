@@ -1,4 +1,4 @@
-"""Background batch job state for the workbench API."""
+"""Background batch job state for the API."""
 
 from __future__ import annotations
 

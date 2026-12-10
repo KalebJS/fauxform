@@ -1,4 +1,4 @@
-"""FastAPI workbench UI for formmask."""
+"""FastAPI backend for the formmask alpha SPA."""
 
 from __future__ import annotations
 
@@ -17,11 +17,10 @@ import pymupdf
 import yaml
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import JSONResponse, Response
 from PIL import Image
 
 from formmask_api.jobs import Job
-from formmask_api.ui import HTML
 from formmask_core import PipelineContext, __version__, build_config_scaffold
 from formmask_core.config import load_config, save_config
 from formmask_core.manifest import read_manifest, write_manifest
@@ -156,7 +155,7 @@ def create_app(config_path: Path | None = None) -> FastAPI:
     app = FastAPI(
         title="formmask API",
         version=__version__,
-        description="Local-first PDF masking workbench and batch API.",
+        description="Local-first PDF masking backend and batch API.",
     )
     app.state.config_path = config_path
     app.state.jobs: dict[str, Job] = {}
@@ -174,9 +173,14 @@ def create_app(config_path: Path | None = None) -> FastAPI:
     def all_exception_handler(request: Request, exc: Exception) -> JSONResponse:
         return JSONResponse(status_code=500, content={"ok": False, "error": str(exc)})
 
-    @app.get("/", response_class=HTMLResponse)
-    def index() -> str:
-        return HTML
+    @app.get("/")
+    def index() -> dict[str, Any]:
+        """This process is API-only; the UI is the alpha SPA on Vite."""
+        return {
+            "ok": True,
+            "service": "formmask-api",
+            "ui": "run `npm --prefix apps/web run dev` for the alpha SPA",
+        }
 
     @app.get("/api/pdfs")
     def pdfs(

@@ -25,7 +25,7 @@ def main(argv: list[str] | None = None) -> int:
 
     parser = argparse.ArgumentParser(
         prog="formmask-api",
-        description="Run the local formmask FastAPI workbench.",
+        description="Run the local formmask FastAPI backend.",
     )
     parser.add_argument("--config", help="path to a template YAML")
     parser.add_argument(

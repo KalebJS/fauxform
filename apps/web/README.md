@@ -20,7 +20,8 @@ local FastAPI backend and covers the first end-to-end loop:
    JSON; PII queue tab that reads `pii_queue.jsonl`, filters candidates and
    accepts selected rows into the run config.
 
-The inline workbench at `/` remains available while the SPA is an alpha.
+This is the only UI. The FastAPI backend is API-only, so `GET /` returns a
+JSON hint rather than a page; the SPA is a separate Vite dev-server process.
 
 ## Run it
 
@@ -43,8 +44,8 @@ different port, set `VITE_API_TARGET`:
 VITE_API_TARGET=http://127.0.0.1:8766 npm --prefix apps/web run dev
 ```
 
-The built bundle is not served by FastAPI in this alpha; use the Vite dev
-server. `apps/web/dist` and `node_modules/` are ignored.
+The built bundle is not served by FastAPI; use the Vite dev server.
+`apps/web/dist` and `node_modules/` are ignored.
 
 ## Commands
 
@@ -104,8 +105,8 @@ Everything else uses the existing `/api/config`, `/api/pdfs`, `/api/page`,
 - No runtime network access, no CDN assets, no downloaded fonts. Icons are
   bundled from `lucide-react`; the UI uses the system font stack.
 - Page rendering and crops come from PyMuPDF through the local API.
-- No frontend build step is required by the inline workbench; the SPA is a
-  separate dev process.
+- No frontend build step is required by the API; the SPA is a separate dev
+  process.
 
 ## Testing
 
