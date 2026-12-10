@@ -3,7 +3,7 @@ import { ScanSearch, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
 import { api } from "@/api/client";
-import type { PiiCandidate } from "@/api/types";
+import type { PiiCandidate, PiiConfig } from "@/api/types";
 import { Badge, Button, Checkbox, EmptyState, Spinner } from "@/components/ui";
 import { cropUrl } from "@/lib/urls";
 
@@ -12,6 +12,7 @@ type PiiPanelProps = {
   pdf: string;
   page: number;
   pageType?: string;
+  pii?: PiiConfig;
   dirty?: boolean;
   onAccepted: () => Promise<void> | void;
 };
@@ -21,6 +22,7 @@ export function PiiPanel({
   pdf,
   page,
   pageType,
+  pii,
   dirty = false,
   onAccepted,
 }: PiiPanelProps) {
@@ -56,6 +58,14 @@ export function PiiPanel({
         pdf,
         page,
         page_type: pageType,
+        // Scan with the in-memory policy even when the config is dirty; the
+        // API would otherwise read the older settings from disk.
+        ...(pii?.detector ? { detector: pii.detector } : {}),
+        ...(pii?.language ? { language: pii.language } : {}),
+        ...(pii?.model ? { model: pii.model } : {}),
+        ...(pii?.min_confidence != null
+          ? { min_confidence: pii.min_confidence }
+          : {}),
         scan_source: "reference",
       });
       if (request !== scanSequence.current) return;

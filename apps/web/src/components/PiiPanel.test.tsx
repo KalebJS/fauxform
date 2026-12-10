@@ -71,6 +71,12 @@ describe("PiiPanel", () => {
         configPath="/tmp/config.yaml"
         pdf="/tmp/form.pdf"
         page={1}
+        pii={{
+          detector: "presidio",
+          language: "de",
+          model: "de_core_news_sm",
+          min_confidence: 0.8,
+        }}
         onAccepted={vi.fn()}
       />,
     );
@@ -83,6 +89,37 @@ describe("PiiPanel", () => {
         pdf: "/tmp/form.pdf",
         page: 1,
         page_type: undefined,
+        detector: "presidio",
+        language: "de",
+        model: "de_core_news_sm",
+        min_confidence: 0.8,
+        scan_source: "reference",
+      }),
+    );
+  });
+
+  it("sends the in-memory policy even when the config is dirty", async () => {
+    render(
+      <PiiPanel
+        configPath="/tmp/config.yaml"
+        pdf="/tmp/form.pdf"
+        page={1}
+        pii={{ detector: "regex", min_confidence: 0.4 }}
+        dirty
+        onAccepted={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Scan/ }));
+
+    await waitFor(() =>
+      expect(mockedPii).toHaveBeenCalledWith({
+        config: "/tmp/config.yaml",
+        pdf: "/tmp/form.pdf",
+        page: 1,
+        page_type: undefined,
+        detector: "regex",
+        min_confidence: 0.4,
         scan_source: "reference",
       }),
     );

@@ -325,6 +325,7 @@ export function FieldsStep() {
               pdf={referencePdf}
               page={referencePage}
               pageType={v2 ? pageType : undefined}
+              pii={raw?.pii}
               dirty={config.dirty}
               onAccepted={config.reload}
             />

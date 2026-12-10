@@ -281,6 +281,10 @@ export type PiiRequest = {
   pdf?: string;
   page?: number;
   page_type?: string;
+  detector?: string;
+  language?: string;
+  model?: string | null;
+  min_confidence?: number;
   scan_source?: "reference" | "target";
 };
 
