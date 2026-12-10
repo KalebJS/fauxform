@@ -46,6 +46,26 @@ def test_cli_dry_run(samples: Path, tmp_path: Path, capsys) -> None:
     assert not any(out.iterdir())
 
 
+def test_cli_init_creates_missing_parent_directories(
+    samples: Path, tmp_path: Path
+) -> None:
+    out = tmp_path / "missing" / "dir" / "config.yaml"
+
+    assert (
+        cli_main(
+            [
+                "init",
+                "--pdf",
+                str(samples / "form4471c.pdf"),
+                "--out",
+                str(out),
+            ]
+        )
+        == 0
+    )
+    assert out.exists()
+
+
 def test_cli_rejects_invalid_page_and_limit_bounds(
     samples: Path, tmp_path: Path, capsys
 ) -> None:
@@ -69,23 +89,25 @@ def test_cli_rejects_invalid_page_and_limit_bounds(
     assert not (tmp_path / "invalid.yaml").exists()
     assert "page must be >= 1" in capsys.readouterr().err
 
-    assert (
-        cli_main(
-            [
-                "run",
-                "--config",
-                str(cfg),
-                "--input",
-                str(samples / "form4471c.pdf"),
-                "--out",
-                str(out),
-                "--limit",
-                "-1",
-            ]
+    for limit in ("-1", "0"):
+        assert (
+            cli_main(
+                [
+                    "run",
+                    "--config",
+                    str(cfg),
+                    "--input",
+                    str(samples / "form4471c.pdf"),
+                    "--out",
+                    str(out),
+                    "--limit",
+                    limit,
+                ]
+            )
+            == 2
         )
-        == 2
-    )
-    assert "limit must be >= 0" in capsys.readouterr().err
+        assert "limit must be >= 1" in capsys.readouterr().err
+    assert not (out / "manifest.jsonl").exists()
 
     assert (
         cli_main(

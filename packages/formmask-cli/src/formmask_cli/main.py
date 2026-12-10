@@ -99,20 +99,35 @@ def cmd_init(args: argparse.Namespace) -> int:
         },
         "fields": [],
     }
-    with open(args.out, "w", encoding="utf-8") as f:
-        yaml.safe_dump(raw, f, default_flow_style=False, sort_keys=False)
-    print(f"wrote {args.out}")
+    out_path = Path(args.out)
+    try:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(out_path, "w", encoding="utf-8") as f:
+            yaml.safe_dump(raw, f, default_flow_style=False, sort_keys=False)
+    except OSError as exc:
+        print(f"error: cannot write {out_path}: {exc}", file=sys.stderr)
+        return 1
+    print(f"wrote {out_path}")
     return 0
 
 
 def cmd_anchors(args: argparse.Namespace) -> int:
     config = load_config(args.config)
     config_dir = Path(args.config).parent
-    configured_dirs = {
-        Path(field.anchor.patch).parent
-        for field in config.fields
-        if field.anchor is not None and field.anchor.patch
-    }
+    config_dir_resolved = config_dir.resolve()
+    configured_dirs: set[Path] = set()
+    for field in config.fields:
+        if field.anchor is None or not field.anchor.patch:
+            continue
+        patch = Path(field.anchor.patch)
+        if patch.is_absolute():
+            try:
+                patch = patch.resolve().relative_to(config_dir_resolved)
+            except ValueError:
+                # Do not copy an anchor outside the config tree into the
+                # generated relative patch paths.
+                continue
+        configured_dirs.add(patch.parent)
     # New --auto patches follow an existing configured directory when there is
     # exactly one; otherwise keep the historical anchors/ default.
     auto_dir = next(iter(configured_dirs)) if len(configured_dirs) == 1 else Path("anchors")
@@ -212,8 +227,8 @@ def cmd_anchors(args: argparse.Namespace) -> int:
 
 
 def cmd_run(args: argparse.Namespace) -> int:
-    if args.limit is not None and args.limit < 0:
-        print(f"error: limit must be >= 0, got {args.limit}", file=sys.stderr)
+    if args.limit is not None and args.limit < 1:
+        print(f"error: limit must be >= 1, got {args.limit}", file=sys.stderr)
         return 2
     config = load_config(args.config)
     try:

@@ -241,6 +241,26 @@ def test_review_fails_when_the_manifest_is_missing(tmp_path: Path, capsys) -> No
     assert not (out / "review.html").exists()
 
 
+def test_review_handles_malformed_field_containers(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    out.mkdir()
+    record = {
+        "input": "form.pdf",
+        "output": "form.masked.pdf",
+        "page_count": 1,
+        "fields": {"not": "a list"},
+        "verify": {"ok": False},
+    }
+    (out / "manifest.jsonl").write_text(json.dumps(record) + "\n", encoding="utf-8")
+
+    assert cli_main(["review", "--out", str(out)]) == 0
+    html = (out / "review.html").read_text(encoding="utf-8")
+
+    assert "Skipped 1 field(s)" in html
+    assert "manifest fields must be a list, got dict" in html
+    assert '<img class="crop"' not in html
+
+
 def test_review_skips_fields_outside_the_page_range(tmp_path: Path) -> None:
     import pymupdf
 

@@ -76,8 +76,20 @@ def generate_review(out_dir: Path, input_dir: Path | None = None) -> Path:
         input_is_output = not in_pdf.exists()
         if input_is_output:
             in_pdf = out_pdf
-        fields = rec.get("fields", [])
+        fields = rec.get("fields") or []
+        if not isinstance(fields, list):
+            skipped.append(
+                f"{input_name}: manifest fields must be a list, "
+                f"got {type(fields).__name__}"
+            )
+            continue
         for fld in fields:
+            if not isinstance(fld, dict):
+                skipped.append(
+                    f"{input_name}: field entries must be mappings, "
+                    f"got {type(fld).__name__}"
+                )
+                continue
             try:
                 page_number = int(fld.get("page", 1))
             except (TypeError, ValueError):
