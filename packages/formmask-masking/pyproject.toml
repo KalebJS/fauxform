@@ -7,7 +7,7 @@ name = "formmask-masking"
 version = "0.2.0"
 description = "Text-layer and raster masking engine for formmask"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
   "formmask-core",
   "formmask-generators",

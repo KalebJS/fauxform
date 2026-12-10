@@ -7,7 +7,7 @@ name = "formmask"
 version = "0.2.0"
 description = "Umbrella package for formmask: pipeline, API and CLI"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
   "formmask-api",
   "formmask-cli",

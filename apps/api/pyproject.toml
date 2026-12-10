@@ -7,7 +7,7 @@ name = "formmask-api"
 version = "0.2.0"
 description = "FastAPI backend and batch API for formmask"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
   "formmask-core",
   "formmask-pipeline",

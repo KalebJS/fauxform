@@ -7,7 +7,7 @@ name = "formmask-pii"
 version = "0.2.0"
 description = "PII detection, box mapping and field acceptance for formmask"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
   "formmask-core",
 ]

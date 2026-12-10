@@ -7,7 +7,7 @@ name = "formmask-pipeline"
 version = "0.2.0"
 description = "Batch orchestration and review artifacts for formmask"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
   "formmask-core",
   "formmask-entities",
