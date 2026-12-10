@@ -112,7 +112,10 @@ and raster deskew still apply.
    labels must match exactly. OCR runs when the native text layer is
    missing/short (`recognition.ocr: auto`), always, or never. Pages that cannot
    be matched are recorded in the manifest and still normalized like every
-   other page, but no fields are masked on them.
+   other page, but no fields are masked on them. When the config defines fields,
+   an unmatched page fails verification; pass `--allow-unrecognized` to accept
+   it. Identity-registration fallbacks fail under `--require-registration`, and
+   absent configured page types fail under `--require-page-types`.
 3. **Preprocessing** — each page gets a `PageTransform`:
    clockwise quarter-turn orientation (native text direction, or optional
    Tesseract OSD for image-only pages), opt-in perspective correction
@@ -266,8 +269,11 @@ fields:
 Fields apply to every target page recognized as their `page_type`; an explicit
 `page:` on a v2 field pins it to that target page. Pages with no matching type
 or no applicable fields are recorded and normalized, but no fields are masked.
-Fields shared by repeated page types reuse the same deterministic value for the
-document.
+An unmatched page fails verification when the config has fields unless
+`--allow-unrecognized` is passed. Unpinned fields whose page type is absent are
+left unmasked with a warning; pass `--require-page-types` to make that a
+verification failure. Fields shared by repeated page types reuse the same
+deterministic value for the document.
 
 Generators: `person_name`, `first_name`, `last_name`, `email`, `phone`,
 `digits`, `date`, `address`, `company`, `pick`, `constant`, `blank`,
@@ -336,7 +342,8 @@ formmask anchors --config form.yaml [--auto]
 formmask doctor  --config form.yaml --input FILE [--page N] [--page-map P=TYPE]
 formmask run     --config form.yaml --input DIR_OR_GLOB --out OUTDIR \
                  [--seed 1] [--limit N] [--dry-run] [--review] \
-                 [--page-map P=TYPE,...]
+                 [--page-map P=TYPE,...] [--allow-unrecognized] \
+                 [--require-registration] [--require-page-types]
 formmask stage   STAGE --config form.yaml --input FILE [--page N] [--out DIR] \
                  [--page-map P=TYPE,...] [--detector regex|presidio]
 formmask stage   verify --input FILE --out RUN_OUT [--page N] [--output PDF]
@@ -352,8 +359,11 @@ formmask serve   --config form.yaml [--port 8765]
 Use `uv run formmask ...`, `.venv/bin/formmask ...`, or
 `.venv/bin/python -m formmask_cli ...`. The umbrella package keeps
 `.venv/bin/python -m formmask ...` working. `formmask run` exits non-zero when a
-document fails verification (including page-count drift or out-of-page field
-boxes), even though the output PDF and manifest are still written.
+document fails verification (including page-count drift, out-of-page field
+boxes, and unmatched pages under the default strict policy), even though the
+output PDF and manifest are still written. `--allow-unrecognized`,
+`--require-registration` and `--require-page-types` relax or tighten the page
+policy per run.
 
 ## Stage harness
 

@@ -380,8 +380,9 @@ labels, sequence alignment and layout are explainable and fully offline.
 `formmask eval` reports run health, but labeled page-type feedback is deferred
 until real fixtures exist. Revisit a classifier only when labeled runs show
 unmatched pages with enough text that rules cannot distinguish; extend rules,
-sequence, bookmarks or `page_map` first. Unmatched warnings now point at those
-options.
+sequence, bookmarks or `page_map` first. Unmatched pages fail verification when
+the config has fields unless the caller passes `--allow-unrecognized`; add
+rules, a sequence, bookmarks or `page_map` instead of accepting them blindly.
 
 ## Independent testing and efficacy review
 
