@@ -19,8 +19,9 @@ _GENERATORS: dict[str, dict[str, Any]] = {
     "city": {"type": "city"},
     "state": {"type": "state"},
     "city_state_zip": {"type": "city_state_zip"},
-    "zip": {"type": "digits", "groups": [5], "separator": ""},
-    "apt": {"type": "pick", "choices": ["1A", "2B", "3C", "4D"]},
+    "zip": {"type": "zip"},
+    "apt": {"type": "apt"},
+    "street": {"type": "street"},
     "company": {"type": "company"},
 }
 

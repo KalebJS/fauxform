@@ -14,6 +14,7 @@ members = [
     "formmask-api",
     "formmask-cli",
     "formmask-core",
+    "formmask-entities",
     "formmask-generators",
     "formmask-masking",
     "formmask-ocr",
@@ -748,6 +749,17 @@ requires-dist = [
 ]
 
 [[package]]
+name = "formmask-entities"
+version = "0.2.0"
+source = { editable = "packages/formmask-entities" }
+dependencies = [
+    { name = "formmask-core" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "formmask-core", editable = "packages/formmask-core" }]
+
+[[package]]
 name = "formmask-generators"
 version = "0.2.0"
 source = { editable = "packages/formmask-generators" }
@@ -869,6 +881,7 @@ version = "0.2.0"
 source = { editable = "packages/formmask-pipeline" }
 dependencies = [
     { name = "formmask-core" },
+    { name = "formmask-entities" },
     { name = "formmask-masking" },
     { name = "formmask-ocr" },
     { name = "formmask-pages" },
@@ -887,6 +900,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "formmask-core", editable = "packages/formmask-core" },
+    { name = "formmask-entities", editable = "packages/formmask-entities" },
     { name = "formmask-masking", editable = "packages/formmask-masking" },
     { name = "formmask-ocr", editable = "packages/formmask-ocr" },
     { name = "formmask-pages", editable = "packages/formmask-pages" },

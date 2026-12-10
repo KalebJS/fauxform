@@ -127,5 +127,8 @@ original span size and baseline, and width fitting shrinks by at most 10%. Cover
   inlier ratio plus a warning.
 - Repeated page types share one document value cache, so fields with the same name
   or `generator.key` receive the same replacement value on every occurrence.
+  A key is an entity: keyed person/contact/address/date/signature generators
+  derive from one record, while unkeyed fields stay independent. PII scans
+  suggest entity keys for review but never apply them automatically.
 - The SPA is the only field editor. It preserves the raw config, anchors and page-type pins on save.
 - Verification now fails on output page-count drift, missing output pages, out-of-range requested pages, field boxes outside the page, surviving form widgets, and unchanged visible ink in raster/image-backed field boxes.

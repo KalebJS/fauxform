@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import string
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -21,15 +22,49 @@ GENERATORS = (
     "digits",
     "date",
     "address",
+    "street",
     "city",
     "state",
+    "zip",
     "city_state_zip",
+    "apt",
     "initial",
     "company",
+    "template",
     "pick",
     "constant",
     "blank",
     "signature_scribble",
+)
+
+# Keep in sync with formmask_generators.values.TEMPLATE_ATTRIBUTES.  The
+# generators package is a leaf, so the list is mirrored here rather than
+# importing across the boundary.
+TEMPLATE_ATTRIBUTES = frozenset(
+    {
+        "first",
+        "first_name",
+        "fname",
+        "last",
+        "last_name",
+        "lname",
+        "middle",
+        "middle_initial",
+        "mname",
+        "full_name",
+        "name",
+        "email",
+        "phone",
+        "address",
+        "street",
+        "city",
+        "state",
+        "zip",
+        "city_state_zip",
+        "company",
+        "apt",
+        "date",
+    }
 )
 
 
@@ -119,6 +154,47 @@ class FieldConfig:
         gtype = self.generator.get("type", "blank")
         if gtype not in GENERATORS:
             raise ValueError(f"Unknown generator {gtype!r} for field {self.name}")
+
+        raw_key = self.generator.get("key")
+        if raw_key is not None:
+            if not isinstance(raw_key, str):
+                raise ValueError(
+                    f"generator key for field {self.name} must be a string, "
+                    f"got {raw_key!r}"
+                )
+            key = raw_key.strip()
+            if key:
+                self.generator["key"] = key
+            else:
+                self.generator.pop("key", None)
+
+        if gtype == "template":
+            if not self.generator.get("key"):
+                raise ValueError(
+                    f"field {self.name} uses a template generator and must "
+                    "declare a non-empty generator.key entity"
+                )
+            template = self.generator.get("template")
+            if not isinstance(template, str) or not template.strip():
+                raise ValueError(
+                    f"template for field {self.name} must be a non-empty string"
+                )
+            try:
+                parsed = list(string.Formatter().parse(template))
+            except ValueError as exc:
+                raise ValueError(
+                    f"template for field {self.name} is malformed: {exc}"
+                ) from exc
+            for _, field_name, _, _ in parsed:
+                if field_name is None:
+                    continue
+                base = field_name.split("[", 1)[0].split(".", 1)[0]
+                if not base or base not in TEMPLATE_ATTRIBUTES:
+                    raise ValueError(
+                        f"template for field {self.name} references unknown "
+                        f"entity attribute {base!r}"
+                    )
+
         if len(self.box) != 4:
             raise ValueError(f"box must have 4 values, got {self.box!r}")
         try:
@@ -531,6 +607,31 @@ def _parse_field(
     )
 
 
+def _validate_entity_generators(fields: list[FieldConfig]) -> None:
+    """Reject keyed dates whose generation options disagree.
+
+    A keyed date is one canonical date per document.  If two date fields share
+    that key but ask for different age ranges, the result would depend on
+    processing order, so require one shared range.
+    """
+    keyed_dates: dict[str, tuple[int, int]] = {}
+    for field_config in fields:
+        key = field_config.generator.get("key")
+        if not key or field_config.generator.get("type") != "date":
+            continue
+        options = (
+            int(field_config.generator.get("min_age", 18)),
+            int(field_config.generator.get("max_age", 90)),
+        )
+        previous = keyed_dates.get(key)
+        if previous is not None and previous != options:
+            raise ValueError(
+                f"date fields sharing entity key {key!r} must use the same "
+                f"min_age/max_age, got {previous} and {options}"
+            )
+        keyed_dates[key] = options
+
+
 def _parse_recognition(
     raw: dict[str, Any],
     page_types: dict[str, int],
@@ -784,6 +885,7 @@ def load_config(path: Path | str) -> Config:
                 f"fields entries must be mappings, got {type(fd).__name__}"
             )
     fields = [_parse_field(fd, page_types, path.parent) for fd in raw_fields]
+    _validate_entity_generators(fields)
     recognition = _parse_recognition(_mapping_section(raw, "recognition"), page_types)
     preprocess = _parse_preprocess(
         _mapping_section(raw, "preprocess"), defaults

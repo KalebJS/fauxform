@@ -22,6 +22,15 @@ _CANDIDATE_KEYS = {
     "box_source",
     "box_ref",
     "scan_source",
+    "label",
+    "entity_key",
+    "entity_label",
+    "entity_kind",
+    "entity_role",
+    "entity_confidence",
+    "entity_reasons",
+    "field_kind",
+    "generator_type",
 }
 
 
@@ -68,15 +77,25 @@ def candidate_to_field(
             f"candidate {candidate.text!r} has no reference-page box; "
             "run PII detection with --config against a registerable page"
         )
+    if candidate.generator_type:
+        generator = {"type": candidate.generator_type}
+    else:
+        generator = generator_for_pii_type(candidate.pii_type)
+    entity_key = str(candidate.entity_key or "").strip()
+    if entity_key:
+        generator["key"] = entity_key
+    kind = candidate.field_kind or "text"
     row: dict[str, Any] = {
         "name": name,
-        "kind": "text",
+        "kind": kind,
         "box": box,
-        "generator": generator_for_pii_type(candidate.pii_type),
+        "generator": generator,
         "source": "auto_pii",
         "pii_type": candidate.pii_type,
         "confidence": float(candidate.confidence),
     }
+    if kind == "region":
+        row["erase_graphics"] = "bands"
     if candidate.page_type is None:
         raise ValueError(
             "a recognized page_type is required before a PII candidate can "
@@ -167,6 +186,19 @@ def accept_candidates(
         candidate = _as_candidate(value)
         if provided_names and index < len(provided_names):
             name = _unique_name(_slug(provided_names[index]), used_names)
+        elif candidate.entity_key:
+            if candidate.generator_type == "signature_scribble":
+                role = "signature"
+            else:
+                role = (
+                    candidate.entity_role
+                    or candidate.generator_type
+                    or candidate.pii_type
+                )
+            name = _unique_name(
+                _slug(f"{candidate.entity_key}_{role}"),
+                used_names,
+            )
         else:
             name = _unique_name(_slug(f"pii_{candidate.pii_type}"), used_names)
         row = candidate_to_field(candidate, name=name, config=config)

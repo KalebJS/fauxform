@@ -22,6 +22,7 @@ apps/
   web/                      formmask-web     alpha React/Vite SPA
 packages/
   formmask-core/            config, PDF rendering, geometry, manifest, stage contracts
+  formmask-entities/        advisory PII entity grouping for review
   formmask-generators/      deterministic fake values and signatures
   formmask-registration/    ORB registration + anchor search
   formmask-preprocess/      orientation, content crop, deskew, PageTransform
@@ -47,10 +48,11 @@ formmask-generators   (leaf)
 formmask-registration → core
 formmask-preprocess   → core
 formmask-ocr          → core
+formmask-entities     → core
 formmask-pii          → core
 formmask-pages        → core + registration
 formmask-masking      → core + generators + registration
-formmask-pipeline     → core + masking + preprocess + ocr + pages + pii
+formmask-pipeline     → core + entities + masking + preprocess + ocr + pages + pii
 formmask-api          → core + pipeline
 formmask-cli          → core + registration + pipeline + api
 ```
@@ -289,10 +291,34 @@ verification failure. Fields shared by repeated page types reuse the same
 deterministic value for the document.
 
 Generators: `person_name`, `first_name`, `last_name`, `email`, `phone`,
-`digits`, `date`, `address`, `city`, `state`, `city_state_zip`, `initial`,
-`company`, `pick`, `constant`, `blank`, `signature_scribble`. `separator: auto`
-/ `format: auto` copy the punctuation pattern from the original value. Fields
-sharing a `key` get consistent values within a document.
+`digits`, `date`, `address`, `street`, `city`, `state`, `zip`,
+`city_state_zip`, `apt`, `initial`, `company`, `template`, `pick`, `constant`,
+`blank`, `signature_scribble`. `separator: auto` / `format: auto` copy the
+punctuation pattern from the original value.
+
+A `key` is a document-scoped **entity key**. Fields sharing one keep first/last
+and full names, email, phone, address components, company, dates and keyed
+signatures consistent. Unkeyed fields stay independent. Dates render in each
+field's own `format`, so one keyed date can be `03/15/1985` in one box and
+`March 15, 1985` in another. `template` composes entity attributes:
+
+```yaml
+fields:
+  - name: employee_first_name
+    generator: {type: first_name, key: employee}
+  - name: rehire_first_name
+    generator: {type: first_name, key: employee}
+  - name: rehire_representative
+    generator:
+      type: template
+      key: employee
+      template: "{last}, {first} · {email}"
+```
+
+Template attributes include `first`, `last`, `middle`, `full_name`, `email`,
+`phone`, `address`, `street`, `city`, `state`, `zip`, `city_state_zip`,
+`company`, `apt` and `date` (supports normal format specs such as
+`{date:%m/%d/%Y}`).
 
 ## PII review
 
@@ -335,6 +361,16 @@ appended to the YAML with `source: auto_pii`, `pii_type`, `confidence` and a
 generator (`email`, `phone`, `digits`, `date`, …). Accepted target scans get a
 `page_type` and pin the detected `page`; reference scans fan out by page type.
 Nothing is accepted automatically.
+
+The `forms` detector also preserves the label that produced each candidate, and
+the scan assembles an advisory entity dictionary (`entities` in the stage
+result and manifest, plus `entity_key` annotations on queue rows). On the I-9
+fixture it proposes one `employee` spanning the employee and rehire pages, one
+`employer_rep` for both representative mentions, a separate `preparer`, a
+separate other-last-name entity, and date/organization groups. The SPA shows
+these as review cards; accepting an entity writes its candidates as fields with
+one shared `generator.key`. Suggested keys are editable and never applied until
+accepted.
 
 The default `forms` detector combines structured regexes with a form-label
 pass, so labels such as "Last Name", "Address", "City or Town", "ZIP Code" and

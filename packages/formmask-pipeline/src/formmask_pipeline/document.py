@@ -19,6 +19,7 @@ from formmask_core import (
     PipelineContext,
     StageError,
 )
+from formmask_entities import infer_entities
 from formmask_generators import ValueCache, seed_for
 from formmask_masking import (
     STRUCTURAL_STATUSES,
@@ -292,7 +293,25 @@ class DocumentPipeline:
         finally:
             reference_doc.close()
 
-        cache = ValueCache(seed_for(config.name, context.input_path.name, context.seed))
+        pii_candidates_flat = [
+            candidate
+            for page_candidates in pii_by_page.values()
+            for candidate in page_candidates
+        ]
+        pii_entities = infer_entities(
+            pii_candidates_flat,
+            existing_keys=(
+                field.generator.get("key")
+                for field in config.fields
+                if field.generator.get("key")
+            ),
+        )
+        pii_entity_rows = [entity.to_dict() for entity in pii_entities]
+
+        cache = ValueCache(
+            seed_for(config.name, context.input_path.name, context.seed),
+            field_generators=[field.generator for field in config.fields],
+        )
         recognized_page_types = {
             prepared.page: prepared.match.page_type for prepared in prepared_pages
         }
@@ -570,6 +589,7 @@ class DocumentPipeline:
             "fields": all_fields,
             "missing_fields": routing_rows,
             "pii_candidates": all_pii,
+            "entities": pii_entity_rows,
             "verify": report.summary,
             "warnings": warnings,
             "elapsed_s": round(time.perf_counter() - started, 2),

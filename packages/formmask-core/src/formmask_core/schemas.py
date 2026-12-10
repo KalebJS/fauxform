@@ -335,6 +335,15 @@ class PiiCandidate:
     box_source: list[float] = field(default_factory=list)
     box_ref: list[float] = field(default_factory=list)
     scan_source: str = "target"
+    label: str = ""
+    entity_key: str | None = None
+    entity_label: str | None = None
+    entity_kind: str | None = None
+    entity_role: str | None = None
+    entity_confidence: float | None = None
+    entity_reasons: list[str] = field(default_factory=list)
+    field_kind: str | None = None
+    generator_type: str | None = None
 
     def __post_init__(self) -> None:
         if self.scan_source not in ("reference", "target"):
@@ -360,4 +369,13 @@ class PiiCandidate:
             "box_ref": self.box_ref,
             "source": self.source,
             "scan_source": self.scan_source,
+            "label": self.label,
+            "entity_key": self.entity_key,
+            "entity_label": self.entity_label,
+            "entity_kind": self.entity_kind,
+            "entity_role": self.entity_role,
+            "entity_confidence": self.entity_confidence,
+            "entity_reasons": list(self.entity_reasons),
+            "field_kind": self.field_kind,
+            "generator_type": self.generator_type,
         }

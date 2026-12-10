@@ -51,6 +51,7 @@ fields:
   - 185.9
   generator:
     type: last_name
+    key: employee
   verify: true
 - name: employee_first_name
   page_type: employee
@@ -62,6 +63,7 @@ fields:
   - 185.9
   generator:
     type: first_name
+    key: employee
   verify: true
 - name: employee_middle_initial
   page_type: employee
@@ -188,6 +190,7 @@ fields:
   - 237.7
   generator:
     type: email
+    key: employee
   verify: true
 - name: employee_phone
   page_type: employee
@@ -199,6 +202,7 @@ fields:
   - 237.8
   generator:
     type: phone
+    key: employee
   verify: true
 - name: citizenship_checkbox
   page_type: employee
@@ -221,6 +225,7 @@ fields:
   - 371.2
   generator:
     type: signature_scribble
+    key: employee
   verify: true
 - name: employee_sign_date
   page_type: employee
@@ -243,7 +248,9 @@ fields:
   - 170.6
   - 708.9
   generator:
-    type: person_name
+    type: template
+    key: employer_rep
+    template: '{full_name}, HR Manager'
   verify: true
 - name: employer_signature
   page_type: employee
@@ -255,6 +262,7 @@ fields:
   - 712.3
   generator:
     type: signature_scribble
+    key: employer_rep
   verify: true
 - name: employer_sign_date
   page_type: employee
@@ -301,6 +309,7 @@ fields:
   - 279.5
   generator:
     type: last_name
+    key: preparer
   verify: true
 - name: preparer_first_name
   page_type: preparer
@@ -312,6 +321,7 @@ fields:
   - 279.5
   generator:
     type: first_name
+    key: preparer
   verify: true
 - name: preparer_date
   page_type: preparer
@@ -335,6 +345,7 @@ fields:
   - 232.2
   generator:
     type: last_name
+    key: employee
   verify: true
 - name: rehire_first_name
   page_type: reverification
@@ -346,6 +357,7 @@ fields:
   - 232.2
   generator:
     type: first_name
+    key: employee
   verify: true
 - name: rehire_date
   page_type: reverification
@@ -408,6 +420,7 @@ fields:
   - 338.1
   generator:
     type: person_name
+    key: employer_rep
   verify: true
 - name: rehire_signature
   page_type: reverification
@@ -419,6 +432,7 @@ fields:
   - 341.1
   generator:
     type: signature_scribble
+    key: employer_rep
   verify: true
 - name: rehire_rep_date
   page_type: reverification

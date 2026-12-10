@@ -55,7 +55,8 @@ uv sync        # creates .venv, installs every workspace package plus dev tools
 ## Code map
 
 - `packages/formmask-core/src/formmask_core/` — config parsing (the unified version 2 schema), PDF rendering, point/pixel geometry, manifest writing, shared `schemas.py` and `stages.py` contracts, and `scaffold.py` (`build_config_scaffold`, shared by CLI init and `POST /api/projects`).
-- `packages/formmask-generators/src/formmask_generators/values.py` — deterministic values, `ValueCache`, `seed_for`, procedural signatures.
+- `packages/formmask-generators/src/formmask_generators/values.py` — deterministic values, `ValueCache` entity records, `seed_for`, procedural signatures.
+- `packages/formmask-entities/src/formmask_entities/inference.py` — advisory entity grouping over PII candidates (labels, page blocks, cross-page value matches); annotates candidates with `entity_key`/`entity_role` and never writes a config.
 - `packages/formmask-registration/src/formmask_registration/registration.py` — ORB features, matching and RANSAC similarity (also used for layout scoring); `anchors.py` — NCC anchor search.
 - `packages/formmask-preprocess/` — orientation (native text direction + optional Tesseract OSD), content crop, projection deskew, and `PageTransform` mapping/application to PDF pages and rasters.
 - `packages/formmask-ocr/` — native PyMuPDF extraction plus optional Tesseract and RapidOCR adapters; `extract_text` owns the `auto|never|always` policy.
@@ -65,7 +66,7 @@ uv sync        # creates .venv, installs every workspace package plus dev tools
 - `packages/formmask-pipeline/src/formmask_pipeline/` — `runner.py` batch loop; `registry.py` stage harness; `stages/` stage implementations (basic, recognition, registration, sensitive, masking); `document.py` multi-page orchestrator; `prepare.py` per-page recognition/registration/field resolution; `document_stages.py` single-page mask and verify stages; `observe.py` per-page OCR observation, bookmarks and whole-document recognition; `routing.py` page-type/field selection; `review.py`; `eval.py`.
 - `packages/formmask-cli/src/formmask_cli/main.py` — argparse commands and CLI-only helpers (init, anchor cropping, doctor, stage).
 - `apps/api/src/formmask_api/app.py` — the entire FastAPI app and routes; `jobs.py` — background job state. API-only: `GET /` returns a JSON hint and there is no template or static dir.
-- `apps/web/src/` — alpha React SPA: `routes/` (Document, Template, Fields, Run, Review), `state/config.tsx` (raw-config draft), `api/` (typed client/queries), `lib/coords.ts` (css↔PDF-point math), `lib/config.ts` (page-type field rules + full-payload save + new-project defaults), `lib/manifest.ts` (page grouping/crop URLs), `components/` (annotator, review tables, page overlays, `NewProjectCard`). Tailwind v4, TanStack Router/Query, Vitest.
+- `apps/web/src/` — alpha React SPA: `routes/` (Document, Template, Fields, Run, Review), `state/config.tsx` (raw-config draft), `api/` (typed client/queries), `lib/coords.ts` (css↔PDF-point math), `lib/config.ts` (page-type field rules + full-payload save + new-project defaults), `lib/manifest.ts` (page grouping/crop URLs), `components/` (annotator, `EntitySuggestions` PII entity review, review tables, page overlays, `NewProjectCard`). Tailwind v4, TanStack Router/Query, Vitest.
 - `packages/formmask/src/formmask/` — umbrella package, only forwards `python -m formmask` to the CLI.
 - `samples/make_samples.py` — reportlab fixture generator; `samples/real_forms.py` — fills pinned IRS/USCIS templates, flattens them, builds `_alt` value variants and a skewed W-9 scan; `samples/templates/` — unmodified public-domain blank forms plus provenance; `samples/fetch_templates.py` — re-download/hash-verify the blanks; `examples/form4471c.yaml` — canonical single-page config; `examples/multipage/` — multi-page statement shape; `examples/real_forms/` — generated configs for the realistic fixtures.
 - `docs/architecture.md` — target pipeline, stage table, manifest v2 and roadmap. `docs/usage.md` — end-to-end user guide for the SPA and CLI. `docs/NOTES.md` records measured masking/deskew rationale; some details are stale — trust code and tests. `docs/history/` is historical build record, not current process rules.
@@ -73,11 +74,11 @@ uv sync        # creates .venv, installs every workspace package plus dev tools
 ## Package boundaries
 
 Dependencies flow one way. `formmask-core` and `formmask-generators` are
-leaves; `formmask-registration`, `formmask-preprocess`, `formmask-ocr` and
-`formmask-pii` depend on core; `formmask-pages` adds registration;
-`formmask-masking` adds generators + preprocess + registration; `formmask-pipeline` composes
-masking + preprocess + ocr + pages + pii; `formmask-api` and `formmask-cli`
-depend on pipeline. Never import a higher layer from a lower one. Add new
+leaves; `formmask-registration`, `formmask-preprocess`, `formmask-ocr`,
+`formmask-entities` and `formmask-pii` depend on core; `formmask-pages` adds
+registration; `formmask-masking` adds generators + preprocess + registration;
+`formmask-pipeline` composes entities + masking + preprocess + ocr + pages + pii;
+`formmask-api` and `formmask-cli` depend on pipeline. Never import a higher layer from a lower one. Add new
 workspace packages as `packages/<name>` with a `pyproject.toml` and `src/`
 layout, then run `uv lock && uv sync`.
 
@@ -91,7 +92,8 @@ layout, then run `uv lock && uv sync`.
 - Hybrid text/image pages (searchable scans) stay text pages. After redacting the selected OCR characters, each field box gets a local inpainted patch; verification checks that old visible ink inside the box changed. Do not treat `page_has_text_layer` as proof that visible ink was masked.
 - AcroForm widgets intersecting a field box are deleted explicitly (`page.delete_widget`); redaction alone leaves `/Annots` values extractable. Widgets outside configured fields are removed during output sanitization, so the output is not an interactive form.
 - Deskew: `registration.angle_deg` is the tilt to pass directly to `rotate_about_center`; negating it doubles the tilt. Pages below `DESKEW_MIN_DEG = 0.15` are untouched.
-- Determinism: `seed_for(config.name, input filename, run seed)` plus a per-document cache; fields sharing `generator.key` get one value. Do not add time/global randomness.
+- Determinism: `seed_for(config.name, input filename, run seed)` plus a per-document cache. `generator.key` is a document-scoped entity key: keyed person/contact/address/date/signature generators derive from one entity record (first/last/full, email, phone, address parts, company, one date rendered per field format, one signature), while unkeyed fields stay independent. `template` interpolates entity attributes. Do not add time/global randomness.
+- PII entity suggestions live in `formmask-entities`: they group candidates by label/block/cross-page value, annotate `entity_key`/`entity_role`, and never write fields. Acceptance copies `entity_key` into `generator.key`; labels/entity metadata remain review data, not config PII.
 - Registration is computed **per target page** against the reference page for its recognized page type from `reference.pages`. `verify.changed_outside_fields` is measured per page (and aggregate max at the top level). Verification also fails on page-count drift, missing output pages, out-of-range requested pages, field boxes outside the page, surviving widgets, and unchanged raster/image-backed field ink.
 - Raster page replacement inserts then deletes a page, so `mask_document` defers all raster replacements and applies them in **reverse page order** after every page has been prepared. Text-layer pages are edited in place. Do not replace a raster page while later page indices are still needed. Raster links are re-mapped through `PageTransform` and re-inserted; page labels are preserved.
 - Output hygiene: `mask_document` clears document metadata/XMP and embedded files, removes every widget and non-link annotation, and nulls `/AcroForm`. Link annotations survive. `verify_document` fails if metadata, attachments, non-link annotations or widgets remain, so do not add output paths that bypass sanitization.

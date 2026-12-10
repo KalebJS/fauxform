@@ -3,7 +3,8 @@ import { ListChecks, ScanSearch, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
 import { api } from "@/api/client";
-import type { ManifestRecord, PiiQueueRow } from "@/api/types";
+import type { ManifestRecord, PiiEntitySuggestion, PiiQueueRow } from "@/api/types";
+import { EntitySuggestions } from "@/components/EntitySuggestions";
 import {
   Badge,
   Button,
@@ -71,6 +72,54 @@ export function ReviewPiiQueue({
       }),
     [docFilter, queue, typeFilter],
   );
+
+  const entityGroups = useMemo(() => {
+    const groups = new Map<
+      string,
+      { config: string | null; pdf: string; entity: PiiEntitySuggestion }
+    >();
+    for (const row of visible) {
+      const key = String(row.entity_key ?? "").trim();
+      if (!key) continue;
+      const config =
+        piiQueueConfig(row, records) ?? activeConfigPath ?? null;
+      const pdf = piiQueuePdf(row, records);
+      const groupKey = [
+        row.run_id ?? "",
+        row.input_path ?? row.input ?? "",
+        config ?? "",
+        key,
+      ].join("|");
+      let group = groups.get(groupKey);
+      if (!group) {
+        group = {
+          config,
+          pdf,
+          entity: {
+            key,
+            label: row.entity_label ?? key,
+            kind: row.entity_kind ?? "person",
+            confidence: 0,
+            reasons: row.entity_reasons ?? [],
+            members: [],
+            pages: [],
+          },
+        };
+        groups.set(groupKey, group);
+      }
+      group.entity.members.push(row);
+      group.entity.confidence = Math.max(
+        group.entity.confidence,
+        Number(row.entity_confidence ?? 0),
+      );
+    }
+    for (const group of groups.values()) {
+      group.entity.pages = [
+        ...new Set(group.entity.members.map((member) => Number(member.page))),
+      ].sort((left, right) => left - right);
+    }
+    return [...groups.values()];
+  }, [activeConfigPath, records, visible]);
 
   const selectable = visible.filter((row) => (row.box_ref?.length ?? 0) === 4);
   const selectedReady = selectable.filter((row) => selected.has(piiQueueKey(row, out)));
@@ -278,6 +327,37 @@ export function ReviewPiiQueue({
         appends fields to the run config; rerun the batch to mask them.
       </p>
 
+      {entityGroups.length ? (
+        <div className="flex flex-col gap-2 rounded-lg border border-line bg-panel p-3">
+          <div className="flex items-center gap-2 text-[11px] text-muted">
+            <Badge tone="info">{entityGroups.length}</Badge>
+            <span className="font-semibold uppercase tracking-wide">
+              Suggested entities
+            </span>
+          </div>
+          {entityGroups.map((group, index) => (
+            <EntitySuggestions
+              key={`${group.entity.key}-${index}`}
+              entities={[group.entity]}
+              pdf={group.pdf}
+              configPath={group.config}
+              dirty={dirty}
+              heading={false}
+              onAccepted={onAccepted}
+              onAcceptedMembers={(members) => {
+                setAccepted((previous) => {
+                  const next = new Set(previous);
+                  for (const member of members) {
+                    next.add(piiQueueKey(member as PiiQueueRow, out));
+                  }
+                  return next;
+                });
+              }}
+            />
+          ))}
+        </div>
+      ) : null}
+
       <div className="overflow-auto rounded-lg border border-line bg-panel">
         <table className="w-full min-w-[920px] border-collapse text-[11px]">
           <thead className="bg-slate-50 text-left text-[10px] uppercase tracking-wide text-muted">
@@ -316,6 +396,11 @@ export function ReviewPiiQueue({
                   <td className="px-2 py-2 tabular-nums">{row.page}</td>
                   <td className="px-2 py-2">
                     <Badge tone="purple">{row.pii_type}</Badge>
+                    {row.entity_key ? (
+                      <div className="mt-1">
+                        <Badge tone="info">{row.entity_key}</Badge>
+                      </div>
+                    ) : null}
                   </td>
                   <td className="px-2 py-2 tabular-nums">
                     {Number(row.confidence).toFixed(2)}

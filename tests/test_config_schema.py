@@ -525,3 +525,111 @@ def test_inverted_or_degenerate_boxes_are_rejected(tmp_path: Path, box: list) ->
     )
     with pytest.raises(ValueError, match="positive width|finite|numeric"):
         load_config(path)
+
+
+def _entity_config(fields: list[dict]) -> dict:
+    return {
+        "version": 2,
+        "name": "entity-config",
+        "reference": {"pdf": "form.pdf", "pages": {"page_1": 1}},
+        "fields": fields,
+    }
+
+
+def test_template_generator_requires_key_and_known_attributes(tmp_path: Path) -> None:
+    missing_key = _write(
+        tmp_path,
+        _entity_config(
+            [
+                {
+                    "name": "display",
+                    "page_type": "page_1",
+                    "kind": "text",
+                    "box": [10, 10, 100, 30],
+                    "generator": {"type": "template", "template": "{first} {last}"},
+                }
+            ]
+        ),
+    )
+    with pytest.raises(ValueError, match="must declare a non-empty generator.key"):
+        load_config(missing_key)
+
+    unknown = _write(
+        tmp_path,
+        _entity_config(
+            [
+                {
+                    "name": "display",
+                    "page_type": "page_1",
+                    "kind": "text",
+                    "box": [10, 10, 100, 30],
+                    "generator": {
+                        "type": "template",
+                        "key": "employee",
+                        "template": "{nickname}",
+                    },
+                }
+            ]
+        ),
+    )
+    with pytest.raises(ValueError, match="unknown entity attribute 'nickname'"):
+        load_config(unknown)
+
+
+def test_template_generator_accepts_valid_attributes(tmp_path: Path) -> None:
+    path = _write(
+        tmp_path,
+        _entity_config(
+            [
+                {
+                    "name": "display",
+                    "page_type": "page_1",
+                    "kind": "text",
+                    "box": [10, 10, 100, 30],
+                    "generator": {
+                        "type": "template",
+                        "key": "employee",
+                        "template": "{last}, {first} · {date:%m/%d/%Y}",
+                    },
+                }
+            ]
+        ),
+    )
+    config = load_config(path)
+    assert config.fields[0].generator["key"] == "employee"
+
+
+def test_keyed_dates_must_share_age_options(tmp_path: Path) -> None:
+    path = _write(
+        tmp_path,
+        _entity_config(
+            [
+                {
+                    "name": "dob",
+                    "page_type": "page_1",
+                    "kind": "text",
+                    "box": [10, 10, 100, 30],
+                    "generator": {
+                        "type": "date",
+                        "key": "signature_date",
+                        "min_age": 18,
+                        "max_age": 90,
+                    },
+                },
+                {
+                    "name": "other",
+                    "page_type": "page_1",
+                    "kind": "text",
+                    "box": [10, 40, 100, 60],
+                    "generator": {
+                        "type": "date",
+                        "key": "signature_date",
+                        "min_age": 21,
+                        "max_age": 65,
+                    },
+                },
+            ]
+        ),
+    )
+    with pytest.raises(ValueError, match="must use the same min_age/max_age"):
+        load_config(path)

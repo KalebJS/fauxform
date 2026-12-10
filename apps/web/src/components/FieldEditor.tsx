@@ -1,5 +1,5 @@
 import { Copy, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import type { ConfigRaw, FieldConfig, Generator } from "@/api/types";
 import { Badge, Button, Checkbox, Field, Input, Select } from "@/components/ui";
@@ -23,7 +23,15 @@ const GENERATORS = [
   "digits",
   "date",
   "address",
+  "street",
+  "city",
+  "state",
+  "zip",
+  "city_state_zip",
+  "apt",
+  "initial",
   "company",
+  "template",
   "pick",
   "constant",
   "blank",
@@ -63,6 +71,18 @@ export function FieldEditor({
   const box = Array.isArray(field.box) && field.box.length === 4 ? field.box : [0, 0, 0, 0];
   const types = pageTypes(config);
   const fieldKey = `${field.name ?? ""}|${field.page_type ?? ""}`;
+  const entityListId = useId();
+  const entityKeys = [
+    ...new Set(
+      (config.fields ?? [])
+        .map((item) => {
+          const value = item.generator;
+          if (!value || typeof value === "string") return "";
+          return String(value.key ?? "").trim();
+        })
+        .filter(Boolean),
+    ),
+  ].sort();
   const [pinDraftFor, setPinDraftFor] = useState<string | null>(null);
   const showPin = field.page != null || pinDraftFor === fieldKey;
 
@@ -239,14 +259,39 @@ export function FieldEditor({
           Generator options
         </div>
         <div className="grid gap-2">
-          <Field label="Value key" hint="Fields sharing a key get the same generated value.">
+          <Field
+            label="Entity key"
+            hint="Fields sharing an entity key keep names, email, phone, address and dates consistent. Leave blank to generate independently."
+          >
             <Input
+              list={entityListId}
               value={String(generator.key ?? "")}
               onChange={(event) => updateGenerator({ key: event.target.value || undefined })}
-              placeholder="optional"
+              placeholder="optional, e.g. employee"
               spellCheck={false}
             />
+            <datalist id={entityListId}>
+              {entityKeys.map((key) => (
+                <option key={key} value={key} />
+              ))}
+            </datalist>
           </Field>
+
+          {type === "template" ? (
+            <Field
+              label="Template"
+              hint="Use entity attributes such as {first} {last}, {full_name}, {email} or {date:%m/%d/%Y}."
+            >
+              <Input
+                value={String(generator.template ?? "")}
+                onChange={(event) =>
+                  updateGenerator({ template: event.target.value || undefined })
+                }
+                placeholder="{first} {last}"
+                spellCheck={false}
+              />
+            </Field>
+          ) : null}
 
           {type === "digits" ? (
             <div className="grid grid-cols-2 gap-2">

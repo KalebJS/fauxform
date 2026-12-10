@@ -265,6 +265,41 @@ def test_i9_scan_transform(tmp_path: Path) -> None:
         output.close()
 
 
+def test_i9_entity_keys_keep_identity_coherent(tmp_path: Path, i9_pdf: Path) -> None:
+    out = tmp_path / "i9-entities"
+    assert (
+        cli_main(
+            [
+                "run",
+                "--config",
+                str(EXAMPLES / "i9.yaml"),
+                "--input",
+                str(i9_pdf),
+                "--out",
+                str(out),
+                "--seed",
+                "7",
+                "--require-page-types",
+            ]
+        )
+        == 0
+    )
+    rows = {row["name"]: row for row in _manifest(out)["fields"]}
+
+    assert rows["employee_first_name"]["new_text"] == rows["rehire_first_name"]["new_text"]
+    assert rows["employee_last_name"]["new_text"] == rows["rehire_last_name"]["new_text"]
+    assert rows["employer_representative"]["new_text"].startswith(
+        rows["rehire_representative"]["new_text"] + ","
+    )
+
+    email = rows["employee_email"]["new_text"]
+    assert rows["employee_first_name"]["new_text"].lower() in email
+    assert rows["employee_last_name"]["new_text"].lower() in email
+
+    assert rows["preparer_first_name"]["new_text"] != rows["employee_first_name"]["new_text"]
+    assert rows["employee_other_last_names"]["new_text"] != rows["employee_last_name"]["new_text"]
+
+
 def test_realistic_i9_pii_scan(tmp_path: Path, i9_pdf: Path) -> None:
     context = build_context(
         input_path=i9_pdf,
@@ -277,6 +312,12 @@ def test_realistic_i9_pii_scan(tmp_path: Path, i9_pdf: Path) -> None:
 
     candidates = result.data["candidates"]
     assert all(len(item["box_ref"]) == 4 for item in candidates)
+    entities = {item["key"]: item for item in result.data["entities"]}
+    assert {"employee", "employer_rep", "employer_org"} <= set(entities)
+    assert entities["employee"]["kind"] == "person"
+    assert {
+        member["entity_role"] for member in entities["employee"]["members"]
+    } >= {"first_name", "last_name", "email"}
     by_type: dict[str, set[str]] = {}
     for item in candidates:
         by_type.setdefault(item["pii_type"], set()).add(item["text"])

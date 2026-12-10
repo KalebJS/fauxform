@@ -453,6 +453,35 @@ def test_signature_image_uses_the_document_seed() -> None:
     assert first != other
 
 
+def test_signature_image_shares_by_entity_key() -> None:
+    from types import SimpleNamespace
+
+    from formmask_generators import ValueCache, seed_for
+    from formmask_masking.raster_layer import _signature_png
+
+    cache = ValueCache(seed_for("cfg", "a.pdf", 1))
+    box = [0, 0, 200, 100]
+    employee = SimpleNamespace(
+        name="employee_signature",
+        generator={"type": "signature_scribble", "key": "employee"},
+    )
+    rehire = SimpleNamespace(
+        name="rehire_signature",
+        generator={"type": "signature_scribble", "key": "employee"},
+    )
+    employer = SimpleNamespace(
+        name="employer_signature",
+        generator={"type": "signature_scribble", "key": "employer_rep"},
+    )
+
+    first = _signature_png(employee, cache, box, dpi=150)
+    same = _signature_png(rehire, cache, box, dpi=150)
+    other = _signature_png(employer, cache, box, dpi=150)
+
+    assert first == same
+    assert first != other
+
+
 def test_missing_overlay_fails_on_an_image_only_page(tmp_path: Path) -> None:
     doc = pymupdf.open()
     page = doc.new_page(width=400, height=300)

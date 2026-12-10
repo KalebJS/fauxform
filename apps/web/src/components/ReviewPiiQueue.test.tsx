@@ -94,6 +94,39 @@ describe("ReviewPiiQueue", () => {
     );
   });
 
+  it("accepts a suggested entity from queued rows", async () => {
+    const entityEmail: PiiQueueRow = {
+      ...email,
+      entity_key: "employee",
+      entity_label: "Employee",
+      entity_kind: "person",
+      entity_role: "email",
+      entity_confidence: 0.95,
+      entity_reasons: ["same first/last across pages"],
+    };
+    const onAccepted = vi.fn();
+    render(
+      <ReviewPiiQueue
+        records={[record]}
+        out="/tmp/out"
+        rows={[entityEmail]}
+        onAccepted={onAccepted}
+      />,
+    );
+
+    expect(screen.getByText("Suggested entities")).toBeInTheDocument();
+    expect(screen.getByText("Employee")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Accept entity/ }));
+
+    await waitFor(() =>
+      expect(mockedAccept).toHaveBeenCalledWith({
+        config: "/tmp/run.yaml",
+        candidates: [entityEmail],
+      }),
+    );
+    expect(onAccepted).toHaveBeenCalledTimes(1);
+  });
+
   it("accepts each row into the config recorded for its run", async () => {
     const first = { ...email, config: "/tmp/first.yaml", run_id: "run-a" };
     const second = {

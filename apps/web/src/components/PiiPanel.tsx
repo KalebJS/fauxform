@@ -3,7 +3,8 @@ import { ScanSearch, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
 import { api } from "@/api/client";
-import type { PiiCandidate, PiiConfig } from "@/api/types";
+import type { PiiCandidate, PiiConfig, PiiEntitySuggestion } from "@/api/types";
+import { EntitySuggestions } from "@/components/EntitySuggestions";
 import { Badge, Button, Checkbox, EmptyState, Spinner } from "@/components/ui";
 import { cropUrl } from "@/lib/urls";
 
@@ -27,6 +28,7 @@ export function PiiPanel({
   onAccepted,
 }: PiiPanelProps) {
   const [candidates, setCandidates] = useState<PiiCandidate[]>([]);
+  const [entities, setEntities] = useState<PiiEntitySuggestion[]>([]);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [scanning, setScanning] = useState(false);
   const [accepting, setAccepting] = useState(false);
@@ -39,6 +41,7 @@ export function PiiPanel({
     // the previous props cannot publish its result.
     scanSequence.current += 1;
     setCandidates([]);
+    setEntities([]);
     setSelected(new Set());
     setError(null);
     setScanning(false);
@@ -71,6 +74,7 @@ export function PiiPanel({
       if (request !== scanSequence.current) return;
       const found = result.data.candidates ?? [];
       setCandidates(found);
+      setEntities(result.data.entities ?? []);
       setSelected(new Set());
       result.warnings.forEach((warning) => toast.warning(warning));
       if (!found.length) toast.info("No PII candidates found on this page");
@@ -176,6 +180,19 @@ export function PiiPanel({
         />
       ) : null}
 
+      <EntitySuggestions
+        entities={entities}
+        pdf={pdf}
+        configPath={configPath}
+        dirty={dirty}
+        onAccepted={async () => {
+          setCandidates([]);
+          setEntities([]);
+          setSelected(new Set());
+          await onAccepted();
+        }}
+      />
+
       {candidates.length ? (
         <>
           <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
@@ -216,6 +233,11 @@ export function PiiPanel({
                       </td>
                       <td className="px-2 py-1.5">
                         <Badge tone="purple">{candidate.pii_type}</Badge>
+                        {candidate.entity_key ? (
+                          <div className="mt-1">
+                            <Badge tone="info">{candidate.entity_key}</Badge>
+                          </div>
+                        ) : null}
                       </td>
                       <td className="px-2 py-1.5 tabular-nums">
                         {Number(candidate.confidence).toFixed(2)}

@@ -13,6 +13,7 @@ export type Generator = {
   choices?: string[];
   value?: string | number;
   image?: string;
+  template?: string;
   [key: string]: unknown;
 };
 
@@ -230,6 +231,7 @@ export type ManifestRecord = {
   pages?: ManifestPage[];
   fields?: ManifestField[];
   pii_candidates?: PiiCandidate[];
+  entities?: PiiEntitySuggestion[];
   verify?: ManifestVerify | null;
   status?: string;
   warnings?: string[];
@@ -249,6 +251,25 @@ export type PiiCandidate = {
   box_ref?: number[];
   source?: string;
   scan_source?: "reference" | "target";
+  label?: string;
+  entity_key?: string | null;
+  entity_label?: string | null;
+  entity_kind?: string | null;
+  entity_role?: string | null;
+  entity_confidence?: number | null;
+  entity_reasons?: string[];
+  field_kind?: string | null;
+  generator_type?: string | null;
+};
+
+export type PiiEntitySuggestion = {
+  key: string;
+  label: string;
+  kind: "person" | "organization" | "date" | string;
+  confidence: number;
+  reasons: string[];
+  members: PiiCandidate[];
+  pages: number[];
 };
 
 export type PiiQueueRow = PiiCandidate & {
@@ -274,6 +295,7 @@ export type PiiData = {
   page?: number;
   page_type?: string | null;
   candidates?: PiiCandidate[];
+  entities?: PiiEntitySuggestion[];
 };
 
 export type RunRequest = {

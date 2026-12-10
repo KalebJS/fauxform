@@ -131,7 +131,10 @@ def mask_page_stage(context: PipelineContext, page_type: str | None = None) -> S
         raise StageError(f"page {page_number} has fields but no registration")
 
     output_path = context.out_dir / f"{context.input_path.stem}.page{page_number}.masked.pdf"
-    cache = ValueCache(seed_for(config.name, context.input_path.name, context.seed))
+    cache = ValueCache(
+        seed_for(config.name, context.input_path.name, context.seed),
+        field_generators=[field.generator for field in config.fields],
+    )
     masked = mask_prepared_pages(
         context.input_path,
         output_path,

@@ -20,7 +20,9 @@ writes:
   details. This is the ground-truth file for scoring predictions.
 - `review.html` — a self-contained review page (CLI `--review`, or
   `formmask review`).
-- `pii_queue.jsonl` — optional PII candidates when `pii.scan_on_run` is on.
+- `pii_queue.jsonl` — optional PII candidates when `pii.scan_on_run` is on;
+  rows carry advisory `entity_key`/`entity_role` annotations, and the manifest
+  keeps the full `entities` dictionary.
 
 Everything is local. There is no network access at runtime, no CDN assets and
 no downloaded fonts.
@@ -175,9 +177,16 @@ This is the main authoring screen.
    - **box** in PDF points.
    - **generator** and options: `person_name`, `first_name`, `last_name`,
      `email`, `phone`, `digits` (groups/separator), `date` (format/age range),
-     `address`, `city`, `state`, `city_state_zip`, `initial`, `company`,
-     `pick`, `constant`, `blank`, `signature_scribble`. Fields sharing a `key`
-     get one value per document.
+     `address`, `street`, `city`, `state`, `zip`, `city_state_zip`, `apt`,
+     `initial`, `company`, `template`, `pick`, `constant`, `blank`,
+     `signature_scribble`.
+   - **entity key** — fields sharing one key keep first/last/full names, email,
+     phone, address components, company and dates consistent. Keyed
+     `signature_scribble` regions share one signature. Leave the key blank to
+     generate independently. Dates keep one canonical value but render in each
+     field's own format. `template` composes entity attributes, for example
+     `{last}, {first}` or `{full_name}, HR Manager`; `{date:%m/%d/%Y}` formats
+     the shared date.
    - font size, verification toggle, and `erase_graphics` for region fields.
 4. Add at center, sort, duplicate, delete or clear as needed.
 
@@ -201,6 +210,14 @@ Presidio remains an optional extra for name detection in unlabeled prose.
 
 The scan uses the in-memory PII policy even when the config is dirty. Accepting
 is blocked while field changes are unsaved, because it writes the YAML on disk.
+
+The `forms` detector also records the label behind each value. The scan uses
+those labels, page blocks and matching original values across pages to suggest
+an entity dictionary: for example one `employee` spanning an employee page and
+a rehire page, a separate `preparer`, one `employer_rep`, an organization, and
+grouped dates. Suggestions appear as review cards with an editable key,
+confidence and reasons; accepting a card appends its field-ready members with
+that shared `generator.key`. Nothing is linked or applied until accepted.
 
 ### Anchors
 

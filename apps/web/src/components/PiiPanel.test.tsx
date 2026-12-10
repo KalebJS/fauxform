@@ -220,6 +220,64 @@ describe("PiiPanel", () => {
     );
   });
 
+  it("accepts a suggested entity with an editable key", async () => {
+    const entityCandidate: PiiCandidate = {
+      ...candidate,
+      entity_key: "employee",
+      entity_role: "email",
+    };
+    mockedPii.mockResolvedValueOnce({
+      ...scanResult(),
+      data: {
+        page: 1,
+        candidates: [entityCandidate],
+        entities: [
+          {
+            key: "employee",
+            label: "Employee",
+            kind: "person",
+            confidence: 0.95,
+            reasons: ["same first/last across pages"],
+            members: [entityCandidate],
+            pages: [1, 4],
+          },
+        ],
+      },
+    });
+    mockedAccept.mockResolvedValueOnce({
+      ok: true,
+      path: "/tmp/config.yaml",
+      fields: [{ name: "employee_email", kind: "text", box: [0, 0, 1, 1] }],
+      skipped: [],
+    } satisfies PiiAcceptResponse);
+    const onAccepted = vi.fn();
+
+    render(
+      <PiiPanel
+        configPath="/tmp/config.yaml"
+        pdf="/tmp/form.pdf"
+        page={1}
+        onAccepted={onAccepted}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Scan/ }));
+    await screen.findByText("Suggested entities");
+    expect(screen.getByText("Employee")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Entity key for Employee"), {
+      target: { value: "person" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Accept entity/ }));
+
+    await waitFor(() =>
+      expect(mockedAccept).toHaveBeenCalledWith({
+        config: "/tmp/config.yaml",
+        candidates: [{ ...entityCandidate, entity_key: "person" }],
+      }),
+    );
+    expect(onAccepted).toHaveBeenCalledTimes(1);
+  });
+
   it("refuses acceptance while field edits are dirty", async () => {
     render(
       <PiiPanel

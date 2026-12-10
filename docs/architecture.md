@@ -16,6 +16,7 @@ candidates become config fields.
 
 ```
 formmask-core          config, rendering, geometry, manifest, stage contracts
+formmask-entities      advisory PII entity grouping for review
 formmask-generators    deterministic values and signatures
 formmask-registration  ORB registration + anchor search
 formmask-preprocess    orientation, perspective, content crop, deskew, transforms
@@ -38,10 +39,11 @@ generators            (leaf)
 registration          → core
 preprocess            → core
 ocr                   → core
+entities              → core
 pii                   → core
 pages                 → core + registration
 masking               → core + generators + preprocess + registration
-pipeline              → core + masking + preprocess + ocr + pages + pii
+pipeline              → core + entities + masking + preprocess + ocr + pages + pii
 api / cli             → pipeline
 ```
 
@@ -177,7 +179,23 @@ fields:
     kind: text
     box: [218, 186, 420, 204]
     generator: {type: person_name, key: holder}
+  - name: signer_title
+    page_type: signature
+    kind: text
+    box: [230, 207, 420, 225]
+    generator:
+      type: template
+      key: holder
+      template: "{full_name}, Authorized Signer"
 ```
+
+`generator.key` is a document-scoped entity key. Keyed first/last/person,
+email, phone, address, company, date and signature generators derive from one
+record per key; unkeyed fields stay independent. Keyed dates share one canonical
+value but render in each field's `format`. `template` may reference entity
+attributes (`first`, `last`, `full_name`, `email`, `address`, `date`, …).
+`formmask-entities` uses labels and page blocks to propose the same keys for PII
+review; it never applies them automatically.
 
 Every config has at least one page type. A single-page form is one `page_1`
 type; multi-page documents declare one type per distinct layout. Field boxes
@@ -286,6 +304,7 @@ re-registered without the crop so a blank field is never trimmed away.
   ],
   "fields": [],
   "pii_candidates": [],
+  "entities": [],
   "registration": {"inliers": 0.94, "scale": 0.999, "angle_deg": 0.1},
   "deskew": [],
   "sanitize": {
@@ -304,10 +323,11 @@ re-registered without the crop so a blank field is never trimmed away.
 ```
 
 `pages` is the authoritative per-page record. The top-level `fields`,
-`registration`, `deskew`, `sanitize`, `pii_candidates`, `verify` and `warnings`
-keys remain for
-review and legacy consumers; `fields` is the flattened page field
-list. Every page, including unmatched and no-field pages, gets a record and is
+`registration`, `deskew`, `sanitize`, `pii_candidates`, `entities`, `verify` and
+`warnings` keys remain for review and legacy consumers; `fields` is the
+flattened page field list. `entities` is the advisory entity dictionary built
+from the PII scan; candidate rows carry the same `entity_key`/`entity_role`
+annotations and no entity is applied without explicit acceptance. Every page, including unmatched and no-field pages, gets a record and is
 normalized in the output. Field rows also carry `box_source` (the raw input
 page region used for before-crops), while `box_target` is the normalized output
 region. Raster page replacements are deferred until all pages are prepared and
@@ -356,6 +376,16 @@ advisory: `formmask pii --queue <out>/pii_queue.jsonl --accept ...` applies
 selected rows without rescanning. API runs write each job under
 `<out>/<job_id>/`, so their queue is `<out>/<job_id>/pii_queue.jsonl`;
 `GET /api/pii/queue?out=<out>/<job_id>` returns it to the SPA.
+
+`formmask-entities` groups candidates into an advisory entity dictionary after
+detection. It uses the detector's preserved label, page blocks and exact
+cross-page value matches to propose person, organization and date entities,
+then annotates every grouped candidate with `entity_key`, `entity_label`,
+`entity_kind`, `entity_role`, `entity_confidence` and `entity_reasons`. The
+stage result and manifest carry `entities`; the queue rows carry the same
+annotations. Accepting an entity copies its key into `generator.key`, so the
+keyed value generators make the resulting fields coherent. Entity grouping
+never adds fields or writes a config by itself.
 
 ## Feature roadmap
 

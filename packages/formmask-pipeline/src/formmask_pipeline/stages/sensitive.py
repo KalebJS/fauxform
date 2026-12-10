@@ -7,6 +7,7 @@ from typing import Any
 import pymupdf
 
 from formmask_core import PipelineContext, StageError, StageResult, page_to_numpy
+from formmask_entities import infer_entities
 from formmask_ocr import NativeTextEngine, extract_text
 from formmask_pages import recognize_document
 from formmask_pipeline.observe import (
@@ -237,6 +238,18 @@ def stage_pii(context: PipelineContext, **options: Any) -> StageResult:
     for candidate in candidates:
         counts[candidate.pii_type] = counts.get(candidate.pii_type, 0) + 1
 
+    candidate_rows = [candidate.to_dict() for candidate in candidates]
+    existing_keys = (
+        [
+            field.generator.get("key")
+            for field in config.fields
+            if field.generator.get("key")
+        ]
+        if config is not None
+        else []
+    )
+    entities = infer_entities(candidate_rows, existing_keys=existing_keys)
+
     return StageResult(
         stage="pii",
         ok=True,
@@ -248,7 +261,8 @@ def stage_pii(context: PipelineContext, **options: Any) -> StageResult:
             "text_source": ocr.engine,
             "preprocess": transform.to_dict() if transform is not None else None,
             "registration": registration.to_dict() if registration is not None else None,
-            "candidates": [candidate.to_dict() for candidate in candidates],
+            "candidates": candidate_rows,
+            "entities": [entity.to_dict() for entity in entities],
         },
         metrics={
             "candidate_count": len(candidates),

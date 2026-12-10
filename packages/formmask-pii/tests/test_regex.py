@@ -114,11 +114,7 @@ def test_generator_mapping_is_a_copy() -> None:
 
 
 def test_generator_mapping_covers_form_types() -> None:
-    assert generator_for_pii_type("zip") == {
-        "type": "digits",
-        "groups": [5],
-        "separator": "",
-    }
+    assert generator_for_pii_type("zip") == {"type": "zip"}
     assert generator_for_pii_type("address") == {"type": "address"}
     assert generator_for_pii_type("city") == {"type": "city"}
     assert generator_for_pii_type("state") == {"type": "state"}

@@ -609,6 +609,7 @@ def _candidates_for_line(
                 confidence=_confidence(label.pii_type, text),
                 box=_box_union(words),
                 source="forms",
+                label=_clean(line.text[label.start : label.end]),
             )
         )
     return candidates

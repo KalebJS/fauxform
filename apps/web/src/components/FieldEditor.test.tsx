@@ -17,6 +17,41 @@ const field = {
   generator: { type: "constant", value: "$1.00" },
 };
 
+describe("FieldEditor entity template", () => {
+  it("edits a template generator and keeps the entity key", () => {
+    const onChange = vi.fn();
+    const templateField = {
+      ...field,
+      generator: {
+        type: "template",
+        key: "employee",
+        template: "{first} {last}",
+      },
+    };
+    render(
+      <FieldEditor
+        config={config}
+        field={templateField}
+        onChange={onChange}
+        onDuplicate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+
+    fireEvent.change(screen.getByPlaceholderText("{first} {last}"), {
+      target: { value: "{last}, {first}" },
+    });
+
+    expect(onChange).toHaveBeenCalledWith({
+      generator: {
+        type: "template",
+        key: "employee",
+        template: "{last}, {first}",
+      },
+    });
+  });
+});
+
 describe("FieldEditor pin", () => {
   it("asks for a target page instead of reusing the reference page", () => {
     const onChange = vi.fn();

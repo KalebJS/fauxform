@@ -437,6 +437,7 @@ def cmd_pii(args: argparse.Namespace) -> int:
 
     result = None
     warnings: list[str] = []
+    entities: list[dict[str, Any]] = []
     queue_path: Path | None = None
     if args.queue:
         queue_path = Path(args.queue)
@@ -485,6 +486,7 @@ def cmd_pii(args: argparse.Namespace) -> int:
                 print(f"  warning: {warning}", file=sys.stderr)
             return 1
         candidates = list(result.data.get("candidates", []))
+        entities = list(result.data.get("entities", []))
         warnings = list(result.warnings)
 
     accepted: list[dict[str, Any]] = []
@@ -508,6 +510,7 @@ def cmd_pii(args: argparse.Namespace) -> int:
     if args.json:
         payload: dict[str, Any] = {
             "candidates": candidates,
+            "entities": entities,
             "accepted_fields": accepted,
             "skipped_fields": skipped,
         }
@@ -518,7 +521,7 @@ def cmd_pii(args: argparse.Namespace) -> int:
                 "stage": "pii",
                 "ok": True,
                 "source": str(queue_path),
-                "data": {"candidates": candidates},
+                "data": {"candidates": candidates, "entities": []},
                 **payload,
             }
         print(json.dumps(payload, indent=2, default=str))
@@ -532,11 +535,19 @@ def cmd_pii(args: argparse.Namespace) -> int:
             result.data.get("detector", args.detector) if result is not None else None
         )
         print(f"page {page}: {len(candidates)} candidate(s) [{detector_label}]")
+    for entity in entities:
+        members = ", ".join(str(member.get("text", "")) for member in entity.get("members", [])[:4])
+        print(
+            f"  entity {entity.get('key')} ({entity.get('kind')}, "
+            f"{float(entity.get('confidence', 0.0)):.2f}): {members}"
+        )
     for index, candidate in enumerate(candidates, start=1):
         mapped = "ref" if candidate.get("box_ref") else "no-ref"
+        entity = candidate.get("entity_key")
+        entity_note = f" entity={entity}" if entity else ""
         print(
             f"  [{index}] {candidate['pii_type']} "
-            f"{candidate['confidence']:.2f} {candidate['text']!r} ({mapped})"
+            f"{candidate['confidence']:.2f} {candidate['text']!r} ({mapped}){entity_note}"
         )
     for warning in warnings:
         print(f"  warning: {warning}")

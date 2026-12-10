@@ -11,6 +11,33 @@ from typing import Any, Callable
 
 from PIL import Image, ImageDraw
 
+TEMPLATE_ATTRIBUTES = frozenset(
+    {
+        "first",
+        "first_name",
+        "fname",
+        "last",
+        "last_name",
+        "lname",
+        "middle",
+        "middle_initial",
+        "mname",
+        "full_name",
+        "name",
+        "email",
+        "phone",
+        "address",
+        "street",
+        "city",
+        "state",
+        "zip",
+        "city_state_zip",
+        "company",
+        "apt",
+        "date",
+    }
+)
+
 FIRST_NAMES = [
     "James", "Mary", "Robert", "Patricia", "John", "Jennifer", "Michael",
     "Linda", "William", "Elizabeth", "David", "Barbara", "Richard", "Susan",
@@ -60,10 +87,46 @@ def _split_name(full: str) -> tuple[str, str]:
     return parts[0], parts[-1]
 
 
+def _key_of(generator: dict[str, Any]) -> str | None:
+    raw = generator.get("key")
+    if raw is None:
+        return None
+    key = str(raw).strip()
+    return key or None
+
+
+def _entity_seed(doc_seed: str, key: str, slot: str) -> str:
+    return f"{doc_seed}|entity|{key}|{slot}"
+
+
 @dataclass
 class ValueCache:
+    """Document-scoped deterministic values.
+
+    A generator ``key`` is an entity key.  Keyed person, contact, address and
+    date generators read from one entity record so repeated fields stay
+    coherent; unkeyed fields keep the historical per-field behavior.
+    """
+
     doc_seed: str
+    field_generators: list[dict[str, Any]] = field(default_factory=list, repr=False)
     _cache: dict[str, Any] = field(default_factory=dict, repr=False)
+    _entities: dict[str, dict[str, Any]] = field(default_factory=dict, repr=False)
+    _dates: dict[str, date] = field(default_factory=dict, repr=False)
+    _date_options: dict[str, tuple[int, int]] = field(default_factory=dict, repr=False)
+
+    def __post_init__(self) -> None:
+        # Resolve keyed date options from the config order so a single-page
+        # ``mask`` stage uses the same date as a full-document run.
+        for generator in self.field_generators:
+            key = _key_of(generator)
+            if key is None or generator.get("type") != "date":
+                continue
+            options = (
+                int(generator.get("min_age", 18)),
+                int(generator.get("max_age", 90)),
+            )
+            self._date_options.setdefault(key, options)
 
     def get(
         self,
@@ -71,14 +134,111 @@ class ValueCache:
         generator: dict[str, Any],
         maker: Callable[[random.Random], Any],
     ) -> Any:
-        key_name = generator.get("key")
+        key_name = _key_of(generator)
         gtype = generator.get("type", "blank")
-        cache_key = key_name if key_name is not None else f"{gtype}:{field_name}"
+        # Literal generators keep their own slot inside an entity key so a
+        # keyed constant/pick/digits field cannot collide with another type.
+        cache_key = (
+            f"{gtype}:{key_name}"
+            if key_name is not None
+            else f"{gtype}:{field_name}"
+        )
         if cache_key in self._cache:
             return self._cache[cache_key]
         r = random.Random(self.doc_seed + "|" + cache_key)
         value = maker(r)
         self._cache[cache_key] = value
+        return value
+
+    def entity(self, key: str) -> dict[str, Any]:
+        """Return the deterministic attribute record for one entity key."""
+        cached = self._entities.get(key)
+        if cached is not None:
+            return cached
+
+        person = random.Random(_entity_seed(self.doc_seed, key, "person"))
+        first_name = person.choice(FIRST_NAMES)
+        last_name = person.choice(LAST_NAMES)
+        middle_initial = person.choice(string.ascii_uppercase)
+
+        email_r = random.Random(_entity_seed(self.doc_seed, key, "email"))
+        separator = email_r.choice([".", "_", ""])
+        email = (
+            f"{first_name.lower()}{separator}{last_name.lower()}"
+            f"{email_r.randint(1, 999)}@{email_r.choice(EMAIL_DOMAINS)}"
+        )
+
+        address = random.Random(_entity_seed(self.doc_seed, key, "address"))
+        number = address.randint(100, 9999)
+        street = f"{address.choice(STREET_NAMES)} {address.choice(STREET_TYPES)}"
+        city = address.choice(CITIES)
+        state = address.choice(STATES)
+        zipcode = f"{address.randint(10000, 99999)}"
+
+        phone_r = random.Random(_entity_seed(self.doc_seed, key, "phone"))
+        phone = (
+            f"({phone_r.randint(200, 999)}) "
+            f"{phone_r.randint(200, 999):03d}-{phone_r.randint(0, 9999):04d}"
+        )
+
+        company_r = random.Random(_entity_seed(self.doc_seed, key, "company"))
+        company = (
+            f"{company_r.choice(LAST_NAMES)} {company_r.choice(STREET_NAMES)} "
+            f"{company_r.choice(COMPANY_SUFFIXES)}"
+        )
+
+        apt_r = random.Random(_entity_seed(self.doc_seed, key, "apt"))
+        apt = apt_r.choice(["1A", "2B", "3C", "4D", "5E", "6F"])
+
+        full_name = f"{first_name} {last_name}"
+        street_line = f"{number} {street}"
+        city_state_zip = f"{city}, {state} {zipcode}"
+        record = {
+            "first": first_name,
+            "first_name": first_name,
+            "fname": first_name,
+            "last": last_name,
+            "last_name": last_name,
+            "lname": last_name,
+            "middle": middle_initial,
+            "middle_initial": middle_initial,
+            "mname": middle_initial,
+            "full_name": full_name,
+            "name": full_name,
+            "email": email,
+            "phone": phone,
+            "address": f"{street_line}, {city_state_zip}",
+            "street": street_line,
+            "city": city,
+            "state": state,
+            "zip": zipcode,
+            "city_state_zip": city_state_zip,
+            "company": company,
+            "apt": apt,
+        }
+        self._entities[key] = record
+        return record
+
+    def date_for(
+        self,
+        field_name: str,
+        generator: dict[str, Any],
+        min_age: int,
+        max_age: int,
+    ) -> date:
+        """Return one canonical date per key or field, independent of format."""
+        key = _key_of(generator)
+        cache_key = key if key is not None else f"date:{field_name}"
+        cached = self._dates.get(cache_key)
+        if cached is not None:
+            return cached
+        if key is not None:
+            minimum, maximum = self._date_options.get(key, (min_age, max_age))
+            self._date_options.setdefault(key, (minimum, maximum))
+            min_age, max_age = minimum, maximum
+        r = random.Random(self.doc_seed + "|" + cache_key)
+        value = _make_date_value(r, min_age, max_age)
+        self._dates[cache_key] = value
         return value
 
 
@@ -171,6 +331,21 @@ def _birth_date(reference: date, years: int) -> date:
         return reference.replace(year=reference.year - years, day=28)
 
 
+def _make_date_value(
+    r: random.Random,
+    min_age: int,
+    max_age: int,
+    reference: date | None = None,
+) -> date:
+    anchor = reference or DATE_REFERENCE
+    max_birth = _birth_date(anchor, min_age)
+    min_birth = _birth_date(anchor, max_age)
+    if min_birth > max_birth:
+        min_birth, max_birth = max_birth, min_birth
+    days = (max_birth - min_birth).days
+    return min_birth + timedelta(days=r.randint(0, max(days, 0)))
+
+
 def _make_date(
     r: random.Random,
     fmt: str,
@@ -178,14 +353,7 @@ def _make_date(
     max_age: int,
     reference: date | None = None,
 ) -> str:
-    anchor = reference or DATE_REFERENCE
-    max_birth = _birth_date(anchor, min_age)
-    min_birth = _birth_date(anchor, max_age)
-    if min_birth > max_birth:
-        min_birth, max_birth = max_birth, min_birth
-    days = (max_birth - min_birth).days
-    birth = min_birth + timedelta(days=r.randint(0, max(days, 0)))
-    return birth.strftime(fmt)
+    return _make_date_value(r, min_age, max_age, reference).strftime(fmt)
 
 
 def _make_address(r: random.Random) -> str:
@@ -213,6 +381,18 @@ def _make_city_state_zip(r: random.Random) -> str:
     return f"{r.choice(CITIES)}, {r.choice(STATES)} {r.randint(10000, 99999)}"
 
 
+def _make_street(r: random.Random) -> str:
+    return f"{r.randint(100, 9999)} {r.choice(STREET_NAMES)} {r.choice(STREET_TYPES)}"
+
+
+def _make_zip(r: random.Random) -> str:
+    return f"{r.randint(10000, 99999)}"
+
+
+def _make_apt(r: random.Random) -> str:
+    return r.choice(["1A", "2B", "3C", "4D", "5E", "6F"])
+
+
 def _make_initial(r: random.Random) -> str:
     return r.choice(string.ascii_uppercase)
 
@@ -229,8 +409,90 @@ def _make_blank(_r: random.Random) -> str:
     return ""
 
 
+_ENTITY_ATTRIBUTE_BY_GENERATOR = {
+    "person_name": "full_name",
+    "first_name": "first_name",
+    "last_name": "last_name",
+    "initial": "middle_initial",
+    "email": "email",
+    "phone": "phone",
+    "address": "address",
+    "street": "street",
+    "city": "city",
+    "state": "state",
+    "zip": "zip",
+    "city_state_zip": "city_state_zip",
+    "company": "company",
+    "apt": "apt",
+}
+
+
+def _template_field_names(template: str) -> set[str]:
+    names: set[str] = set()
+    for _, field_name, _, _ in string.Formatter().parse(template):
+        if not field_name:
+            continue
+        base = field_name.split("[", 1)[0].split(".", 1)[0]
+        if base:
+            names.add(base)
+    return names
+
+
+def _render_template(
+    field_name: str,
+    template: str,
+    cache: ValueCache,
+    key: str,
+    min_age: int,
+    max_age: int,
+) -> str:
+    values: dict[str, Any] = dict(cache.entity(key))
+    if "date" in _template_field_names(template):
+        values["date"] = cache.date_for(
+            field_name,
+            {"type": "date", "key": key},
+            min_age,
+            max_age,
+        )
+    try:
+        return template.format_map(values)
+    except (KeyError, ValueError, AttributeError) as exc:
+        raise ValueError(
+            f"field {field_name} template references an unknown entity "
+            f"attribute: {exc}"
+        ) from exc
+
+
 def generate_value(field_name: str, generator: dict[str, Any], cache: ValueCache, old_text: str = "") -> str:
     gtype = generator.get("type", "blank")
+    key = _key_of(generator)
+    min_age = int(generator.get("min_age", 18))
+    max_age = int(generator.get("max_age", 90))
+
+    if gtype == "template":
+        template = generator.get("template")
+        if not isinstance(template, str) or not template.strip():
+            return ""
+        if key is None:
+            raise ValueError(
+                f"field {field_name} uses a template generator without an entity key"
+            )
+        return _render_template(field_name, template, cache, key, min_age, max_age)
+
+    if gtype == "date":
+        fmt_cfg = generator.get("format", "auto")
+        if old_text:
+            # Preserve the original punctuation pattern when the old value is known.
+            fmt = _detect_date_format(old_text) or (fmt_cfg if fmt_cfg != "auto" else "%m/%d/%Y")
+        else:
+            fmt = fmt_cfg if fmt_cfg != "auto" else "%m/%d/%Y"
+        return cache.date_for(field_name, generator, min_age, max_age).strftime(fmt)
+
+    if key is not None:
+        attribute = _ENTITY_ATTRIBUTE_BY_GENERATOR.get(gtype)
+        if attribute is not None:
+            return str(cache.entity(key)[attribute])
+
     makers: dict[str, Callable[[random.Random], Any]] = {
         "person_name": _make_name,
         "first_name": _make_first_name,
@@ -238,10 +500,13 @@ def generate_value(field_name: str, generator: dict[str, Any], cache: ValueCache
         "email": _make_email,
         "phone": _make_phone,
         "address": _make_address,
+        "street": _make_street,
         "company": _make_company,
         "city": _make_city,
         "state": _make_state,
+        "zip": _make_zip,
         "city_state_zip": _make_city_state_zip,
+        "apt": _make_apt,
         "initial": _make_initial,
         "blank": _make_blank,
     }
@@ -260,16 +525,6 @@ def generate_value(field_name: str, generator: dict[str, Any], cache: ValueCache
             groups = groups_cfg
             separator = separator_cfg
         return str(cache.get(field_name, generator, lambda r: _make_digits(r, groups, separator)))
-    if gtype == "date":
-        fmt_cfg = generator.get("format", "auto")
-        if old_text:
-            # Preserve the original punctuation pattern when the old value is known.
-            fmt = _detect_date_format(old_text) or (fmt_cfg if fmt_cfg != "auto" else "%m/%d/%Y")
-        else:
-            fmt = fmt_cfg if fmt_cfg != "auto" else "%m/%d/%Y"
-        min_age = int(generator.get("min_age", 18))
-        max_age = int(generator.get("max_age", 90))
-        return str(cache.get(field_name, generator, lambda r: _make_date(r, fmt, min_age, max_age)))
     if gtype == "pick":
         choices = generator.get("choices", [""])
         return str(cache.get(field_name, generator, lambda r: _make_pick(r, choices)))

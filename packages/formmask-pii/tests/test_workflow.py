@@ -74,6 +74,77 @@ def test_candidate_field_pins_the_detected_page(tmp_path: Path) -> None:
     assert row["pii_type"] == "account"
 
 
+def test_entity_annotations_become_generator_keys(tmp_path: Path) -> None:
+    path = _multipage(tmp_path)
+    config = load_config(path)
+
+    first = candidate_to_field(
+        _candidate(
+            pii_type="first_name",
+            text="Xavier",
+            entity_key="employee",
+            entity_role="first_name",
+        ),
+        name="employee_first_name",
+        config=config,
+    )
+    assert first["generator"] == {"type": "first_name", "key": "employee"}
+
+    signature = candidate_to_field(
+        _candidate(
+            pii_type="person",
+            text="Xavier Blake",
+            entity_key="employee",
+            entity_role="person",
+            field_kind="region",
+            generator_type="signature_scribble",
+        ),
+        name="employee_signature",
+        config=config,
+    )
+    assert signature["kind"] == "region"
+    assert signature["erase_graphics"] == "bands"
+    assert signature["generator"] == {
+        "type": "signature_scribble",
+        "key": "employee",
+    }
+
+
+def test_accept_candidates_uses_entity_aware_names(tmp_path: Path) -> None:
+    path = _single(tmp_path)
+    accepted, skipped = accept_candidates(
+        path,
+        [
+            _candidate(
+                page=1,
+                page_type="page_1",
+                pii_type="first_name",
+                text="Xavier",
+                entity_key="employee",
+                entity_role="first_name",
+            ),
+            _candidate(
+                page=1,
+                page_type="page_1",
+                pii_type="last_name",
+                text="Blake",
+                entity_key="employee",
+                entity_role="last_name",
+            ),
+        ],
+    )
+    assert skipped == []
+    assert [row["name"] for row in accepted] == [
+        "employee_first_name",
+        "employee_last_name",
+    ]
+    loaded = load_config(path)
+    assert [field.generator.get("key") for field in loaded.fields] == [
+        "employee",
+        "employee",
+    ]
+
+
 def test_form_label_candidates_map_to_generators(tmp_path: Path) -> None:
     path = _multipage(tmp_path)
     config = load_config(path)
@@ -85,7 +156,7 @@ def test_form_label_candidates_map_to_generators(tmp_path: Path) -> None:
         "city": {"type": "city"},
         "state": {"type": "state"},
         "city_state_zip": {"type": "city_state_zip"},
-        "zip": {"type": "digits", "groups": [5], "separator": ""},
+        "zip": {"type": "zip"},
         "company": {"type": "company"},
     }
     for pii_type, generator in expected.items():
