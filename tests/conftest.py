@@ -51,6 +51,26 @@ def multipage_shifted_pdf(samples: Path) -> Path:
     return samples / "multipage_statement_shifted.pdf"
 
 
+@pytest.fixture(scope="session")
+def w9_pdf(samples: Path) -> Path:
+    return samples / "generated" / "w9_filled.pdf"
+
+
+@pytest.fixture(scope="session")
+def w4_pdf(samples: Path) -> Path:
+    return samples / "generated" / "w4_filled.pdf"
+
+
+@pytest.fixture(scope="session")
+def i9_pdf(samples: Path) -> Path:
+    return samples / "generated" / "i9_filled.pdf"
+
+
+@pytest.fixture(scope="session")
+def w9_scan_pdf(samples: Path) -> Path:
+    return samples / "generated" / "w9_scan.pdf"
+
+
 @pytest.fixture
 def tmp_out(tmp_path: Path) -> Path:
     d = tmp_path / "out"

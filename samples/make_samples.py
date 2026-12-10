@@ -244,6 +244,11 @@ def main() -> None:
         dx=8.0,
         dy=6.0,
     )
+    try:
+        from .real_forms import make_realistic_samples
+    except ImportError:
+        from real_forms import make_realistic_samples
+    make_realistic_samples()
     print("samples generated")
 
 

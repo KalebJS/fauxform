@@ -13,6 +13,7 @@ htmlcov/
 run.log
 /tmp/
 samples/*.pdf
+samples/generated/
 tmpcheck/
 out/
 
