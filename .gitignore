@@ -20,10 +20,11 @@ out/
 .syncthing.*.tmp
 *.sync-conflict-*
 
-# Future React app (apps/web)
+# React app (apps/web)
 node_modules/
 apps/web/dist/
 apps/web/.vite/
+pnpm-debug.log*
 # Created by https://www.toptal.com/developers/gitignore/api/macos
 # Edit at https://www.toptal.com/developers/gitignore?templates=macos
 
