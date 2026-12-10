@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import time
 from dataclasses import dataclass, field
+from dataclasses import replace as dataclass_replace
 from pathlib import Path
 from typing import Any
 
@@ -165,6 +166,31 @@ class DocumentPipeline:
                     observed_by_page = {item.page: item for item in observed_pages}
                     for prepared in prepared_pages:
                         observed = observed_by_page[prepared.page]
+                        ocr_transform = observed.preprocess.transform
+                        if (
+                            observed.ocr.engine != "native"
+                            and prepared.transform != ocr_transform
+                            and ocr_transform.crop_box is not None
+                            and prepared.transform.crop_box is None
+                        ):
+                            # prepare_page retried without the content crop after
+                            # OCR ran.  External OCR word boxes are in the old
+                            # cropped raster frame; re-observe on the frame that
+                            # masking actually uses so PII boxes stay aligned.
+                            retry_config = dataclass_replace(
+                                config,
+                                preprocess=dataclass_replace(
+                                    config.preprocess,
+                                    crop="off",
+                                ),
+                            )
+                            observed = observe_page(
+                                retry_config,
+                                input_doc[prepared.page - 1],
+                                prepared.page,
+                                bookmark=bookmarks.get(prepared.page),
+                            )
+                            observed_by_page[prepared.page] = observed
                         try:
                             candidates, _, scan_warnings = detect_candidates(
                                 observed.ocr.text,
