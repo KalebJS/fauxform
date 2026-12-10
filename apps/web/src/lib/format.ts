@@ -35,6 +35,21 @@ export function formatSeconds(value: unknown): string {
 
 export type Tone = "neutral" | "ok" | "warn" | "bad" | "info" | "purple";
 
+/** Job states that end background polling and unlock the review link. */
+export const TERMINAL_JOB_STATES = [
+  "done",
+  "verify-failed",
+  "needs-review",
+  "cancelled",
+  "error",
+] as const;
+
+export function isTerminalJobState(state: string | null | undefined): boolean {
+  return TERMINAL_JOB_STATES.includes(
+    String(state || "") as (typeof TERMINAL_JOB_STATES)[number],
+  );
+}
+
 export function statusTone(status: string | null | undefined): Tone {
   const value = String(status || "");
   if (

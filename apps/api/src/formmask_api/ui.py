@@ -582,14 +582,15 @@ async function pollRun() {
     const r = await api('/api/run/' + state.job);
     const j = await r.json();
     renderRunTable(j);
-    if (j.state === 'done' || j.state === 'verify-failed' || j.state === 'cancelled' || j.state === 'error') {
+    if (j.state === 'done' || j.state === 'verify-failed' || j.state === 'needs-review' || j.state === 'cancelled' || j.state === 'error') {
       clearInterval(pollTimer); pollTimer = null; $('cancelbtn').style.display = 'none';
-      setStatus(j.state === 'error' ? 'error' : (j.state === 'cancelled' || j.state === 'verify-failed' ? 'unsaved' : 'ok'));
+      setStatus(j.state === 'error' ? 'error' : (j.state === 'cancelled' || j.state === 'verify-failed' || j.state === 'needs-review' ? 'unsaved' : 'ok'));
       const total = j.docs.length;
       const done = j.docs.filter(d => d.status === 'done' || d.status === 'verify-failed').length;
       const verifyFailed = j.docs.filter(d => d.status === 'verify-failed').length;
       const warns = j.docs.reduce((a,d) => a + (d.warnings||[]).length, 0);
-      $('runsummary').innerHTML = `${done}/${total} documents, ${warns} warnings${verifyFailed ? `, ${verifyFailed} verify failed` : ''} <button id="reviewbtn">Review results →</button>`;
+      const needsReview = j.state === 'needs-review' ? ', needs review' : '';
+      $('runsummary').innerHTML = `${done}/${total} documents, ${warns} warnings${verifyFailed ? `, ${verifyFailed} verify failed` : ''}${needsReview} <button id="reviewbtn">Review results →</button>`;
       const reviewOut = j.run_dir || j.out;
       state.lastRunDir = reviewOut;
       localStorage.setItem('formmask.lastRunDir', reviewOut);

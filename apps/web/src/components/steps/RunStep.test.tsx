@@ -7,8 +7,13 @@ vi.mock("@tanstack/react-router", () => ({
   useSearch: () => ({}),
 }));
 
+const queryState = vi.hoisted(() => ({
+  invalidateQueries: vi.fn(),
+  jobState: "running",
+}));
+
 vi.mock("@tanstack/react-query", () => ({
-  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+  useQueryClient: () => ({ invalidateQueries: queryState.invalidateQueries }),
 }));
 
 vi.mock("@/api/queries", () => ({
@@ -24,9 +29,18 @@ vi.mock("@/api/queries", () => ({
       ? {
           data: {
             job_id: jobId,
-            state: "running",
+            state: queryState.jobState,
             out: "/tmp/out",
-            docs: [],
+            run_dir: "/tmp/out/run-1",
+            docs: [
+              {
+                input: "in.pdf",
+                status: queryState.jobState === "needs-review" ? "error" : "done",
+                fields: 1,
+                warnings: [],
+                elapsed_s: 1,
+              },
+            ],
           },
           error: null,
         }
@@ -66,6 +80,8 @@ const mockedCancel = vi.mocked(api.cancel);
 
 beforeEach(() => {
   localStorage.clear();
+  queryState.jobState = "running";
+  queryState.invalidateQueries.mockReset();
   mockedRun.mockReset();
   mockedCancel.mockReset();
 });
@@ -89,5 +105,22 @@ describe("RunStep", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /Cancel/ }));
     await waitFor(() => expect(mockedCancel).toHaveBeenCalledWith("job-1"));
+  });
+
+  it("treats needs-review as finished and offers review results", async () => {
+    queryState.jobState = "needs-review";
+    mockedRun.mockResolvedValueOnce({ job_id: "job-2", out: "/tmp/out" });
+
+    render(<RunStep />);
+    fireEvent.click(screen.getByRole("button", { name: /Test reference/ }));
+
+    expect(await screen.findByText("Job needs-review")).toBeInTheDocument();
+    expect(screen.getByText("Review results")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Cancel/ })).toBeNull();
+    await waitFor(() =>
+      expect(queryState.invalidateQueries).toHaveBeenCalledWith({
+        queryKey: ["manifest"],
+      }),
+    );
   });
 });

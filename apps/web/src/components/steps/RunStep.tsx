@@ -25,7 +25,7 @@ import {
   Spinner,
   Stat,
 } from "@/components/ui";
-import { basename, dirname, formatSeconds, statusTone } from "@/lib/format";
+import { basename, dirname, formatSeconds, isTerminalJobState, statusTone } from "@/lib/format";
 import { getLastOut, rememberOut } from "@/lib/storage";
 import { useConfig } from "@/state/config";
 
@@ -65,12 +65,7 @@ export function RunStep() {
 
   useEffect(() => {
     if (!job.data) return;
-    if (
-      job.data.state === "done" ||
-      job.data.state === "verify-failed" ||
-      job.data.state === "cancelled" ||
-      job.data.state === "error"
-    ) {
+    if (isTerminalJobState(job.data.state)) {
       rememberOut(job.data.out);
       void queryClient.invalidateQueries({ queryKey: ["manifest"] });
       void queryClient.invalidateQueries({ queryKey: ["pii-queue"] });
@@ -140,11 +135,7 @@ export function RunStep() {
 
   const jobData = job.data;
   const running = jobData?.state === "running" || jobData?.state === "queued";
-  const finished =
-    jobData?.state === "done" ||
-    jobData?.state === "verify-failed" ||
-    jobData?.state === "cancelled" ||
-    jobData?.state === "error";
+  const finished = isTerminalJobState(jobData?.state);
   const doneCount =
     jobData?.docs.filter(
       (doc) => doc.status === "done" || doc.status === "verify-failed",

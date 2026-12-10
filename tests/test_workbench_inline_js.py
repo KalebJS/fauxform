@@ -68,6 +68,11 @@ const fetchStub = async (url, opts = {}) => {
     events.accepts += 1;
     return { ok: true, json: async () => ({ ok: true, path: config.path, fields: [], skipped: [] }) };
   }
+  if (url.startsWith('/api/run/')) {
+    return { ok: true, json: async () => ({ state: 'needs-review', out: '/tmp/out',
+      run_dir: '/tmp/out/run-1', docs: [{ input: 'a.pdf', status: 'error', fields: 0,
+      warnings: ['boom'], elapsed_s: 0.1 }] }) };
+  }
   return { ok: true, json: async () => ({}) };
 };
 
@@ -129,7 +134,16 @@ const waitFor = async (fn, label) => {
   await new Promise((resolve) => setTimeout(resolve, 100));
   const toast = window.document.getElementById('toastarea').textContent;
 
-  console.log(JSON.stringify({ payload, accepts: events.accepts, toast,
+  window.eval('state.job = "job-1"');
+  await window.eval('pollRun()');
+  const poll = {
+    status: window.document.getElementById('status').textContent,
+    cancel: window.document.getElementById('cancelbtn').style.display,
+    summary: window.document.getElementById('runsummary').textContent,
+    lastRunDir: window.eval('state.lastRunDir'),
+  };
+
+  console.log(JSON.stringify({ payload, accepts: events.accepts, toast, poll,
     reviewKey: window.eval('reviewKey("out", {input: "a.pdf"}, {page: 2, name: "holder"})') }));
   window.close();
 })().catch((err) => {
@@ -218,3 +232,14 @@ def test_inline_accept_pii_refuses_dirty_config(tmp_path: Path) -> None:
 
     assert result["accepts"] == 0
     assert "save or discard config changes before accepting PII" in result["toast"]
+
+
+def test_inline_poll_stops_on_needs_review(tmp_path: Path) -> None:
+    result = _run_harness(tmp_path)
+    poll = result["poll"]
+
+    assert poll["status"] == "unsaved"
+    assert poll["cancel"] == "none"
+    assert "needs review" in poll["summary"]
+    assert "Review results" in poll["summary"]
+    assert poll["lastRunDir"] == "/tmp/out/run-1"
