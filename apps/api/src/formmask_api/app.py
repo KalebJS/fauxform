@@ -352,6 +352,7 @@ def create_app(config_path: Path | None = None) -> FastAPI:
             language=body.get("language"),
             model=body.get("model"),
             min_confidence=body.get("min_confidence"),
+            scan_source=body.get("scan_source"),
         )
         return JSONResponse(
             status_code=200 if result.ok else 400,

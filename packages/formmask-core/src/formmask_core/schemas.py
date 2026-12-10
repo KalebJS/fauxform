@@ -334,8 +334,14 @@ class PiiCandidate:
     box_target: list[float] = field(default_factory=list)
     box_source: list[float] = field(default_factory=list)
     box_ref: list[float] = field(default_factory=list)
+    scan_source: str = "target"
 
     def __post_init__(self) -> None:
+        if self.scan_source not in ("reference", "target"):
+            raise ValueError(
+                "scan_source must be reference or target, "
+                f"got {self.scan_source!r}"
+            )
         if not self.box_source and self.box:
             self.box_source = [float(value) for value in self.box]
         if not self.box and self.box_source:
@@ -353,4 +359,5 @@ class PiiCandidate:
             "box_source": self.box_source,
             "box_ref": self.box_ref,
             "source": self.source,
+            "scan_source": self.scan_source,
         }

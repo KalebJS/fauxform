@@ -234,6 +234,7 @@ export type PiiCandidate = {
   box_target?: number[];
   box_ref?: number[];
   source?: string;
+  scan_source?: "reference" | "target";
 };
 
 export type PiiQueueRow = PiiCandidate & {
@@ -278,6 +279,7 @@ export type PiiRequest = {
   pdf?: string;
   page?: number;
   page_type?: string;
+  scan_source?: "reference" | "target";
 };
 
 export type PiiAcceptResponse = {

@@ -83,6 +83,31 @@ def test_v2_candidate_field_pins_the_detected_page(tmp_path: Path) -> None:
     assert row["page"] == 2
 
 
+def test_v1_reference_scan_targets_page_one(tmp_path: Path) -> None:
+    path = _v1(tmp_path)
+    config = load_config(path)
+    row = candidate_to_field(
+        _candidate(page=2, scan_source="reference"),
+        name="pii_account",
+        config=config,
+    )
+
+    assert row["page"] == 1
+
+
+def test_v2_reference_scan_fans_out_by_page_type(tmp_path: Path) -> None:
+    path = _v2(tmp_path)
+    config = load_config(path)
+    row = candidate_to_field(
+        _candidate(page=2, scan_source="reference"),
+        name="pii_account",
+        config=config,
+    )
+
+    assert row["page_type"] == "transactions"
+    assert "page" not in row
+
+
 def test_v2_accept_keeps_equal_values_on_different_pages(tmp_path: Path) -> None:
     path = _v2(tmp_path)
     accepted, skipped = accept_candidates(

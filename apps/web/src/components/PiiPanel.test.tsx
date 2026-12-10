@@ -83,6 +83,7 @@ describe("PiiPanel", () => {
         pdf: "/tmp/form.pdf",
         page: 1,
         page_type: undefined,
+        scan_source: "reference",
       }),
     );
   });

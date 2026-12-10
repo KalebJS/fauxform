@@ -50,11 +50,15 @@ def detect_candidates(
     model: str | None = None,
     min_confidence: float | None = None,
     ocr_engine: str = "native",
+    reference_frame: bool = False,
+    scan_source: str = "target",
 ) -> tuple[list[PiiCandidate], int, list[str]]:
     """Detect PII and map every candidate into source/target/reference frames.
 
     Returns ``(candidates, mapped, warnings)``.  ``mapped`` counts candidates
-    with a usable reference-page box; only those can become fields.
+    with a usable reference-page box; only those can become fields.  When
+    ``reference_frame`` is true the page being scanned *is* the reference page,
+    so its word boxes are already reference boxes.
     """
     selected = get_detector(detector, language=language, model=model)
     candidates = selected.detect(text, page=page, page_type=page_type, words=words)
@@ -67,8 +71,16 @@ def detect_candidates(
     mapped = 0
     warnings: list[str] = []
     for candidate in candidates:
+        candidate.scan_source = scan_source
         box_ocr = [float(value) for value in candidate.box]
         if len(box_ocr) != 4:
+            continue
+        if reference_frame:
+            candidate.box_source = list(box_ocr)
+            candidate.box_target = list(box_ocr)
+            candidate.box = list(box_ocr)
+            candidate.box_ref = list(box_ocr)
+            mapped += 1
             continue
         if ocr_engine == "native":
             box_source = box_ocr

@@ -21,6 +21,7 @@ _CANDIDATE_KEYS = {
     "box_target",
     "box_source",
     "box_ref",
+    "scan_source",
 }
 
 
@@ -58,7 +59,8 @@ def candidate_to_field(
 
     ``box_ref`` must be populated.  It is produced by running the PII stage
     with a config so the target page can be registered to its reference page.
-    v2 rows also pin ``page`` so the field applies to the detected page only.
+    v2 target-scan rows pin ``page`` so the field applies to the detected page
+    only; reference-page scans fan out by ``page_type`` instead.
     """
     box = [float(value) for value in candidate.box_ref]
     if len(box) != 4:
@@ -86,13 +88,18 @@ def candidate_to_field(
                 f"candidate page_type {candidate.page_type!r} is not in the config"
             )
         row["page_type"] = candidate.page_type
-        # Pin the exact target page.  A v2 field without an explicit page
-        # applies to every page of its type, which over-masks per-transaction
-        # values; delete this key to opt back into the fan-out behavior.
-        if candidate.page:
+        # A candidate scanned directly from the reference page is already in
+        # reference coordinates and has no target page.  Omit ``page`` so the
+        # field fans out to every page of this type instead of pinning the
+        # reference page number.  Target-document scans keep the exact page.
+        if candidate.scan_source != "reference" and candidate.page:
             row["page"] = int(candidate.page)
     else:
-        row["page"] = int(candidate.page)
+        # v1 boxes are always reference-page points and ``page`` is a target
+        # page.  A reference-page scan has no target page, so default to 1.
+        row["page"] = (
+            1 if candidate.scan_source == "reference" else int(candidate.page)
+        )
     return row
 
 

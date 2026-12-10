@@ -127,6 +127,68 @@ def test_pii_stage_without_config_returns_source_boxes(tmp_path: Path, samples: 
     assert account["box_ref"] == []
 
 
+def test_pii_reference_scan_does_not_pin_reference_page(
+    tmp_path: Path,
+    samples: Path,
+) -> None:
+    source = pymupdf.open(str(samples / "form4471c.pdf"))
+    reference = tmp_path / "two_page_reference.pdf"
+    doc = pymupdf.open()
+    try:
+        doc.new_page(width=612, height=792)
+        doc.insert_pdf(source)
+        doc.save(str(reference))
+    finally:
+        doc.close()
+        source.close()
+
+    config_path = tmp_path / "reference_scan.yaml"
+    config_path.write_text(
+        yaml.safe_dump(
+            {
+                "version": 1,
+                "name": "reference_scan",
+                "reference": {"pdf": str(reference), "page": 2, "dpi": 150},
+                "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
+                "preprocess": {
+                    "auto_rotate": False,
+                    "crop": "off",
+                    "deskew": "off",
+                },
+                "fields": [],
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+
+    context = build_context(
+        input_path=reference,
+        out_dir=tmp_path / "pii-out",
+        config_path=config_path,
+        page=2,
+    )
+    result = run_stage(
+        "pii",
+        context,
+        detector="regex",
+        scan_source="reference",
+    )
+
+    assert result.ok, result.error
+    assert result.data["scan_source"] == "reference"
+    account = next(
+        item for item in result.data["candidates"] if item["pii_type"] == "account"
+    )
+    assert account["scan_source"] == "reference"
+    assert len(account["box_ref"]) == 4
+    assert account["box_ref"] == account["box_source"]
+
+    accepted, _ = accept_candidates(config_path, [account])
+    # The reference page is 2, but the v1 target page must still default to 1.
+    assert accepted[0]["page"] == 1
+
+
 def test_cli_pii_accepts_candidate_into_config(
     tmp_path: Path,
     samples: Path,

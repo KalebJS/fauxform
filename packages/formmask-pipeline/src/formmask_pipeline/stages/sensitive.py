@@ -25,6 +25,19 @@ from formmask_registration import register_reference_to_target
 def stage_pii(context: PipelineContext, **options: Any) -> StageResult:
     config = context.config
     page_number = context.resolve_page(1)
+    scan_source = str(options.get("scan_source") or "target")
+    if scan_source not in ("reference", "target"):
+        return StageResult(
+            stage="pii",
+            ok=False,
+            error=f"scan_source must be reference or target, got {scan_source!r}",
+        )
+    if scan_source == "reference" and config is None:
+        return StageResult(
+            stage="pii",
+            ok=False,
+            error="reference-page PII scans require a config",
+        )
     detector_name = str(
         options.get("detector")
         or (config.pii.detector if config is not None else "regex")
@@ -59,6 +72,32 @@ def stage_pii(context: PipelineContext, **options: Any) -> StageResult:
             ocr = extraction.ocr
             warnings.extend(extraction.warnings)
             words = word_boxes(page, ocr)
+    elif scan_source == "reference":
+        # The scanned PDF is the reference page itself.  Its word boxes are
+        # already reference boxes; do not register it to itself or interpret
+        # its page number as a target page.
+        with _open_page(context.input_path, page_number) as (_doc, page):
+            native = NativeTextEngine().extract(page)
+            need_ocr = len(native.text.strip()) < config.recognition.ocr_min_chars
+            image = page_to_numpy(page, dpi=300) if need_ocr else None
+            extraction = extract_text(
+                page,
+                mode=config.recognition.ocr,
+                engine=config.recognition.ocr_engine,
+                min_native_chars=config.recognition.ocr_min_chars,
+                image=image,
+                dpi=300,
+                native=native,
+                language=config.recognition.ocr_language,
+            )
+            ocr = extraction.ocr
+            warnings.extend(extraction.warnings)
+            words = word_boxes(page, ocr)
+        if page_type is None:
+            for template in page_templates(config):
+                if template.reference_page == page_number:
+                    page_type = template.page_type
+                    break
     else:
         with _open_page(context.input_path, page_number) as (input_doc, page):
             all_pages = bool(config.recognition.sequence)
@@ -169,6 +208,8 @@ def stage_pii(context: PipelineContext, **options: Any) -> StageResult:
             model=model,
             min_confidence=min_confidence,
             ocr_engine=ocr.engine,
+            reference_frame=scan_source == "reference",
+            scan_source=scan_source,
         )
         warnings.extend(detection_warnings)
     except Exception as exc:  # noqa: BLE001 - optional detectors fail in many ways
@@ -192,6 +233,7 @@ def stage_pii(context: PipelineContext, **options: Any) -> StageResult:
             "page": page_number,
             "page_type": page_type,
             "detector": detector_name,
+            "scan_source": scan_source,
             "text_source": ocr.engine,
             "preprocess": transform.to_dict() if transform is not None else None,
             "registration": registration.to_dict() if registration is not None else None,

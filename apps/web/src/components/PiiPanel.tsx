@@ -51,6 +51,7 @@ export function PiiPanel({
         pdf,
         page,
         page_type: pageType,
+        scan_source: "reference",
       });
       const found = result.data.candidates ?? [];
       setCandidates(found);
