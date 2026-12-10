@@ -358,7 +358,10 @@ def verify_document(
                     dpi=dpi,
                     transform=transform,
                 )
-            pixel_unverified = bool(fields) and page_pair is None
+            pixel_unverified = (
+                page_pair is None
+                and any(row.get("verify", True) is not False for row in fields)
+            )
 
             for row in fields:
                 status = _base_status(row)

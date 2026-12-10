@@ -61,6 +61,44 @@ def test_verify_skips_pixel_measurement_when_render_shapes_differ(
     assert report.pages[1]["changed_outside_fields"] == 0.0
 
 
+def test_verify_skips_pixel_measurement_when_every_field_opts_out(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "source.pdf"
+    output = tmp_path / "output.pdf"
+    _two_page_pdf(source)
+
+    doc = pymupdf.open()
+    try:
+        page = doc.new_page(width=500, height=600)
+        page.insert_text((60, 90), "page 1", fontsize=12)
+        doc.new_page(width=500, height=600)
+        doc.save(str(output))
+    finally:
+        doc.close()
+
+    masked = MaskedDocument()
+    masked.page_results[0] = PageMaskResult(
+        page=1,
+        fields=[
+            {
+                "name": "page_one",
+                "kind": "text",
+                "box_target": [50, 70, 160, 100],
+                "old_text": "page 1",
+                "new_text": "replacement",
+                "status": "replaced",
+                "verify": False,
+            }
+        ],
+    )
+    report = verify_document(source, output, masked, 2)
+
+    assert report.ok is True
+    assert report.pages[1]["status"] == "ok"
+    assert not any("pixel verification could not run" in warning for warning in report.warnings)
+
+
 def test_verify_fails_on_output_page_count_mismatch(tmp_path: Path) -> None:
     source = tmp_path / "source.pdf"
     _two_page_pdf(source)
