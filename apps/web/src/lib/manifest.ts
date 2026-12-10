@@ -79,9 +79,16 @@ export function beforeCropUrl(
   _out: string,
   field: ManifestField,
 ): string | null {
+  const page = fieldPage(field);
+  const pageCount = Number(record.page_count ?? 0);
+  if (Number.isFinite(pageCount) && pageCount > 0 && page > pageCount) {
+    // The field is pinned to a page the input does not have; cropping it
+    // would only produce an image error.
+    return null;
+  }
   const pdf = record.input_path || record.input;
   const box = fieldBox(field, "source");
-  return cropUrl(pdf, fieldPage(field), box);
+  return cropUrl(pdf, page, box);
 }
 
 export function afterCropUrl(

@@ -101,6 +101,15 @@ describe("manifest helpers", () => {
     expect(fieldBox({ ...field, box_source: undefined }, "source")).toEqual([16, 16, 106, 26]);
   });
 
+  it("does not show a source crop for a page outside the document", () => {
+    const missing = { ...field, page: 2 };
+    const onePage = { ...record, page_count: 1, fields: [missing] };
+    expect(beforeCropUrl(onePage, "out", missing)).toBeNull();
+    expect(beforeCropUrl({ ...record, page_count: 2 }, "out", missing)).toContain(
+      "page=2",
+    );
+  });
+
   it("does not show a target crop for a field with no target box", () => {
     const failed = {
       ...field,

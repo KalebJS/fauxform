@@ -77,7 +77,7 @@ const fetchStub = async (url, opts = {}) => {
   if (url.startsWith('/api/manifest')) {
     return { ok: true, json: async () => ([{
       input: 'a.pdf', input_path: '/tmp/a.pdf', output: 'a.masked.pdf',
-      run_id: 'run-1',
+      run_id: 'run-1', page_count: 1,
       fields: [{ name: 'broken', page: 2, status: 'page-not-present',
         box_ref: [10, 20, 60, 40], box_target: null, box_source: [11, 21, 61, 41] }],
     }]) };
@@ -300,14 +300,15 @@ def test_inline_pii_accept_groups_candidates_by_config(tmp_path: Path) -> None:
     }
 
 
-def test_inline_review_skips_the_target_crop_without_a_target_box(
+def test_inline_review_skips_crops_for_missing_target_and_source_pages(
     tmp_path: Path,
 ) -> None:
     result = _run_harness(tmp_path)
     html = result["reviewHtml"]
 
     assert "no target box" in html
-    assert html.count("<img") == 1
+    assert "no source page" in html
+    assert html.count("<img") == 0
 
 
 def test_inline_poll_stops_on_needs_review(tmp_path: Path) -> None:

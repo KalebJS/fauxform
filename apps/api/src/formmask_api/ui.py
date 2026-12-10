@@ -672,13 +672,16 @@ async function loadReview() {
         // even exist. Mirror the SPA's target-only lookup.
         const targetBox = Array.isArray(f.box_target) && f.box_target.length === 4 ? f.box_target : null;
         const sourceBox = [f.box_source, f.box_ref, f.box_target, f.box].find(b => Array.isArray(b) && b.length === 4) || null;
-        const before = sourceBox ? `/api/crop?pdf=${enc(rec.input_path || '')}&page=${f.page}&box=${sourceBox.join(',')}&dpi=200&pad=4` : '';
-        const after = targetBox ? `/api/crop?pdf=${enc(out + '/' + rec.output)}&page=${f.page}&box=${targetBox.join(',')}&dpi=200&pad=4` : '';
+        const fieldPage = Number(f.page || 1);
+        const pageCount = Number(rec.page_count || 0);
+        const sourcePageMissing = pageCount > 0 && fieldPage > pageCount;
+        const before = sourceBox && !sourcePageMissing ? `/api/crop?pdf=${enc(rec.input_path || '')}&page=${fieldPage}&box=${sourceBox.join(',')}&dpi=200&pad=4` : '';
+        const after = targetBox ? `/api/crop?pdf=${enc(out + '/' + rec.output)}&page=${fieldPage}&box=${targetBox.join(',')}&dpi=200&pad=4` : '';
         const key = reviewKey(out, rec, f);
         const fieldJson = escHtml(JSON.stringify(f));
         const beforeCell = before
           ? `<img src="${escHtml(before)}" data-field="${fieldJson}" onclick="showLightbox(this.src,JSON.parse(this.dataset.field))">`
-          : '<span class="hint">no source box</span>';
+          : `<span class="hint">${sourcePageMissing ? 'no source page' : 'no source box'}</span>`;
         const afterCell = after
           ? `<img src="${escHtml(after)}" data-field="${fieldJson}" onclick="showLightbox(this.src,JSON.parse(this.dataset.field))">`
           : '<span class="hint">no target box</span>';
