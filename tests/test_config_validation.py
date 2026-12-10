@@ -171,11 +171,23 @@ def test_field_page_must_be_an_integer(tmp_path: Path, page) -> None:
             "reference.pages must declare at least one page type",
         ),
         (
+            {"reference": {"pdf": "form.pdf", "pages": ["page_1"]}},
+            "reference.pages must declare at least one page type",
+        ),
+        (
+            {"reference": {"pdf": "form.pdf", "pages": {" ": 1}}},
+            "reference.pages keys must name a page type",
+        ),
+        (
             {"reference": {"pdf": "form.pdf", "page": 1}},
             "reference.page is no longer supported",
         ),
         (
             {"reference": {"pdf": "form.pdf", "pages": {"a": 0}}},
+            "reference.pages.*must be an integer >= 1",
+        ),
+        (
+            {"reference": {"pdf": "form.pdf", "pages": {"a": "x"}}},
             "reference.pages.*must be an integer >= 1",
         ),
     ],

@@ -399,6 +399,64 @@ def test_field_page_type_is_required(tmp_path: Path) -> None:
         load_config(path)
 
 
+@pytest.mark.parametrize("page_type", ["", "  ", 3])
+def test_field_page_type_must_be_non_empty(
+    tmp_path: Path,
+    page_type: object,
+) -> None:
+    path = _write(
+        tmp_path,
+        {
+            "version": 2,
+            "reference": {"pdf": "x.pdf", "pages": {"summary": 1}},
+            "fields": [
+                {
+                    "name": "untyped",
+                    "page_type": page_type,
+                    "kind": "text",
+                    "box": [0, 0, 1, 1],
+                    "generator": {"type": "blank"},
+                }
+            ],
+        },
+    )
+
+    with pytest.raises(ValueError, match="non-empty page_type"):
+        load_config(path)
+
+
+def test_default_reference_page_prefers_page_1_then_first(tmp_path: Path) -> None:
+    config = load_config(
+        _write(
+            tmp_path,
+            {
+                "version": 2,
+                "reference": {
+                    "pdf": "x.pdf",
+                    "pages": {"summary": 2, "page_1": 3},
+                },
+                "fields": [],
+            },
+        )
+    )
+    assert config.default_reference_page == 3
+
+    config = load_config(
+        _write(
+            tmp_path,
+            {
+                "version": 2,
+                "reference": {
+                    "pdf": "x.pdf",
+                    "pages": {"summary": 2, "detail": 4},
+                },
+                "fields": [],
+            },
+        )
+    )
+    assert config.default_reference_page == 2
+
+
 def test_unknown_page_type_is_rejected(tmp_path: Path) -> None:
     path = _write(
         tmp_path,

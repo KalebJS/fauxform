@@ -117,6 +117,26 @@ def test_create_project_writes_page_types(tmp_path: Path) -> None:
     assert loaded["valid"] is True
 
 
+def test_create_project_trims_page_type_names(tmp_path: Path) -> None:
+    pdf = tmp_path / "statement.pdf"
+    _make_text_pdf(pdf, pages=2)
+    target = tmp_path / "statement.yaml"
+    client = TestClient(create_app(None))
+
+    response = client.post(
+        "/api/projects",
+        json={
+            "pdf": str(pdf),
+            "path": str(target),
+            "pages": {" summary ": 1, " details ": 2},
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    raw = yaml.safe_load(target.read_text(encoding="utf-8"))
+    assert raw["reference"]["pages"] == {"summary": 1, "details": 2}
+
+
 @pytest.mark.parametrize(
     ("pages", "message"),
     [
@@ -124,6 +144,7 @@ def test_create_project_writes_page_types(tmp_path: Path) -> None:
         ([("summary", 1)], "must be an object"),
         ({"": 1}, "must not be empty"),
         ({"summary": 0}, "integer >= 1"),
+        ({"summary": "x"}, "integer >= 1"),
         ({"summary": 9}, "out of range"),
         ({"summary": 1, " summary ": 2}, "duplicate page type"),
     ],

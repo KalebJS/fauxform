@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   createProject: vi.fn(),
+  pdfInfo: undefined as { page_count: number } | undefined,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -21,7 +22,7 @@ vi.mock("@/api/queries", () => ({
     isFetching: false,
     refetch: vi.fn(),
   }),
-  usePdfInfo: () => ({ data: undefined }),
+  usePdfInfo: () => ({ data: mocks.pdfInfo }),
 }));
 
 vi.mock("@/api/client", () => ({
@@ -43,6 +44,7 @@ import { NewProjectCard } from "./NewProjectCard";
 describe("NewProjectCard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.pdfInfo = undefined;
   });
 
   it("derives the project name and config path from the PDF", () => {
@@ -169,6 +171,43 @@ describe("NewProjectCard", () => {
     fireEvent.click(screen.getByRole("button", { name: /create project/i }));
 
     expect(screen.getByText("Duplicate page type: page_1")).toBeInTheDocument();
+    expect(mocks.createProject).not.toHaveBeenCalled();
+  });
+
+  it("removes page-type rows and refuses to create an empty list", () => {
+    render(<NewProjectCard />);
+
+    fireEvent.change(screen.getByLabelText("Reference PDF path"), {
+      target: { value: "/tmp/scans/acct.pdf" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove page type 1" }),
+    );
+
+    expect(screen.queryByLabelText("Page type 1 name")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /create project/i }));
+
+    expect(
+      screen.getAllByText("Add at least one page type.").length,
+    ).toBeGreaterThan(0);
+    expect(mocks.createProject).not.toHaveBeenCalled();
+  });
+
+  it("rejects a reference page outside the PDF before calling the API", () => {
+    mocks.pdfInfo = { page_count: 2 };
+    render(<NewProjectCard />);
+
+    fireEvent.change(screen.getByLabelText("Reference PDF path"), {
+      target: { value: "/tmp/scans/acct.pdf" },
+    });
+    fireEvent.change(screen.getByLabelText("Page type 1 reference page"), {
+      target: { value: "3" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /create project/i }));
+
+    expect(
+      screen.getByText("Page type page_1 page 3 is outside 1..2."),
+    ).toBeInTheDocument();
     expect(mocks.createProject).not.toHaveBeenCalled();
   });
 });
