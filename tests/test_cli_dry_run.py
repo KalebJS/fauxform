@@ -44,3 +44,61 @@ def test_cli_dry_run(samples: Path, tmp_path: Path, capsys) -> None:
     assert ret == 0
     assert "dry-run" in captured.out
     assert not any(out.iterdir())
+
+
+def test_cli_rejects_invalid_page_and_limit_bounds(
+    samples: Path, tmp_path: Path, capsys
+) -> None:
+    cfg = _dry_config(samples, tmp_path)
+    out = tmp_path / "out"
+
+    assert (
+        cli_main(
+            [
+                "init",
+                "--pdf",
+                str(samples / "form4471c.pdf"),
+                "--out",
+                str(tmp_path / "invalid.yaml"),
+                "--page",
+                "0",
+            ]
+        )
+        == 2
+    )
+    assert not (tmp_path / "invalid.yaml").exists()
+    assert "page must be >= 1" in capsys.readouterr().err
+
+    assert (
+        cli_main(
+            [
+                "run",
+                "--config",
+                str(cfg),
+                "--input",
+                str(samples / "form4471c.pdf"),
+                "--out",
+                str(out),
+                "--limit",
+                "-1",
+            ]
+        )
+        == 2
+    )
+    assert "limit must be >= 0" in capsys.readouterr().err
+
+    assert (
+        cli_main(
+            [
+                "doctor",
+                "--config",
+                str(cfg),
+                "--input",
+                str(samples / "form4471c.pdf"),
+                "--page",
+                "0",
+            ]
+        )
+        == 2
+    )
+    assert "page must be >= 1" in capsys.readouterr().err

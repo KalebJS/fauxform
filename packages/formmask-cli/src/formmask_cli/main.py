@@ -81,6 +81,9 @@ def _apply_page_map(config: Config, values: list[str] | None) -> Config:
 
 
 def cmd_init(args: argparse.Namespace) -> int:
+    if args.page < 1:
+        print(f"error: page must be >= 1, got {args.page}", file=sys.stderr)
+        return 2
     pdf = Path(args.pdf)
     raw = {
         "version": 1,
@@ -210,6 +213,9 @@ def cmd_anchors(args: argparse.Namespace) -> int:
 
 
 def cmd_run(args: argparse.Namespace) -> int:
+    if args.limit is not None and args.limit < 0:
+        print(f"error: limit must be >= 0, got {args.limit}", file=sys.stderr)
+        return 2
     config = load_config(args.config)
     try:
         config = _apply_page_map(config, getattr(args, "page_map", None))
@@ -518,6 +524,9 @@ def cmd_serve(args: argparse.Namespace) -> int:
 
 
 def cmd_doctor(args: argparse.Namespace) -> int:
+    if args.page is not None and args.page < 1:
+        print(f"error: page must be >= 1, got {args.page}", file=sys.stderr)
+        return 2
     config = load_config(args.config)
     try:
         config = _apply_page_map(config, getattr(args, "page_map", None))
