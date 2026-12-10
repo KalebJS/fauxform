@@ -100,6 +100,22 @@ def test_stage_registry_exposes_the_pipeline(tmp_path: Path, samples: Path) -> N
     )
 
 
+def test_preprocess_stage_without_config_does_not_crop(
+    tmp_path: Path, samples: Path
+) -> None:
+    context = build_context(
+        input_path=samples / "form4471c.pdf",
+        out_dir=tmp_path / "out",
+        page=1,
+    )
+
+    result = run_stage("preprocess", context)
+
+    assert result.ok
+    assert result.data["crop"]["box"] is None
+    assert result.metrics["crop_box"] is None
+
+
 def test_stage_page_bounds_are_validated(tmp_path: Path, samples: Path) -> None:
     pdf = samples / "form4471c.pdf"
     config_path = _config(tmp_path, pdf)

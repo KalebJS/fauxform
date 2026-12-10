@@ -53,7 +53,11 @@ def stage_inspect(context: PipelineContext, **options: Any) -> StageResult:
 
 def stage_preprocess(context: PipelineContext, **options: Any) -> StageResult:
     config = context.config
-    preprocess_options = config.preprocess if config is not None else PreprocessConfig()
+    # No config means no v1/v2 policy: keep the raw page frame instead of
+    # silently applying the v2 default content crop.
+    preprocess_options = (
+        config.preprocess if config is not None else PreprocessConfig(crop="off")
+    )
     dpi = config.reference_dpi if config is not None else 150
     page_number = context.resolve_page(1)
     with _open_page(context.input_path, page_number) as (_doc, page):
