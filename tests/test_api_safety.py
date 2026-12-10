@@ -83,6 +83,25 @@ def test_cancelled_batch_does_not_start_remaining_documents(tmp_path: Path, samp
     assert all(item["record"]["status"] == "cancelled" for item in progress)
 
 
+def test_all_document_errors_mark_the_job_as_error(tmp_path: Path) -> None:
+    pdf = tmp_path / "form.pdf"
+    _make_pdf(pdf)
+    config = _write_config(tmp_path, pdf, "errors")
+    out = tmp_path / "out"
+    client = TestClient(create_app(config))
+
+    missing = tmp_path / "does-not-exist.pdf"
+    response = client.post(
+        "/api/run",
+        json={"inputs": [str(missing)], "seed": 1, "out": str(out)},
+    )
+    assert response.status_code == 200, response.text
+    body = _wait_for_job(client, response.json()["job_id"])
+
+    assert body["state"] == "error"
+    assert "all inputs failed" in (body.get("error") or "")
+
+
 def test_run_uses_request_config_and_keeps_run_history(tmp_path: Path) -> None:
     pdf = tmp_path / "form.pdf"
     _make_pdf(pdf)

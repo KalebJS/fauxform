@@ -602,13 +602,21 @@ def create_app(config_path: Path | None = None) -> FastAPI:
                 verify_failed = any(
                     rec.get("status") == "verify-failed" for rec in records
                 )
-                job.state = (
-                    "cancelled"
-                    if cancelled
-                    else "verify-failed"
-                    if verify_failed
-                    else "done"
+                errored = sum(
+                    1 for rec in records if rec.get("status") == "error"
                 )
+                if cancelled:
+                    job.state = "cancelled"
+                elif errored == len(records) and records:
+                    job.state = "error"
+                    job.error = "all inputs failed; inspect the document errors"
+                elif errored:
+                    job.state = "needs-review"
+                    job.error = "some inputs failed; inspect the document errors"
+                elif verify_failed:
+                    job.state = "verify-failed"
+                else:
+                    job.state = "done"
             except Exception as exc:
                 for doc in job.docs:
                     if doc["status"] in ("queued", "running"):

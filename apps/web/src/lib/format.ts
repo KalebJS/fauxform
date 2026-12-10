@@ -69,6 +69,7 @@ export function statusTone(status: string | null | undefined): Tone {
     value === "no-fields" ||
     value === "not-masked" ||
     value === "no-located-fields" ||
+    value === "needs-review" ||
     value === "warn" ||
     value === "queued" ||
     value === "cancelled"
