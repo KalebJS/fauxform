@@ -64,9 +64,7 @@ export function TemplateStep() {
             const typed = config.fields.filter((field) =>
               field.page_type ? field.page_type === pageType : false,
             );
-            const legacy = config.fields.filter(
-              (field) => !field.page_type && Number(field.page ?? 0) === page,
-            );
+            const legacy = config.fields.filter((field) => !field.page_type);
             const fields = config.isV2 ? typed : legacy;
             return (
               <div
