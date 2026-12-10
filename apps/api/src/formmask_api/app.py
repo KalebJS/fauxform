@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import math
 import os
 import shutil
 import threading
@@ -76,8 +77,23 @@ def _pdf_candidates(dir_: str | None, config_pdf: Path | None) -> list[dict[str,
 def _parse_box(box: str) -> list[float]:
     parts = box.split(",")
     if len(parts) != 4:
-        raise ValueError("box must be x0,y0,x1,y1")
-    return [float(x) for x in parts]
+        raise HTTPException(
+            status_code=400,
+            detail="box must be x0,y0,x1,y1",
+        )
+    try:
+        values = [float(value) for value in parts]
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="box must contain numeric values x0,y0,x1,y1",
+        ) from exc
+    if not all(math.isfinite(value) for value in values):
+        raise HTTPException(
+            status_code=400,
+            detail="box coordinates must be finite",
+        )
+    return values
 
 
 def _page_in_range(doc: pymupdf.Document, page: int) -> pymupdf.Page:
@@ -315,8 +331,25 @@ def create_app(config_path: Path | None = None) -> FastAPI:
             config_path = Path(str(body["config"]))
         config = None
         config_dir = None
-        if config_path and config_path.exists():
-            config = load_config(config_path)
+        if config_path is not None:
+            if not config_path.exists():
+                return JSONResponse(
+                    status_code=400,
+                    content={
+                        "ok": False,
+                        "error": f"config not found: {config_path}",
+                    },
+                )
+            try:
+                config = load_config(config_path)
+            except Exception as exc:  # noqa: BLE001 - malformed config is a client error
+                return JSONResponse(
+                    status_code=400,
+                    content={
+                        "ok": False,
+                        "error": f"could not load config {config_path}: {exc}",
+                    },
+                )
             config_dir = config_path.parent
         pdf = body.get("pdf")
         if not pdf and config is not None:

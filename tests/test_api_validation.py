@@ -29,6 +29,43 @@ def test_pii_rejects_a_non_integer_page(tmp_path: Path) -> None:
     assert "page must be an integer" in response.json()["error"]
 
 
+def test_crop_rejects_a_malformed_box(tmp_path: Path) -> None:
+    pdf = tmp_path / "form.pdf"
+    _make_pdf(pdf)
+    client = TestClient(create_app(None))
+
+    for box in ("1,2,3", "a,b,c,d", "1,2,3,nan"):
+        response = client.get(
+            "/api/crop",
+            params={"pdf": str(pdf), "page": 1, "box": box},
+        )
+        assert response.status_code == 400, (box, response.text)
+        assert "box" in response.json()["detail"]
+
+
+def test_pii_rejects_a_missing_or_malformed_config(tmp_path: Path) -> None:
+    pdf = tmp_path / "form.pdf"
+    _make_pdf(pdf)
+    client = TestClient(create_app(None))
+
+    missing = tmp_path / "missing.yaml"
+    response = client.post(
+        "/api/pii",
+        json={"pdf": str(pdf), "page": 1, "config": str(missing)},
+    )
+    assert response.status_code == 400, response.text
+    assert "config not found" in response.json()["error"]
+
+    malformed = tmp_path / "malformed.yaml"
+    malformed.write_text("fields: [", encoding="utf-8")
+    response = client.post(
+        "/api/pii",
+        json={"pdf": str(pdf), "page": 1, "config": str(malformed)},
+    )
+    assert response.status_code == 400, response.text
+    assert "could not load config" in response.json()["error"]
+
+
 def test_manifest_rejects_a_malformed_line(tmp_path: Path) -> None:
     out = tmp_path / "out"
     out.mkdir()
