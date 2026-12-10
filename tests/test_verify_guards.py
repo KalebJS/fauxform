@@ -188,6 +188,51 @@ def test_stage_verify_out_of_range_page_fails(tmp_path: Path) -> None:
     )
 
 
+def test_stage_verify_fails_on_a_truncated_v2_manifest(tmp_path: Path) -> None:
+    source = tmp_path / "source.pdf"
+    doc = pymupdf.open()
+    for index in range(3):
+        page = doc.new_page(width=400, height=500)
+        page.insert_text((50, 80), f"page {index + 1}", fontsize=12)
+    doc.save(str(source))
+    doc.close()
+
+    out = tmp_path / "run"
+    out.mkdir()
+    output = out / "source.masked.pdf"
+    output.write_bytes(source.read_bytes())
+    record = {
+        "manifest_version": 2,
+        "input": source.name,
+        "input_path": str(source.resolve()),
+        "output": output.name,
+        "page_count": 3,
+        "pages": [{"page": 1, "fields": []}],
+        "fields": [],
+        "deskew": [],
+        "warnings": [],
+    }
+    (out / "manifest.jsonl").write_text(json.dumps(record) + "\n", encoding="utf-8")
+
+    assert (
+        cli_main(
+            [
+                "stage",
+                "verify",
+                "--input",
+                str(source),
+                "--out",
+                str(out),
+            ]
+        )
+        == 1
+    )
+    result = json.loads((out / "verify_report.json").read_text(encoding="utf-8"))
+    assert result["ok"] is False
+    assert result["data"]["pages"]["2"]["status"] == "missing-manifest-page"
+    assert result["data"]["pages"]["3"]["status"] == "missing-manifest-page"
+
+
 def test_stage_verify_prefers_exact_input_path_over_same_basename(
     tmp_path: Path, monkeypatch
 ) -> None:

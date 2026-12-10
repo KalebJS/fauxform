@@ -356,6 +356,40 @@ def verify_stage(
         warnings.extend(report.warnings)
         warnings.extend(report.errors)
         record_ok = bool(report.ok)
+        missing_pages: list[int] = []
+        if int(record.get("manifest_version") or 1) >= 2:
+            page_records = record.get("pages")
+            recorded = (
+                {
+                    int(page_record.get("page", 0))
+                    for page_record in page_records
+                    if isinstance(page_record, dict)
+                }
+                if isinstance(page_records, list)
+                else set()
+            )
+            missing_pages = [
+                page_number
+                for page_number in range(1, page_count + 1)
+                if page_number not in recorded
+            ]
+        if missing_pages:
+            record_ok = False
+            message = (
+                f"manifest is missing page record(s) "
+                f"{', '.join(str(page) for page in missing_pages)} "
+                f"for {record.get('input')}"
+            )
+            warnings.append(message)
+            for page_number in missing_pages:
+                all_pages[page_number] = {
+                    "ok": False,
+                    "old_removed": False,
+                    "changed_outside_fields": 0.0,
+                    "fields_checked": 0,
+                    "fields_failed": 0,
+                    "status": "missing-manifest-page",
+                }
         missing_fields = record.get("missing_fields") or []
         if missing_fields:
             record_ok = False
