@@ -9,7 +9,7 @@ formmask doctor  --config form.yaml --input FILE [--page N] [--page-map P=TYPE]
 formmask run     --config form.yaml --input DIR_OR_GLOB --out OUTDIR \
                  [--seed 1] [--limit N] [--dry-run] [--review] \
                  [--page-map P=TYPE,...] [--allow-unrecognized] \
-                 [--require-registration]
+                 [--require-registration] [--require-page-types]
 formmask stage   STAGE --input FILE [--config form.yaml] [--page N] \
                  [--page-type TYPE] [--page-map P=TYPE,...] [--out DIR] \
                  [--output PDF] [--detector regex|presidio] [--language LANG] \
@@ -39,7 +39,9 @@ pin accepted v1 fields to the reference page number as a target page.
 `run` fails verification when a page cannot be recognized while the config has
 configured fields; pass `--allow-unrecognized` to accept those pages. Pass
 `--require-registration` to also fail pages whose ORB registration fell back to
-identity (the warning remains non-fatal by default).
+identity (the warning remains non-fatal by default). Pass
+`--require-page-types` to fail when a configured v2 page type is absent; by
+default those unpinned fields are left unmasked with a warning.
 
 Run from a checkout with `python -m formmask_cli` or the installed `formmask`
 console script.

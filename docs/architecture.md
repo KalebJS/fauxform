@@ -383,6 +383,8 @@ unmatched pages with enough text that rules cannot distinguish; extend rules,
 sequence, bookmarks or `page_map` first. Unmatched pages fail verification when
 the config has fields unless the caller passes `--allow-unrecognized`; add
 rules, a sequence, bookmarks or `page_map` instead of accepting them blindly.
+Unpinned fields whose page type is absent from the document are warning-only by
+default; `--require-page-types` turns that into a verification failure.
 
 ## Independent testing and efficacy review
 

@@ -11,7 +11,7 @@ uv sync        # creates .venv, installs every workspace package plus dev tools
 ```
 
 - Use the venv for everything; the system `python3` is not the project environment.
-- Full suite: `.venv/bin/python -m pytest -q` (~70 s, 370 tests). Focus with
+- Full suite: `.venv/bin/python -m pytest -q` (~75 s, 385 tests). Focus with
   `.venv/bin/python -m pytest tests/test_deskew.py -q` or `-k <pattern>`.
 - Lint and import order: `.venv/bin/ruff check .` (fix with `--fix`).
 - CLI, from the repo root: `.venv/bin/formmask {init,anchors,doctor,run,stage,pii,eval,review,serve}`
@@ -20,7 +20,7 @@ uv sync        # creates .venv, installs every workspace package plus dev tools
   `doctor --config X --input FILE` prints registration quality and anchor scores without writing.
   `stage NAME --input FILE [--config X] [--page N] [--out DIR]` runs one pipeline stage and writes `<stage>_report.json`.
   `stage pii` and `pii --input` accept `--scan-source reference|target`; use `reference` when the input is the config's reference PDF so accepted fields are not pinned to a target page.
-  `run` fails verification on unrecognized pages when the config has fields; `--allow-unrecognized` accepts them. `--require-registration` also fails field pages whose registration fell back to identity.
+  `run` fails verification on unrecognized pages when the config has fields; `--allow-unrecognized` accepts them. `--require-registration` fails field pages whose registration fell back to identity; `--require-page-types` fails when a configured v2 page type is absent (otherwise those unpinned fields are left unmasked with a warning).
   `eval REPORT_OR_DIR_OR_MANIFEST...` aggregates stage reports and run manifests; `--require-ok` gates failed stages, document errors and verification failures. Labeled page/field scoring is deferred until real fixtures exist.
 - Smoke run:
   ```bash
