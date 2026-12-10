@@ -293,12 +293,13 @@ class DocumentPipeline:
                 )
             )
 
+        absent_fields = fields_for_absent_page_types(
+            config, recognized_page_types
+        )
         absent_types = sorted(
             {
                 field.page_type
-                for field in fields_for_absent_page_types(
-                    config, recognized_page_types
-                )
+                for field in absent_fields
                 if field.page_type is not None
             }
         )
@@ -386,17 +387,36 @@ class DocumentPipeline:
                     "ok": False,
                     "status": "registration-failed",
                 }
+        absent_policy_fields = 0
+        if context.require_page_types and absent_fields:
+            absent_policy_fields = len(absent_fields)
+            for page_type in absent_types:
+                names = [
+                    field.name
+                    for field in absent_fields
+                    if field.page_type == page_type
+                ]
+                policy_errors.append(
+                    f"page type {page_type!r} has configured fields "
+                    f"({', '.join(names)}) but no page in this document was "
+                    "recognized as that type"
+                )
         if policy_errors:
+            policy_failed_fields = (
+                len(unrecognized_pages)
+                + len(registration_failed_pages)
+                + absent_policy_fields
+            )
             report.ok = False
             report.errors.extend(policy_errors)
             report.warnings.extend(policy_errors)
             report.summary["ok"] = False
             report.summary["old_removed"] = False
             report.summary["fields_checked"] = (
-                int(report.summary.get("fields_checked", 0)) + len(policy_errors)
+                int(report.summary.get("fields_checked", 0)) + policy_failed_fields
             )
             report.summary["fields_failed"] = (
-                int(report.summary.get("fields_failed", 0)) + len(policy_errors)
+                int(report.summary.get("fields_failed", 0)) + policy_failed_fields
             )
             report.summary["errors"] = list(report.errors)
             if unrecognized_pages:
@@ -405,6 +425,8 @@ class DocumentPipeline:
                 report.summary["registration_failed_pages"] = len(
                     registration_failed_pages
                 )
+            if absent_policy_fields:
+                report.summary["absent_page_types"] = len(absent_types)
 
         outcomes: list[PageOutcome] = []
         for prepared in prepared_pages:

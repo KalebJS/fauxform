@@ -257,6 +257,7 @@ def test_run_passes_verification_policy_flags_to_run_batch(
             "out": str(tmp_path / "out"),
             "allow_unrecognized": True,
             "require_registration": True,
+            "require_page_types": True,
         },
     )
     assert response.status_code == 200, response.text
@@ -264,6 +265,7 @@ def test_run_passes_verification_policy_flags_to_run_batch(
     assert body["state"] == "done"
     assert captured["allow_unrecognized"] is True
     assert captured["require_registration"] is True
+    assert captured["require_page_types"] is True
 
 
 def test_run_rejects_non_boolean_policy_flags(tmp_path: Path) -> None:

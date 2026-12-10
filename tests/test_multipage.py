@@ -784,6 +784,34 @@ def test_v2_absent_page_type_warns_for_unpinned_fields(tmp_path: Path) -> None:
         for warning in record["warnings"]
     )
 
+    strict_out = tmp_path / "strict"
+    assert (
+        cli_main(
+            [
+                "run",
+                "--config",
+                str(config_path),
+                "--input",
+                str(pdf),
+                "--out",
+                str(strict_out),
+                "--seed",
+                "1",
+                "--require-page-types",
+            ]
+        )
+        == 1
+    )
+    strict = _read_manifest(strict_out)
+    assert strict["verify"]["ok"] is False
+    assert strict["verify"]["old_removed"] is False
+    assert strict["verify"]["absent_page_types"] == 1
+    assert strict["verify"]["fields_failed"] >= 1
+    assert any(
+        "page type 'detail' has configured fields" in error
+        for error in strict["verify"]["errors"]
+    )
+
 
 def test_require_registration_fails_identity_fallback(
     tmp_path: Path,

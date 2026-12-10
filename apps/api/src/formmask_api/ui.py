@@ -127,6 +127,7 @@ body.reviewmode #reviewtable img { max-height: 110px; }
         <input id="runout" type="text" value="./out" style="width:100%">
         <label style="font-size:12px;display:block"><input type="checkbox" id="allowunrecognized"> Accept unrecognized pages</label>
         <label style="font-size:12px;display:block"><input type="checkbox" id="requireregistration"> Require registration</label>
+        <label style="font-size:12px;display:block"><input type="checkbox" id="requirepagetypes"> Require page types</label>
         <button class="secbtn" id="runbtn">Run batch</button>
         <button class="secbtn" id="cancelbtn" style="display:none">Cancel</button>
         <div id="runsummary" style="font-size:12px;margin-top:8px"></div>
@@ -566,9 +567,10 @@ async function startRun() {
   const out = $('runout').value || './out';
   const allowUnrecognized = $('allowunrecognized').checked;
   const requireRegistration = $('requireregistration').checked;
+  const requirePageTypes = $('requirepagetypes').checked;
   if (!inputs.length) { toast('no inputs selected'); return; }
   try {
-    const r = await api('/api/run', {method: 'POST', headers: {'content-type':'application/json'}, body: JSON.stringify({config: state.configPath || undefined, inputs, seed, out, allow_unrecognized: allowUnrecognized, require_registration: requireRegistration})});
+    const r = await api('/api/run', {method: 'POST', headers: {'content-type':'application/json'}, body: JSON.stringify({config: state.configPath || undefined, inputs, seed, out, allow_unrecognized: allowUnrecognized, require_registration: requireRegistration, require_page_types: requirePageTypes})});
     const j = await r.json();
     state.job = j.job_id; state.lastOut = out; localStorage.setItem('formmask.lastOut', out);
     $('cancelbtn').style.display = '';

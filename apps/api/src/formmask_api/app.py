@@ -564,16 +564,22 @@ def create_app(config_path: Path | None = None) -> FastAPI:
         seed = body.get("seed", 1)
         allow_unrecognized = body.get("allow_unrecognized", False)
         require_registration = body.get("require_registration", False)
-        if not isinstance(allow_unrecognized, bool) or not isinstance(
-            require_registration, bool
+        require_page_types = body.get("require_page_types", False)
+        if not all(
+            isinstance(value, bool)
+            for value in (
+                allow_unrecognized,
+                require_registration,
+                require_page_types,
+            )
         ):
             return JSONResponse(
                 status_code=400,
                 content={
                     "ok": False,
                     "error": (
-                        "allow_unrecognized and require_registration must be "
-                        "booleans"
+                        "allow_unrecognized, require_registration and "
+                        "require_page_types must be booleans"
                     ),
                 },
             )
@@ -627,6 +633,7 @@ def create_app(config_path: Path | None = None) -> FastAPI:
                     run_id=job_id,
                     allow_unrecognized=allow_unrecognized,
                     require_registration=require_registration,
+                    require_page_types=require_page_types,
                 )
                 config_label = str(config_path.resolve())
                 for index, rec in enumerate(records):

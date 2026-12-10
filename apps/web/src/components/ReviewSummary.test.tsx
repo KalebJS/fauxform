@@ -113,6 +113,29 @@ describe("ReviewSummary", () => {
     expect(within(statValue("Warnings")).getByText("3")).toBeInTheDocument();
   });
 
+  it("flags absent page types in the warning summary", () => {
+    render(
+      <ReviewSummary
+        records={[
+          {
+            input: "e.pdf",
+            status: "done",
+            page_count: 1,
+            fields: [],
+            pages: [{ page: 1, page_type: "summary", warnings: [] }],
+            warnings: [
+              "page type 'detail' has configured fields but no page in this document was recognized as that type; those fields were not applied",
+            ],
+          },
+        ]}
+      />,
+    );
+
+    expect(
+      within(statValue("Warnings")).getByText("1 page type missing"),
+    ).toBeInTheDocument();
+  });
+
   it("renders nothing without records", () => {
     const { container } = render(<ReviewSummary records={[]} />);
     expect(container).toBeEmptyDOMElement();

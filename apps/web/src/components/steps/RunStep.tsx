@@ -44,6 +44,7 @@ export function RunStep() {
   const [out, setOut] = useState(search.out || getLastOut());
   const [allowUnrecognized, setAllowUnrecognized] = useState(false);
   const [requireRegistration, setRequireRegistration] = useState(false);
+  const [requirePageTypes, setRequirePageTypes] = useState(false);
   const [jobId, setJobId] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
 
@@ -103,6 +104,7 @@ export function RunStep() {
         out,
         allow_unrecognized: allowUnrecognized,
         require_registration: requireRegistration,
+        require_page_types: requirePageTypes,
       });
       setJobId(response.job_id);
       rememberOut(out);
@@ -319,6 +321,17 @@ export function RunStep() {
               />
               <p className="pl-5 text-[10px] leading-4 text-muted">
                 Fail field pages that fall back to identity registration.
+              </p>
+              <Checkbox
+                label="Require page types"
+                ariaLabel="Require page types"
+                checked={requirePageTypes}
+                onChange={setRequirePageTypes}
+                disabled={running}
+              />
+              <p className="pl-5 text-[10px] leading-4 text-muted">
+                Fail when a configured v2 page type is absent, instead of leaving
+                those fields unmasked with a warning.
               </p>
             </div>
 

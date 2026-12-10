@@ -36,11 +36,13 @@ Alpha additions:
 - `POST /api/config?path=` — validate and save a config; a successful save makes
   it the active config.
 - `POST /api/run` — `{config?, inputs, seed, out?, allow_unrecognized?,
-  require_registration?}` runs a batch. `allow_unrecognized` accepts unmatched
-  pages (for example a v2 cover page) instead of failing verification;
-  `require_registration` fails field pages that fall back to identity
-  registration. Both default to `false`, matching the CLI flags of the same
-  name, and both are exposed in the SPA and inline run forms. Each job writes
+  require_registration?, require_page_types?}` runs a batch.
+  `allow_unrecognized` accepts unmatched pages (for example a v2 cover page)
+  instead of failing verification; `require_registration` fails field pages
+  that fall back to identity registration; `require_page_types` fails when a
+  configured v2 page type is absent instead of leaving its unpinned fields
+  unmasked with a warning. All three default to `false`, match the CLI flags of
+  the same name, and are exposed in the SPA and inline run forms. Each job writes
   to `<out>/<job_id>/` and appends prefixed records to `<out>/manifest.jsonl`,
   so earlier runs and their masked PDFs are preserved. Jobs end as `done`,
   `verify-failed`, `needs-review` (some inputs errored), `cancelled` or `error`;

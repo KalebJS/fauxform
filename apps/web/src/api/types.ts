@@ -269,6 +269,7 @@ export type RunRequest = {
   out: string;
   allow_unrecognized?: boolean;
   require_registration?: boolean;
+  require_page_types?: boolean;
 };
 
 export type RunResponse = {

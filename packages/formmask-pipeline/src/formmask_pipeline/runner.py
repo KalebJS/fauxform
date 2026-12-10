@@ -95,6 +95,7 @@ def run_batch(
     run_id: str | None = None,
     allow_unrecognized: bool = False,
     require_registration: bool = False,
+    require_page_types: bool = False,
 ) -> list[dict[str, Any]]:
     """Process a list of PDFs and return one manifest record per input.
 
@@ -147,6 +148,7 @@ def run_batch(
                 output_stem=stem,
                 allow_unrecognized=allow_unrecognized,
                 require_registration=require_registration,
+                require_page_types=require_page_types,
             )
             result = DocumentPipeline(context).run()
             record = result.record

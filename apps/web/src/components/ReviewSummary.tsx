@@ -26,6 +26,7 @@ export function ReviewSummary({ records }: ReviewSummaryProps) {
     let fields = 0;
     let unmatched = 0;
     let warnings = 0;
+    let pageTypeWarnings = 0;
     let failedDocs = 0;
     let verifyOk = 0;
     let verifyFailed = 0;
@@ -43,6 +44,9 @@ export function ReviewSummary({ records }: ReviewSummaryProps) {
         for (const warning of page.warnings ?? []) recordWarnings.add(warning);
       }
       warnings += recordWarnings.size;
+      pageTypeWarnings += [...recordWarnings].filter((warning) =>
+        warning.includes("has configured fields but no page"),
+      ).length;
       unmatched += pageRows.filter((page) => !page.page_type).length;
 
       const verified = recordVerified(record);
@@ -61,6 +65,7 @@ export function ReviewSummary({ records }: ReviewSummaryProps) {
       fields,
       unmatched,
       warnings,
+      pageTypeWarnings,
       failedDocs,
       verifyOk,
       verifyFailed,
@@ -115,6 +120,12 @@ export function ReviewSummary({ records }: ReviewSummaryProps) {
           <span className="inline-flex items-center gap-1.5">
             <AlertTriangle className="h-4 w-4 text-muted" />
             {summary.warnings}
+            {summary.pageTypeWarnings ? (
+              <Badge tone="warn">
+                {summary.pageTypeWarnings} page type
+                {summary.pageTypeWarnings === 1 ? "" : "s"} missing
+              </Badge>
+            ) : null}
           </span>
         }
       />
