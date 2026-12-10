@@ -145,7 +145,18 @@ export function pageOverlayItems(
 
 export function colorForStatus(status: string | null | undefined): string {
   const value = String(status || "");
-  if (value.includes("verify-failed")) return "#c62828";
+  if (
+    value.includes("verify-failed") ||
+    value.includes("not-located") ||
+    value.includes("anchor-missing") ||
+    value.includes("outside-page") ||
+    value.includes("overlay-missing") ||
+    value.includes("degenerate-box") ||
+    value.includes("page-not-present") ||
+    value.includes("masking-failed")
+  ) {
+    return "#c62828";
+  }
   if (value.includes("signature") || value.includes("overlay")) return "#6a1b9a";
   if (value.includes("raster")) return "#ef6c00";
   if (value.includes("erased")) return "#1565c0";

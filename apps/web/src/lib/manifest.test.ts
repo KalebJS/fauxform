@@ -5,6 +5,7 @@ import {
   afterCropUrl,
   allFields,
   beforeCropUrl,
+  colorForStatus,
   fieldBox,
   manifestRecords,
   pageRecords,
@@ -109,5 +110,19 @@ describe("manifest helpers", () => {
     expect(fieldBox(failed, "target")).toBeNull();
     expect(afterCropUrl(record, "out", failed)).toBeNull();
     expect(beforeCropUrl(record, "out", failed)).toContain("box=12%2C12%2C102%2C22");
+  });
+
+  it("uses an alarming color for failures and a distinct one for overlays", () => {
+    for (const status of [
+      "not-located",
+      "anchor-missing",
+      "outside-page",
+      "overlay-missing",
+      "degenerate-box",
+      "page-not-present",
+    ]) {
+      expect(colorForStatus(status)).toBe("#c62828");
+    }
+    expect(colorForStatus("overlay")).toBe("#6a1b9a");
   });
 });

@@ -40,6 +40,13 @@ export function statusTone(status: string | null | undefined): Tone {
   if (
     value.includes("verify-failed") ||
     value.includes("verification-failed") ||
+    value.includes("not-located") ||
+    value.includes("anchor-missing") ||
+    value.includes("outside-page") ||
+    value.includes("overlay-missing") ||
+    value.includes("degenerate-box") ||
+    value.includes("page-not-present") ||
+    value === "masking-failed" ||
     value === "missing-output-page" ||
     value === "out-of-range" ||
     value === "error" ||
@@ -47,7 +54,14 @@ export function statusTone(status: string | null | undefined): Tone {
   ) {
     return "bad";
   }
-  if (value.includes("replaced") || value === "done" || value === "masked" || value === "ok") {
+  if (
+    value.includes("replaced") ||
+    value.startsWith("erased") ||
+    value === "overlay" ||
+    value === "done" ||
+    value === "masked" ||
+    value === "ok"
+  ) {
     return "ok";
   }
   if (
