@@ -300,6 +300,7 @@ def cmd_stage(args: argparse.Namespace) -> int:
         language=getattr(args, "language", None),
         model=getattr(args, "model", None),
         min_confidence=getattr(args, "min_confidence", None),
+        scan_source=getattr(args, "scan_source", None),
     )
     print(json.dumps(result.to_dict(), indent=2, default=str))
     return 0 if result.ok else 1
@@ -433,6 +434,7 @@ def cmd_pii(args: argparse.Namespace) -> int:
             language=args.language,
             model=args.model,
             min_confidence=args.min_confidence,
+            scan_source=args.scan_source,
         )
         if not result.ok:
             print(f"error: {result.error}", file=sys.stderr)
@@ -671,6 +673,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Minimum PII confidence",
     )
+    p_stage.add_argument(
+        "--scan-source",
+        choices=("reference", "target"),
+        default=None,
+        help="PII frame for stage pii (default: target)",
+    )
     p_stage.add_argument("--seed", type=int, default=1)
     p_stage.set_defaults(func=cmd_stage)
 
@@ -700,6 +708,12 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=None,
         help="Minimum PII confidence",
+    )
+    p_pii.add_argument(
+        "--scan-source",
+        choices=("reference", "target"),
+        default=None,
+        help="scan frame for --input (default: target)",
     )
     p_pii.add_argument(
         "--accept",

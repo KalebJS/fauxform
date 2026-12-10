@@ -12,12 +12,14 @@ formmask run     --config form.yaml --input DIR_OR_GLOB --out OUTDIR \
 formmask stage   STAGE --input FILE [--config form.yaml] [--page N] \
                  [--page-type TYPE] [--page-map P=TYPE,...] [--out DIR] \
                  [--output PDF] [--detector regex|presidio] [--language LANG] \
-                 [--model MODEL] [--min-confidence N] [--seed N]
+                 [--model MODEL] [--min-confidence N] \
+                 [--scan-source reference|target] [--seed N]
 formmask stage   verify --input FILE --out RUN_OUT [--page N] [--output PDF]
 formmask pii     --config form.yaml (--input FILE | --queue FILE) [--page N] \
                  [--page-type TYPE] [--page-map P=TYPE,...] \
                  [--detector regex|presidio] [--language LANG] [--model MODEL] \
-                 [--min-confidence N] [--accept N[,N]|all] [--json] [--seed N]
+                 [--min-confidence N] [--scan-source reference|target] \
+                 [--accept N[,N]|all] [--json] [--seed N]
 formmask eval    REPORT_OR_DIR_OR_MANIFEST... [--out FILE] [--require-ok]
 formmask review  --out OUTDIR
 formmask serve   --config form.yaml [--port 8765]
@@ -28,7 +30,10 @@ formmask serve   --config form.yaml [--port 8765]
 `<stem>.page<N>.masked.pdf`; `verify` reads a completed run's
 `manifest.jsonl`. `pii` prints reviewable candidates, or reads a run's queue
 with `--queue`; `--accept` writes the selected candidates into the config as
-`source: auto_pii` fields pinned to the detected page.
+`source: auto_pii` fields pinned to the detected page. Pass
+`--scan-source reference` when `--input` is the config's reference PDF (or the
+same image in the reference frame); otherwise the default `target` frame can
+pin accepted v1 fields to the reference page number as a target page.
 
 Run from a checkout with `python -m formmask_cli` or the installed `formmask`
 console script.

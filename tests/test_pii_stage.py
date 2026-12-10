@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pymupdf
@@ -187,6 +188,94 @@ def test_pii_reference_scan_does_not_pin_reference_page(
     accepted, _ = accept_candidates(config_path, [account])
     # The reference page is 2, but the v1 target page must still default to 1.
     assert accepted[0]["page"] == 1
+
+
+def test_cli_pii_scan_source_reference_reaches_the_stage(
+    tmp_path: Path,
+    samples: Path,
+    capsys,
+) -> None:
+    source = pymupdf.open(str(samples / "form4471c.pdf"))
+    reference = tmp_path / "two_page_reference.pdf"
+    doc = pymupdf.open()
+    try:
+        doc.new_page(width=612, height=792)
+        doc.insert_pdf(source)
+        doc.save(str(reference))
+    finally:
+        doc.close()
+        source.close()
+
+    config_path = tmp_path / "reference_scan.yaml"
+    config_path.write_text(
+        yaml.safe_dump(
+            {
+                "version": 1,
+                "name": "reference_scan",
+                "reference": {"pdf": str(reference), "page": 2, "dpi": 150},
+                "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
+                "preprocess": {
+                    "auto_rotate": False,
+                    "crop": "off",
+                    "deskew": "off",
+                },
+                "fields": [],
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+
+    assert (
+        cli_main(
+            [
+                "stage",
+                "pii",
+                "--config",
+                str(config_path),
+                "--input",
+                str(reference),
+                "--page",
+                "2",
+                "--detector",
+                "regex",
+                "--scan-source",
+                "reference",
+            ]
+        )
+        == 0
+    )
+    staged = json.loads(capsys.readouterr().out)
+    assert staged["data"]["scan_source"] == "reference"
+    account = next(
+        item for item in staged["data"]["candidates"] if item["pii_type"] == "account"
+    )
+    assert account["scan_source"] == "reference"
+
+    assert (
+        cli_main(
+            [
+                "pii",
+                "--config",
+                str(config_path),
+                "--input",
+                str(reference),
+                "--page",
+                "2",
+                "--detector",
+                "regex",
+                "--scan-source",
+                "reference",
+                "--accept",
+                "1",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["data"]["scan_source"] == "reference"
+    assert payload["accepted_fields"][0]["page"] == 1
 
 
 def test_cli_pii_accepts_candidate_into_config(

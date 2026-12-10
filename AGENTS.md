@@ -19,6 +19,7 @@ uv sync        # creates .venv, installs every workspace package plus dev tools
   still works through the umbrella package.
   `doctor --config X --input FILE` prints registration quality and anchor scores without writing.
   `stage NAME --input FILE [--config X] [--page N] [--out DIR]` runs one pipeline stage and writes `<stage>_report.json`.
+  `stage pii` and `pii --input` accept `--scan-source reference|target`; use `reference` when the input is the config's reference PDF so accepted fields are not pinned to a target page.
   `eval REPORT_OR_DIR_OR_MANIFEST...` aggregates stage reports and run manifests; `--require-ok` gates failed stages, document errors and verification failures. Labeled page/field scoring is deferred until real fixtures exist.
 - Smoke run:
   ```bash
@@ -97,7 +98,7 @@ layout, then run `uv lock && uv sync`.
 - `formmask serve` and `formmask-api` bind 127.0.0.1 only. The inline fallback workbench at `/` stays in `apps/api/src/formmask_api/ui.py`; tests assert no `http://`/`https://`, exact CSS/HTML snippets, and run `node --check` on the served script (skipped if node is absent). Update pinned tests with intentional inline-UI changes.
 - `apps/web` is the alpha React UI. Run the API and `npm run dev` as two processes; Vite proxies `/api` and CORS allows `127.0.0.1:5173`. The built SPA is not yet served by FastAPI.
 - The alpha added `GET /api/pdfinfo?pdf=` and `GET /api/config?path=`. The GET config route is side-effect free: it reads the requested file and reports `valid`/`validation_error` without changing the active config. `POST /api/config` saves and activates the path for subsequent run/PII calls.
-- The CLI `stage` command runs `formmask_pipeline.registry` stages directly; stage options are `pdf`, `config`, `out`, `page`, `page_type`, `output`, `detector`, `language`, `model`, `min_confidence`, `page_numbers`, `seed` and `debug`. It also accepts `--page-map`.
+- The CLI `stage` command runs `formmask_pipeline.registry` stages directly; stage options are `pdf`, `config`, `out`, `page`, `page_type`, `output`, `detector`, `language`, `model`, `min_confidence`, `scan_source`, `page_numbers`, `seed` and `debug`. It also accepts `--page-map`.
 - The API is a single-user loopback tool: there is no authentication and no filesystem allowlist. Config, PDF, output and queue path parameters trust the caller. Keep the loopback bind; do not expose the API through a proxy or a non-loopback host.
 
 ## Test traps
