@@ -58,6 +58,22 @@ def test_digits_defaults_to_dash_when_no_old_text() -> None:
     assert re.fullmatch(r"\d{4} \d{4} \d{4}", v)
 
 
+def test_location_and_initial_generators() -> None:
+    cache = ValueCache(seed_for("cfg", "a.pdf", 1))
+
+    city = generate_value("city", {"type": "city"}, cache)
+    assert city in values_module.CITIES
+
+    state = generate_value("state", {"type": "state"}, cache)
+    assert state in values_module.STATES
+
+    combined = generate_value("location", {"type": "city_state_zip"}, cache)
+    assert re.fullmatch(r".+, [A-Z]{2} \d{5}", combined)
+
+    initial = generate_value("initial", {"type": "initial"}, cache)
+    assert re.fullmatch(r"[A-Z]", initial)
+
+
 def test_date_auto_format_preserves_pattern() -> None:
     cache = ValueCache(seed_for("cfg", "a.pdf", 1))
     g = {"type": "date", "format": "auto", "min_age": 21, "max_age": 80}

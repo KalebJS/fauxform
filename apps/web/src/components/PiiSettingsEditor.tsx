@@ -25,10 +25,11 @@ export function PiiSettingsEditor({ pii, onChange }: PiiSettingsEditorProps) {
           <Field label="Detector">
             <Select
               aria-label="PII detector"
-              value={pii?.detector ?? "regex"}
+              value={pii?.detector ?? "forms"}
               onChange={(event) => onChange({ detector: event.target.value })}
             >
-              <option value="regex">regex</option>
+              <option value="forms">forms (labels + regex)</option>
+              <option value="regex">regex (structured patterns)</option>
               <option value="presidio">presidio (optional extra)</option>
             </Select>
           </Field>

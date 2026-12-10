@@ -143,6 +143,48 @@ def test_run_without_scan_writes_no_queue(tmp_path: Path) -> None:
     assert not (out / "pii_queue.jsonl").exists()
 
 
+def test_run_scans_labeled_fields_with_default_detector(tmp_path: Path) -> None:
+    pdf = tmp_path / "labeled.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((100, 100), "Last Name", fontsize=12)
+    page.insert_text((100, 120), "Blake", fontsize=12)
+    page.insert_text((100, 160), "City or Town", fontsize=12)
+    page.insert_text((100, 180), "Portland", fontsize=12)
+    doc.save(str(pdf))
+    doc.close()
+
+    config = tmp_path / "labeled.yaml"
+    config.write_text(
+        yaml.safe_dump(
+            {
+                "version": 2,
+                "name": "pii_labeled",
+                "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
+                "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
+                "preprocess": {"auto_rotate": False, "crop": "off", "deskew": "off"},
+                "pii": {"scan_on_run": True},
+                "fields": [],
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+    out = tmp_path / "out"
+
+    assert _run(config, pdf, out) == 0
+
+    queue = [
+        json.loads(line)
+        for line in (out / "pii_queue.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    found = {(item["pii_type"], item["text"]) for item in queue}
+    assert ("last_name", "Blake") in found
+    assert ("city", "Portland") in found
+    assert all(len(item["box_ref"]) == 4 for item in queue)
+
+
 def test_run_scans_pii_on_page_without_configured_fields(tmp_path: Path) -> None:
     pdf = tmp_path / "form.pdf"
     _pdf(pdf)

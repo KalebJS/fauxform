@@ -261,7 +261,7 @@ recognition:
   layout_fallback: true
   page_map: {2: transactions, 4: signature}   # manual page overrides
 pii:
-  detector: regex        # regex | presidio
+  detector: forms        # forms | regex | presidio
   language: en           # Presidio language
   model: en_core_web_lg  # optional spaCy model for Presidio
   min_confidence: 0.5    # optional candidate threshold
@@ -289,10 +289,10 @@ verification failure. Fields shared by repeated page types reuse the same
 deterministic value for the document.
 
 Generators: `person_name`, `first_name`, `last_name`, `email`, `phone`,
-`digits`, `date`, `address`, `company`, `pick`, `constant`, `blank`,
-`signature_scribble`. `separator: auto` / `format: auto` copy the punctuation
-pattern from the original value. Fields sharing a `key` get consistent values
-within a document.
+`digits`, `date`, `address`, `city`, `state`, `city_state_zip`, `initial`,
+`company`, `pick`, `constant`, `blank`, `signature_scribble`. `separator: auto`
+/ `format: auto` copy the punctuation pattern from the original value. Fields
+sharing a `key` get consistent values within a document.
 
 ## PII review
 
@@ -336,6 +336,11 @@ generator (`email`, `phone`, `digits`, `date`, …). Accepted target scans get a
 `page_type` and pin the detected `page`; reference scans fan out by page type.
 Nothing is accepted automatically.
 
+The default `forms` detector combines structured regexes with a form-label
+pass, so labels such as "Last Name", "Address", "City or Town", "ZIP Code" and
+"Signature of Employer" find adjacent values even when the value has no
+intrinsic PII shape. `regex` is still available for unlabeled documents.
+
 The optional Presidio detector needs its extra and a local spaCy model:
 
 ```bash
@@ -358,10 +363,10 @@ formmask run     --config form.yaml --input DIR_OR_GLOB --out OUTDIR \
                  [--page-map P=TYPE,...] [--allow-unrecognized] \
                  [--require-registration] [--require-page-types]
 formmask stage   STAGE --config form.yaml --input FILE [--page N] [--out DIR] \
-                 [--page-map P=TYPE,...] [--detector regex|presidio]
+                 [--page-map P=TYPE,...] [--detector regex|forms|presidio]
 formmask stage   verify --input FILE --out RUN_OUT [--page N] [--output PDF]
 formmask pii     --config form.yaml --input FILE [--page N] \
-                 [--detector regex|presidio] [--language LANG] [--model MODEL] \
+                 [--detector regex|forms|presidio] [--language LANG] [--model MODEL] \
                  [--min-confidence N] [--accept N[,N]|all] [--json]
 formmask pii     --config form.yaml --queue FILE [--page N] [--accept N[,N]|all]
 formmask eval    REPORT_OR_DIR_OR_MANIFEST... [--out FILE] [--require-ok]
@@ -464,9 +469,10 @@ The SPA covers the editor workflow:
   by document.
 - **Review** — full-width table of before/after crops with per-field checkboxes
   and a reviewed counter.
-- **PII** — scan the current page with regex or optional Presidio, or load a
-  run's `pii_queue.jsonl` (API jobs keep it in `<out>/<job_id>/`); inspect
-  candidate crops and explicitly accept selected candidates into the config.
+- **PII** — scan the current page with `forms` (form labels plus regex), plain
+  regex or optional Presidio, or load a run's `pii_queue.jsonl` (API jobs keep
+  it in `<out>/<job_id>/`); inspect candidate crops and explicitly accept
+  selected candidates into the config.
 
 To exercise multi-page routing immediately (from the repo root):
 

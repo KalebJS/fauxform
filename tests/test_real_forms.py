@@ -272,12 +272,37 @@ def test_realistic_i9_pii_scan(tmp_path: Path, i9_pdf: Path) -> None:
         config_path=EXAMPLES / "i9.yaml",
         page=1,
     )
-    result = run_stage("pii", context, detector="regex")
+    result = run_stage("pii", context, detector="forms")
     assert result.ok, result.error
 
     candidates = result.data["candidates"]
+    assert all(len(item["box_ref"]) == 4 for item in candidates)
+    by_type: dict[str, set[str]] = {}
+    for item in candidates:
+        by_type.setdefault(item["pii_type"], set()).add(item["text"])
+
+    assert by_type["last_name"] >= {"Blake", "Hart"}
+    assert by_type["first_name"] == {"Xavier"}
+    assert by_type["middle_initial"] == {"A"}
+    assert by_type["address"] >= {
+        "4821 Cedar Ridge Road",
+        "900 Market Street, San Francisco, CA 94103",
+    }
+    assert by_type["apt"] == {"4B"}
+    assert by_type["city"] == {"Portland"}
+    assert by_type["state"] == {"OR"}
+    assert by_type["zip"] == {"97205"}
+    assert by_type["ssn"] == {"9 8 7 6 5 4 3 2 1"}
+    assert by_type["email"] == {"xavier.blake@example.com"}
+    assert by_type["phone"] == {"503-555-0147"}
+    assert by_type["person"] >= {
+        "Xavier Blake",
+        "Quincy Hart, HR Manager",
+        "Quincy Hart",
+    }
+    assert by_type["company"] == {"Northwind Analytics LLC"}
+    assert {"03/15/1985", "12/10/2026", "12/11/2026"} <= by_type["date"]
+
     email = next(item for item in candidates if item["pii_type"] == "email")
-    assert email["text"] == "xavier.blake@example.com"
     assert 260 < email["box_ref"][0] < 270
     assert 220 < email["box_ref"][1] < 230
-    assert any(item["pii_type"] == "phone" for item in candidates)

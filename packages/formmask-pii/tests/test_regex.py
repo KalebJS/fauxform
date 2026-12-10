@@ -60,6 +60,50 @@ def test_regex_detector_maps_duplicate_values_to_their_own_boxes() -> None:
     assert accounts[1].box == [70, 40, 170, 52]
 
 
+def test_regex_detector_finds_comb_spaced_ssn() -> None:
+    text = "U.S. Social Security Number\n9 8 7 6 5 4 3 2 1"
+    words = [
+        ("U.S.", [10, 10, 30, 22]),
+        ("Social", [35, 10, 65, 22]),
+        ("Security", [70, 10, 110, 22]),
+        ("Number", [115, 10, 150, 22]),
+    ]
+    words.extend(
+        (str(9 - index), [10 + 8 * index, 24, 16 + 8 * index, 36])
+        for index in range(9)
+    )
+
+    candidates = RegexDetector().detect(text, page=1, words=words)
+    ssn = next(candidate for candidate in candidates if candidate.pii_type == "ssn")
+
+    assert ssn.text == "9 8 7 6 5 4 3 2 1"
+    assert ssn.box == [10.0, 24.0, 80.0, 36.0]
+
+
+def test_regex_detector_finds_zip_and_street_address() -> None:
+    candidates = RegexDetector().detect(
+        "Ship to 900 Market Street, San Francisco, CA 94103",
+        page=1,
+    )
+    by_type = {candidate.pii_type: candidate.text for candidate in candidates}
+
+    assert by_type["address"] == "900 Market Street"
+    assert by_type["zip"] == "94103"
+
+
+def test_regex_detector_does_not_split_a_longer_digit_run() -> None:
+    candidates = RegexDetector().detect(
+        "Account 1234 5678 9012 and phone 503-555-0147",
+        page=1,
+    )
+    assert {candidate.pii_type for candidate in candidates} == {"account", "phone"}
+
+
+def test_regex_detector_ignores_alphanumeric_five_digit_runs() -> None:
+    candidates = RegexDetector().detect("Catalog number 10231X", page=1)
+    assert not any(candidate.pii_type == "zip" for candidate in candidates)
+
+
 def test_generator_mapping_is_a_copy() -> None:
     generator = generator_for_pii_type("email")
     assert generator == {"type": "email"}
@@ -67,3 +111,18 @@ def test_generator_mapping_is_a_copy() -> None:
     generator["type"] = "blank"
     assert generator_for_pii_type("email") == {"type": "email"}
     assert generator_for_pii_type("unknown") == {"type": "blank"}
+
+
+def test_generator_mapping_covers_form_types() -> None:
+    assert generator_for_pii_type("zip") == {
+        "type": "digits",
+        "groups": [5],
+        "separator": "",
+    }
+    assert generator_for_pii_type("address") == {"type": "address"}
+    assert generator_for_pii_type("city") == {"type": "city"}
+    assert generator_for_pii_type("state") == {"type": "state"}
+    assert generator_for_pii_type("city_state_zip") == {"type": "city_state_zip"}
+    assert generator_for_pii_type("first_name") == {"type": "first_name"}
+    assert generator_for_pii_type("last_name") == {"type": "last_name"}
+    assert generator_for_pii_type("middle_initial") == {"type": "initial"}

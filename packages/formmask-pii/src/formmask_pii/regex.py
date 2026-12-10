@@ -11,13 +11,29 @@ from formmask_pii.boxes import span_key, text_span_box
 
 _PATTERNS: dict[str, tuple[str, float]] = {
     "email": (r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b", 0.9),
-    "ssn": (r"(?<!\w)\d{3}-\d{2}-\d{4}(?!\w)", 0.9),
+    # Separators may be spaces, hyphens or nothing.  The space form covers
+    # comb-style fields that render "9 8 7 6 5 4 3 2 1".
+    "ssn": (
+        r"(?<!\d)(?<!\d[ \t-])\d(?:[ \t-]?\d){8}(?![ \t-]?\d)",
+        0.85,
+    ),
     "phone": (
         r"(?<!\w)(?:\+?1[-.\s]?)?(?:\(\d{3}\)|\d{3})[-.\s]?\d{3}[-.\s]?\d{4}(?!\w)",
         0.8,
     ),
     "account": (r"(?<!\w)\d{4}[ -]\d{4}[ -]\d{4}(?:[ -]\d{4})?(?!\w)", 0.75),
     "date": (r"(?<!\w)\d{1,2}[/-]\d{1,2}[/-]\d{2,4}(?!\w)", 0.7),
+    "address": (
+        r"(?<!\w)\d{1,6}[ \t]+(?:[A-Za-z][\w'.-]*[ \t]+){1,5}"
+        r"(?:Street|St|Road|Rd|Avenue|Ave|Boulevard|Blvd|Lane|Ln|Drive|Dr|"
+        r"Court|Ct|Way|Place|Pl|Terrace|Ter|Highway|Hwy|Circle|Cir|"
+        r"Parkway|Pkwy)\.?(?!\w)",
+        0.65,
+    ),
+    # A bare five-digit run is ambiguous (form numbers, amounts).  Keep the
+    # confidence low; the form-label detector raises it when a ZIP label is
+    # nearby, and every candidate is reviewed before acceptance.
+    "zip": (r"(?<!\d)\d{5}(?:-\d{4})?(?![\dA-Za-z])", 0.5),
 }
 
 

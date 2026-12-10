@@ -60,7 +60,7 @@ describe("PiiSettingsEditor", () => {
   it("uses defaults when the config has no pii block", () => {
     render(<PiiSettingsEditor pii={undefined} onChange={vi.fn()} />);
 
-    expect(screen.getByLabelText("PII detector")).toHaveValue("regex");
+    expect(screen.getByLabelText("PII detector")).toHaveValue("forms");
     expect(screen.getByLabelText("PII language")).toHaveValue("en");
     expect(screen.getByLabelText("PII model")).toHaveValue("");
     expect(screen.getByLabelText("PII min confidence")).toHaveValue(null);

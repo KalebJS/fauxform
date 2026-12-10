@@ -12,6 +12,16 @@ _GENERATORS: dict[str, dict[str, Any]] = {
     "date": {"type": "date", "format": "auto"},
     "person": {"type": "person_name"},
     "person_name": {"type": "person_name"},
+    "first_name": {"type": "first_name"},
+    "last_name": {"type": "last_name"},
+    "middle_initial": {"type": "initial"},
+    "address": {"type": "address"},
+    "city": {"type": "city"},
+    "state": {"type": "state"},
+    "city_state_zip": {"type": "city_state_zip"},
+    "zip": {"type": "digits", "groups": [5], "separator": ""},
+    "apt": {"type": "pick", "choices": ["1A", "2B", "3C", "4D"]},
+    "company": {"type": "company"},
 }
 
 

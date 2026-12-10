@@ -248,6 +248,21 @@ def test_default_crop_is_content(tmp_path: Path) -> None:
     assert config.preprocess.crop == "content"
 
 
+def test_default_pii_detector_is_forms(tmp_path: Path) -> None:
+    config = load_config(
+        _write(
+            tmp_path,
+            {
+                "version": 2,
+                "name": "statement",
+                "reference": {"pdf": "statement.pdf", "pages": {"summary": 1}},
+                "fields": [],
+            },
+        )
+    )
+    assert config.pii.detector == "forms"
+
+
 def test_reference_page_is_rejected(tmp_path: Path) -> None:
     path = _write(
         tmp_path,

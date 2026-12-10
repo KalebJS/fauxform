@@ -201,6 +201,22 @@ def _make_company(r: random.Random) -> str:
     return f"{r.choice(LAST_NAMES)} {r.choice(STREET_NAMES)} {r.choice(COMPANY_SUFFIXES)}"
 
 
+def _make_city(r: random.Random) -> str:
+    return r.choice(CITIES)
+
+
+def _make_state(r: random.Random) -> str:
+    return r.choice(STATES)
+
+
+def _make_city_state_zip(r: random.Random) -> str:
+    return f"{r.choice(CITIES)}, {r.choice(STATES)} {r.randint(10000, 99999)}"
+
+
+def _make_initial(r: random.Random) -> str:
+    return r.choice(string.ascii_uppercase)
+
+
 def _make_pick(r: random.Random, choices: list[Any]) -> Any:
     return r.choice(choices)
 
@@ -223,6 +239,10 @@ def generate_value(field_name: str, generator: dict[str, Any], cache: ValueCache
         "phone": _make_phone,
         "address": _make_address,
         "company": _make_company,
+        "city": _make_city,
+        "state": _make_state,
+        "city_state_zip": _make_city_state_zip,
+        "initial": _make_initial,
         "blank": _make_blank,
     }
     if gtype == "digits":

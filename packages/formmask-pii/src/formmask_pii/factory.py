@@ -6,12 +6,15 @@ from typing import Any
 
 from formmask_pii.base import PiiDetector
 from formmask_pii.errors import MissingDependency
+from formmask_pii.forms import FormsDetector
 from formmask_pii.regex import RegexDetector
 
 
 def get_detector(kind: str = "regex", **options: Any) -> PiiDetector:
     if kind == "regex":
         return RegexDetector()
+    if kind == "forms":
+        return FormsDetector()
     if kind == "presidio":
         try:
             from formmask_pii.presidio import PresidioDetector

@@ -21,6 +21,10 @@ GENERATORS = (
     "digits",
     "date",
     "address",
+    "city",
+    "state",
+    "city_state_zip",
+    "initial",
     "company",
     "pick",
     "constant",
@@ -182,7 +186,7 @@ class SequenceEntry:
 
 
 OCR_ENGINES = ("auto", "native", "tesseract", "rapidocr")
-PII_DETECTORS = ("regex", "presidio")
+PII_DETECTORS = ("regex", "forms", "presidio")
 
 
 @dataclass
@@ -292,7 +296,7 @@ class PreprocessConfig:
 
 @dataclass
 class PiiConfig:
-    detector: str = "regex"
+    detector: str = "forms"
     language: str = "en"
     model: str | None = None
     min_confidence: float | None = None
@@ -613,7 +617,7 @@ def _parse_pii(raw: dict[str, Any]) -> PiiConfig:
     model = raw.get("model")
     min_confidence = raw.get("min_confidence")
     return PiiConfig(
-        detector=str(raw.get("detector", "regex")),
+        detector=str(raw.get("detector", "forms")),
         language=str(raw.get("language", "en")),
         model=str(model) if model not in (None, "") else None,
         min_confidence=float(min_confidence) if min_confidence is not None else None,

@@ -8,8 +8,9 @@ label → sequence alignment → single-template fallback → ORB layout), per-p
 registration against the
 recognized page type's reference page, page-level masking, all-page verification
 and manifest v2. Native PyMuPDF text is the default; Tesseract and RapidOCR are
-optional OCR adapters. PII candidates map to OCR word boxes, optional Presidio
-detection is available, and explicitly accepted candidates become config fields.
+optional OCR adapters. PII candidates map to OCR word boxes using form-label
+and regex detection, with optional Presidio support; explicitly accepted
+candidates become config fields.
 
 ## Package map
 
@@ -20,7 +21,7 @@ formmask-registration  ORB registration + anchor search
 formmask-preprocess    orientation, perspective, content crop, deskew, transforms
 formmask-ocr           native text + Tesseract/RapidOCR adapters + OCR policy
 formmask-pages         page templates, rules, sequence alignment, ORB layout fallback
-formmask-pii           PII candidates, box mapping, Presidio, field acceptance
+formmask-pii           PII candidates, form-label/regex/Presidio detectors, box mapping, field acceptance
 formmask-masking       text/raster masking engine
 formmask-pipeline      batch runner, stage registry, document orchestrator, review, eval
 formmask-api           FastAPI backend
@@ -75,7 +76,7 @@ The registry lives in `formmask_pipeline.registry`:
 | `recognize` | working | page-map override, rules, PDF bookmarks/page labels, document sequence alignment, single-template fallback, ORB layout fallback |
 | `register` | working | ORB registration against the chosen reference page |
 | `locate` | working | field boxes through registration and anchors |
-| `pii` | working | PII candidates with raw/normalized/reference boxes; regex or optional Presidio |
+| `pii` | working | PII candidates with raw/normalized/reference boxes; forms (labels + regex), regex, or optional Presidio |
 | `mask` | working | mask one page into a new PDF through the shared engine |
 | `verify` | working | verify a run's manifest and masked output, all pages |
 
@@ -164,7 +165,7 @@ preprocess:
   margin_pt: 6
 
 pii:
-  detector: regex        # regex | presidio
+  detector: forms        # forms | regex | presidio
   language: en           # Presidio language
   model: en_core_web_lg  # optional spaCy model
   min_confidence: 0.5    # optional candidate threshold
@@ -322,8 +323,10 @@ The `pii` stage runs a detector over the page text with the OCR word boxes:
 
 1. Recognize the page type (page-map/rules/sequence/single-template).
 2. Register the normalized target page against its reference page.
-3. Detect PII spans with regex (default) or the optional local Presidio
-   analyzer.
+3. Detect PII spans. `forms` (the default) runs the structured regex pass plus
+   a label pass that pairs form labels such as "Last Name", "Address" or
+   "Signature of Employee" with the value below or beside them. `regex` runs
+   only the structured patterns; `presidio` is the optional local analyzer.
 4. Map each span to OCR word boxes, then to the three page frames.
 
 `PiiCandidate` carries:
@@ -366,8 +369,8 @@ selected rows without rescanning. API runs write each job under
    replacement order, all-page verification, manifest v2, working `mask` and
    `verify` stages, per-page `doctor`/`anchors`.
 5. **OCR/PII** — ✅ done: native/Tesseract/RapidOCR policy, recognition wiring,
-   OCR box mapping, optional Presidio, and the accepted-candidate → field
-   workflow in the CLI, API and SPA.
+   OCR box mapping, form-label/regex detection with optional Presidio, and the
+   accepted-candidate → field workflow in the CLI, API and SPA.
 6. **React UI** — ✅ alpha landed in `apps/web`: document/template/fields/run/review,
    page-type field editing, PII acceptance, full-page before/after viewer and
    field-crop review. The inline workbench was removed; the API is backend-only

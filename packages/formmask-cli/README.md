@@ -12,13 +12,13 @@ formmask run     --config form.yaml --input DIR_OR_GLOB --out OUTDIR \
                  [--require-registration] [--require-page-types]
 formmask stage   STAGE --input FILE [--config form.yaml] [--page N] \
                  [--page-type TYPE] [--page-map P=TYPE,...] [--out DIR] \
-                 [--output PDF] [--detector regex|presidio] [--language LANG] \
+                 [--output PDF] [--detector regex|forms|presidio] [--language LANG] \
                  [--model MODEL] [--min-confidence N] \
                  [--scan-source reference|target] [--seed N]
 formmask stage   verify --input FILE --out RUN_OUT [--page N] [--output PDF]
 formmask pii     --config form.yaml (--input FILE | --queue FILE) [--page N] \
                  [--page-type TYPE] [--page-map P=TYPE,...] \
-                 [--detector regex|presidio] [--language LANG] [--model MODEL] \
+                 [--detector regex|forms|presidio] [--language LANG] [--model MODEL] \
                  [--min-confidence N] [--scan-source reference|target] \
                  [--accept N[,N]|all] [--json] [--seed N]
 formmask eval    REPORT_OR_DIR_OR_MANIFEST... [--out FILE] [--require-ok]

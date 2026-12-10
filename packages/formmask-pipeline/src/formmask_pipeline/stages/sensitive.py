@@ -40,7 +40,7 @@ def stage_pii(context: PipelineContext, **options: Any) -> StageResult:
         )
     detector_name = str(
         options.get("detector")
-        or (config.pii.detector if config is not None else "regex")
+        or (config.pii.detector if config is not None else "forms")
     )
     language = str(
         options.get("language")

@@ -175,8 +175,9 @@ This is the main authoring screen.
    - **box** in PDF points.
    - **generator** and options: `person_name`, `first_name`, `last_name`,
      `email`, `phone`, `digits` (groups/separator), `date` (format/age range),
-     `address`, `company`, `pick`, `constant`, `blank`,
-     `signature_scribble`. Fields sharing a `key` get one value per document.
+     `address`, `city`, `state`, `city_state_zip`, `initial`, `company`,
+     `pick`, `constant`, `blank`, `signature_scribble`. Fields sharing a `key`
+     get one value per document.
    - font size, verification toggle, and `erase_graphics` for region fields.
 4. Add at center, sort, duplicate, delete or clear as needed.
 
@@ -185,11 +186,18 @@ Useful shortcuts: **Ctrl/Cmd+S** saves; **Esc** clears the selection;
 
 ### PII candidates
 
-The **PII** tab scans the current reference page (regex by default, optional
-Presidio) and shows candidate crops with confidence and type. Select the ones
-that should become fields and accept them. Accepted candidates are appended to
-the YAML with `source: auto_pii`, `pii_type`, `confidence` and a matching
+The **PII** tab scans the current reference page (`forms` by default: form
+labels plus structured regexes; `regex` and the optional Presidio detector are
+also available) and shows candidate crops with confidence and type. Select the
+ones that should become fields and accept them. Accepted candidates are appended
+to the YAML with `source: auto_pii`, `pii_type`, `confidence` and a matching
 generator. Nothing is ever accepted or masked automatically.
+
+`forms` uses the form's own labels, so it can find values that generic
+detectors miss: names, street addresses, apartment numbers, cities, states,
+ZIP codes, comb-spaced SSNs, signature/representative names and employer
+details. `regex` stays useful for plain documents with structured identifiers;
+Presidio remains an optional extra for name detection in unlabeled prose.
 
 The scan uses the in-memory PII policy even when the config is dirty. Accepting
 is blocked while field changes are unsaved, because it writes the YAML on disk.

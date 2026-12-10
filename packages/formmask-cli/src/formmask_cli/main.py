@@ -729,7 +729,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_stage.add_argument(
         "--detector",
         default=None,
-        choices=("regex", "presidio"),
+        choices=("regex", "forms", "presidio"),
         help="PII detector for stage pii (default: config pii.detector)",
     )
     p_stage.add_argument("--language", help="OCR language code (for example eng, deu)")
@@ -765,7 +765,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_pii.add_argument(
         "--detector",
         default=None,
-        choices=("regex", "presidio"),
+        choices=("regex", "forms", "presidio"),
         help="PII detector (default: config pii.detector)",
     )
     p_pii.add_argument("--language", help="Presidio/OCR language code")

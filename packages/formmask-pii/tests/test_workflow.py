@@ -74,6 +74,29 @@ def test_candidate_field_pins_the_detected_page(tmp_path: Path) -> None:
     assert row["pii_type"] == "account"
 
 
+def test_form_label_candidates_map_to_generators(tmp_path: Path) -> None:
+    path = _multipage(tmp_path)
+    config = load_config(path)
+    expected = {
+        "first_name": {"type": "first_name"},
+        "last_name": {"type": "last_name"},
+        "middle_initial": {"type": "initial"},
+        "address": {"type": "address"},
+        "city": {"type": "city"},
+        "state": {"type": "state"},
+        "city_state_zip": {"type": "city_state_zip"},
+        "zip": {"type": "digits", "groups": [5], "separator": ""},
+        "company": {"type": "company"},
+    }
+    for pii_type, generator in expected.items():
+        row = candidate_to_field(
+            _candidate(pii_type=pii_type),
+            name=f"pii_{pii_type}",
+            config=config,
+        )
+        assert row["generator"] == generator
+
+
 def test_reference_scan_fans_out_by_page_type(tmp_path: Path) -> None:
     path = _multipage(tmp_path)
     config = load_config(path)

@@ -4,7 +4,8 @@ PII candidate detection, box mapping and the accepted-candidate → field
 workflow. Candidates are reviewable suggestions; nothing is applied until a
 candidate is explicitly accepted.
 
-- `regex.py` — deterministic email/phone/SSN/account/date patterns
+- `regex.py` — deterministic email/phone/SSN/account/date/address/ZIP patterns
+- `forms.py` — form-label detector and the `forms` (labels + regex) detector
 - `presidio.py` — optional local Presidio detector with entity mapping
 - `boxes.py` — maps a detected text span to the union of OCR word boxes
 - `mapping.py` — maps a PII type to a formmask generator
@@ -19,6 +20,15 @@ Boxes use PDF points. `box`/`box_source` are raw input points, `box_target` is
 the normalized target frame and `box_ref` is reference-page points. Only
 `box_ref` is field-ready; it is produced by running detection with a config so
 the page can be registered to its reference page.
+
+## Form labels
+
+`forms` is the default detector. It combines the structured regex pass with a
+label pass that groups word boxes into lines, matches known form labels and
+validates the value in the row below (or to the right for inline layouts).
+This is what lets it find names, street addresses, apartments, cities, states,
+ZIP codes and comb-spaced SSNs, which have no reliable generic regex shape.
+Use `regex` for unlabeled documents and `presidio` for unlabeled person names.
 
 ## Presidio
 
