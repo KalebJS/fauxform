@@ -518,4 +518,4 @@ def verify_document(
     return report
 
 
-__all__ = ["verify_document"]
+__all__ = ["STRUCTURAL_STATUSES", "verify_document"]

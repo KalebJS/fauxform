@@ -414,12 +414,40 @@ def test_unrecognized_page_is_recorded_and_left_untouched(
     assert strict_record["verify"]["ok"] is False
     assert strict_record["verify"]["old_removed"] is False
     assert strict_record["verify"]["unrecognized_pages"] == 3
-    assert strict_record["verify"]["fields_checked"] >= 3
-    assert strict_record["verify"]["fields_failed"] >= 3
+    # Page 1 is the recognized summary (3 checked fields); the 5 transactions
+    # and signature fields are unpinned and have no recognized page type.
+    assert strict_record["verify"]["fields_checked"] == 8
+    assert strict_record["verify"]["fields_failed"] == 5
     assert any(
         "page type could not be determined" in error
         for error in strict_record["verify"]["errors"]
     )
+
+    combined_out = tmp_path / "combined"
+    assert (
+        cli_main(
+            [
+                "run",
+                "--config",
+                str(config_path),
+                "--input",
+                str(multipage_pdf),
+                "--out",
+                str(combined_out),
+                "--seed",
+                "1",
+                "--require-page-types",
+            ]
+        )
+        == 1
+    )
+    combined = _read_manifest(combined_out)
+    # The absent page types are already counted by the unrecognized-page
+    # policy; the strict page-type policy must not double-count them.
+    assert combined["verify"]["fields_checked"] == 8
+    assert combined["verify"]["fields_failed"] == 5
+    assert combined["verify"]["unrecognized_pages"] == 3
+    assert combined["verify"]["absent_page_types"] == 2
 
     out = tmp_path / "out"
     assert (
@@ -806,7 +834,8 @@ def test_v2_absent_page_type_warns_for_unpinned_fields(tmp_path: Path) -> None:
     assert strict["verify"]["ok"] is False
     assert strict["verify"]["old_removed"] is False
     assert strict["verify"]["absent_page_types"] == 1
-    assert strict["verify"]["fields_failed"] >= 1
+    assert strict["verify"]["fields_checked"] == 1
+    assert strict["verify"]["fields_failed"] == 1
     assert any(
         "page type 'detail' has configured fields" in error
         for error in strict["verify"]["errors"]
@@ -873,8 +902,8 @@ def test_require_registration_fails_identity_fallback(
     assert record["verify"]["ok"] is False
     assert record["verify"]["old_removed"] is False
     assert record["verify"]["registration_failed_pages"] == 1
-    assert record["verify"]["fields_checked"] >= 1
-    assert record["verify"]["fields_failed"] >= 1
+    assert record["verify"]["fields_checked"] == 1
+    assert record["verify"]["fields_failed"] == 1
     assert any(
         "registration quality is insufficient" in error
         for error in record["verify"]["errors"]

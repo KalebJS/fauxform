@@ -16,8 +16,10 @@ from formmask_masking.engine import (
     resolve_field_box,
     verify_document,
 )
+from formmask_masking.verify import STRUCTURAL_STATUSES
 
 __all__ = [
+    "STRUCTURAL_STATUSES",
     "DESKEW_MIN_DEG",
     "MaskedDocument",
     "PageJob",

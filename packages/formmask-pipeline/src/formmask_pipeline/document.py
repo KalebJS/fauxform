@@ -21,6 +21,8 @@ from formmask_core import (
 )
 from formmask_generators import ValueCache, seed_for
 from formmask_masking import (
+    STRUCTURAL_STATUSES,
+    MaskedDocument,
     verify_document,
 )
 from formmask_pages import recognize_document
@@ -93,6 +95,39 @@ def _page_status(prepared_status: str, fields: list[dict[str, Any]]) -> str:
     if any(_row_was_masked(row) for row in fields):
         return "masked"
     return "masking-failed"
+
+
+def _row_verify_counted(row: dict[str, Any]) -> bool:
+    """Mirror verify_document's decision to count one manifest field row."""
+    status = str(row.get("status") or "")
+    if status.endswith("-verify-failed"):
+        status = status[: -len("-verify-failed")]
+    return row.get("verify", True) is not False or status in STRUCTURAL_STATUSES
+
+
+def _row_verify_failed(row: dict[str, Any]) -> bool:
+    return str(row.get("status") or "").endswith("-verify-failed")
+
+
+def _masked_rows(
+    masked: MaskedDocument, prepared: PreparedPage
+) -> list[dict[str, Any]]:
+    """Return the manifest rows verification checked for one prepared page."""
+    result = masked.page_results.get(prepared.page - 1)
+    return list(result.fields) if result is not None else []
+
+
+def _policy_row_counts(rows: list[dict[str, Any]]) -> tuple[int, int]:
+    """Return (newly checked, newly failed) rows for a policy failure.
+
+    Rows routed to a page were already counted by verification, but may not
+    have failed its visual checks.  Only increment the counters for work the
+    summary has not already accounted for.
+    """
+    return (
+        sum(1 for row in rows if not _row_verify_counted(row)),
+        sum(1 for row in rows if not _row_verify_failed(row)),
+    )
 
 
 def _unrouted_row(
@@ -347,6 +382,9 @@ class DocumentPipeline:
         # but configured fields may then be unmasked or misplaced.  Fail
         # verification unless the caller explicitly accepts the risk.
         policy_errors: list[str] = []
+        policy_checked = 0
+        policy_failed = 0
+        counted_absent_fields = 0
         unrecognized_pages: list[PreparedPage] = []
         registration_failed_pages: list[PreparedPage] = []
         if config.fields and not context.allow_unrecognized:
@@ -367,6 +405,22 @@ class DocumentPipeline:
                     "ok": False,
                     "status": "unrecognized",
                 }
+            if unrecognized_pages:
+                checked, failed = _policy_row_counts(
+                    [
+                        row
+                        for prepared in unrecognized_pages
+                        for row in _masked_rows(masked, prepared)
+                    ]
+                )
+                policy_checked += checked
+                policy_failed += failed
+                # An unrecognized page could have been any configured page
+                # type, so unpinned fields whose type never appears are also
+                # at risk.
+                counted_absent_fields = len(absent_fields)
+                policy_checked += counted_absent_fields
+                policy_failed += counted_absent_fields
         if context.require_registration:
             registration_failed_pages = [
                 prepared
@@ -387,9 +441,20 @@ class DocumentPipeline:
                     "ok": False,
                     "status": "registration-failed",
                 }
-        absent_policy_fields = 0
-        if context.require_page_types and absent_fields:
-            absent_policy_fields = len(absent_fields)
+            checked, failed = _policy_row_counts(
+                [
+                    row
+                    for prepared in registration_failed_pages
+                    for row in _masked_rows(masked, prepared)
+                ]
+            )
+            policy_checked += checked
+            policy_failed += failed
+        absent_policy = bool(context.require_page_types and absent_fields)
+        if absent_policy:
+            remaining_absent_fields = len(absent_fields) - counted_absent_fields
+            policy_checked += remaining_absent_fields
+            policy_failed += remaining_absent_fields
             for page_type in absent_types:
                 names = [
                     field.name
@@ -402,21 +467,16 @@ class DocumentPipeline:
                     "recognized as that type"
                 )
         if policy_errors:
-            policy_failed_fields = (
-                len(unrecognized_pages)
-                + len(registration_failed_pages)
-                + absent_policy_fields
-            )
             report.ok = False
             report.errors.extend(policy_errors)
             report.warnings.extend(policy_errors)
             report.summary["ok"] = False
             report.summary["old_removed"] = False
             report.summary["fields_checked"] = (
-                int(report.summary.get("fields_checked", 0)) + policy_failed_fields
+                int(report.summary.get("fields_checked", 0)) + policy_checked
             )
             report.summary["fields_failed"] = (
-                int(report.summary.get("fields_failed", 0)) + policy_failed_fields
+                int(report.summary.get("fields_failed", 0)) + policy_failed
             )
             report.summary["errors"] = list(report.errors)
             if unrecognized_pages:
@@ -425,7 +485,7 @@ class DocumentPipeline:
                 report.summary["registration_failed_pages"] = len(
                     registration_failed_pages
                 )
-            if absent_policy_fields:
+            if absent_policy:
                 report.summary["absent_page_types"] = len(absent_types)
 
         outcomes: list[PageOutcome] = []
