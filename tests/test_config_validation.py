@@ -84,6 +84,69 @@ def test_recognition_confidence_must_be_between_zero_and_one(tmp_path: Path) -> 
         load_config(_write(tmp_path, payload))
 
 
+@pytest.mark.parametrize("page", [1.5, "1.5", None])
+def test_field_page_must_be_an_integer(tmp_path: Path, page) -> None:
+    payload = _base()
+    payload["fields"] = [
+        {
+            "name": "field",
+            "page": page,
+            "kind": "text",
+            "box": [10, 10, 100, 40],
+            "generator": {"type": "person_name"},
+        }
+    ]
+
+    with pytest.raises(ValueError, match="page must be an integer"):
+        load_config(_write(tmp_path, payload))
+
+
+@pytest.mark.parametrize(
+    ("patch", "message"),
+    [
+        ({"reference": None}, "reference must be a mapping"),
+        ({"fields": {}}, "fields must be a list"),
+        ({"fields": ["field"]}, "fields entries must be mappings"),
+        (
+            {
+                "fields": [
+                    {
+                        "name": "field",
+                        "page": 1,
+                        "kind": "text",
+                        "box": [10, 10, 100, 40],
+                        "anchor": "anchors/field.png",
+                    }
+                ]
+            },
+            "anchor must be a mapping",
+        ),
+        (
+            {
+                "fields": [
+                    {
+                        "name": "field",
+                        "page": 1,
+                        "kind": "text",
+                        "box": [10, 10, 100, 40],
+                        "anchor": {"search": [1, 2, 10, 10]},
+                    }
+                ]
+            },
+            "anchor.patch must be a non-empty string",
+        ),
+    ],
+)
+def test_config_shape_errors_are_value_errors(
+    tmp_path: Path, patch: dict, message: str
+) -> None:
+    payload = _base()
+    payload.update(patch)
+
+    with pytest.raises(ValueError, match=message):
+        load_config(_write(tmp_path, payload))
+
+
 def test_quoted_booleans_are_parsed_by_value(tmp_path: Path) -> None:
     payload = _base()
     payload["preprocess"] = {

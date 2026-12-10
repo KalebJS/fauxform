@@ -406,6 +406,11 @@ def _parse_field(
     anchor = None
     if "anchor" in fd:
         a = fd["anchor"]
+        if not isinstance(a, dict):
+            raise ValueError(
+                f"field {fd.get('name')!r} anchor must be a mapping, "
+                f"got {type(a).__name__}"
+            )
         search = a.get("search")
         if search is not None:
             try:
@@ -414,13 +419,31 @@ def _parse_field(
                 raise ValueError(
                     f"anchor.search must contain numeric values, got {search!r}"
                 ) from exc
-        anchor = AnchorConfig(patch=a["patch"], search=search)
+        patch = a.get("patch")
+        if not isinstance(patch, str) or not patch.strip():
+            raise ValueError(
+                f"field {fd.get('name')!r} anchor.patch must be a non-empty string"
+            )
+        anchor = AnchorConfig(patch=patch, search=search)
 
     page_type = fd.get("page_type")
     if page_type is not None and page_type not in page_types:
         raise ValueError(f"Unknown page_type {page_type!r} for field {fd['name']}")
 
-    page = int(fd.get("page", page_types.get(page_type, 1)))
+    raw_page = fd.get("page", page_types.get(page_type, 1))
+    try:
+        numeric_page = float(raw_page)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            f"field {fd.get('name')!r} page must be an integer >= 1, "
+            f"got {raw_page!r}"
+        ) from exc
+    if not math.isfinite(numeric_page) or numeric_page != int(numeric_page):
+        raise ValueError(
+            f"field {fd.get('name')!r} page must be an integer >= 1, "
+            f"got {raw_page!r}"
+        )
+    page = int(numeric_page)
     raw_generator = fd.get("generator")
     if raw_generator is None:
         raw_generator = {}
@@ -668,6 +691,10 @@ def load_config(path: Path | str) -> Config:
         raise ValueError("config must be a mapping")
 
     reference = raw.get("reference", {})
+    if not isinstance(reference, dict):
+        raise ValueError(
+            f"reference must be a mapping, got {type(reference).__name__}"
+        )
     defaults = raw.get("defaults", {})
     _validate_defaults(defaults)
     version = int(raw.get("version", 1))
@@ -679,9 +706,17 @@ def load_config(path: Path | str) -> Config:
     page_templates = _parse_page_templates(reference)
     page_types = {template.page_type: template.reference_page for template in page_templates}
 
-    fields = [
-        _parse_field(fd, page_types, path.parent) for fd in raw.get("fields", [])
-    ]
+    raw_fields = raw.get("fields", [])
+    if not isinstance(raw_fields, list):
+        raise ValueError(
+            f"fields must be a list, got {type(raw_fields).__name__}"
+        )
+    for fd in raw_fields:
+        if not isinstance(fd, dict):
+            raise ValueError(
+                f"fields entries must be mappings, got {type(fd).__name__}"
+            )
+    fields = [_parse_field(fd, page_types, path.parent) for fd in raw_fields]
     recognition = _parse_recognition(raw.get("recognition", {}), page_types)
     preprocess = _parse_preprocess(raw.get("preprocess", {}), defaults, version)
     pii = _parse_pii(raw.get("pii", {}))
