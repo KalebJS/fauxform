@@ -120,6 +120,7 @@ describe("manifest helpers", () => {
       "overlay-missing",
       "degenerate-box",
       "page-not-present",
+      "page-type-mismatch",
     ]) {
       expect(colorForStatus(status)).toBe("#c62828");
     }

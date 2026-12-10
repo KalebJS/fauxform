@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from formmask_core import Config, FieldConfig, PageTemplate
 from formmask_core.stages import StageError
 
@@ -71,3 +73,51 @@ def fields_for_missing_pages(
         if field.page < 1 or field.page > page_count:
             missing.append(field)
     return missing
+
+
+def fields_for_page_type_mismatches(
+    config: Config,
+    page_count: int,
+    recognized_page_types: Mapping[int, str | None],
+) -> list[tuple[FieldConfig, str | None]]:
+    """Return explicit v2 pins whose target page has another type.
+
+    A pinned field is silently dropped when its page is recognized as a
+    different type, or not recognized at all.  Missing pages stay in
+    :func:`fields_for_missing_pages` so they keep the ``page-not-present``
+    status.
+    """
+    mismatches: list[tuple[FieldConfig, str | None]] = []
+    for field in config.fields:
+        if field.page_type is None or not field.page_explicit:
+            continue
+        if field.page < 1 or field.page > page_count:
+            continue
+        actual = recognized_page_types.get(field.page)
+        if actual != field.page_type:
+            mismatches.append((field, actual))
+    return mismatches
+
+
+def fields_for_absent_page_types(
+    config: Config,
+    recognized_page_types: Mapping[int, str | None],
+) -> list[FieldConfig]:
+    """Return unpinned v2 fields whose page type appears nowhere.
+
+    Unpinned fields are intentionally dropped on documents that do not
+    contain their page type, but a warning keeps a mistyped ``page_type`` or
+    a missing detail page from passing silently.
+    """
+    present = {
+        page_type
+        for page_type in recognized_page_types.values()
+        if page_type is not None
+    }
+    return [
+        field
+        for field in config.fields
+        if field.page_type is not None
+        and not field.page_explicit
+        and field.page_type not in present
+    ]

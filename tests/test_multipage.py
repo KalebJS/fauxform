@@ -619,3 +619,138 @@ def test_stage_mask_and_verify(tmp_path: Path, multipage_pdf: Path) -> None:
     report = json.loads((run_out / "verify_report.json").read_text(encoding="utf-8"))
     assert report["ok"] is True
     assert report["data"]["old_removed"] is True
+
+
+def test_v2_pinned_field_on_wrong_page_type_fails_verification(tmp_path: Path) -> None:
+    pdf = tmp_path / "two_summaries.pdf"
+    doc = pymupdf.open()
+    for _ in range(2):
+        page = doc.new_page(width=400, height=500)
+        page.insert_text((50, 100), "Account summary", fontsize=12)
+    doc.save(str(pdf))
+    doc.close()
+
+    config_path = _write_config(
+        tmp_path,
+        {
+            "version": 2,
+            "name": "pin-mismatch",
+            "reference": {
+                "pdf": str(pdf),
+                "dpi": 150,
+                "pages": {"summary": 1, "detail": 2},
+            },
+            "recognition": {
+                "ocr": "never",
+                "rules": [
+                    {"page_type": "summary", "text_any": ["Account summary"]},
+                    {"page_type": "detail", "text_any": ["Account detail"]},
+                ],
+            },
+            "preprocess": {"auto_rotate": False, "crop": "off", "deskew": "off"},
+            "fields": [
+                {
+                    "name": "detail_total",
+                    "page_type": "detail",
+                    "page": 2,
+                    "kind": "text",
+                    "box": [50, 85, 200, 110],
+                    "generator": {"type": "constant", "value": "$100.00"},
+                }
+            ],
+        },
+    )
+    out = tmp_path / "out"
+
+    assert (
+        cli_main(
+            [
+                "run",
+                "--config",
+                str(config_path),
+                "--input",
+                str(pdf),
+                "--out",
+                str(out),
+                "--seed",
+                "1",
+            ]
+        )
+        == 1
+    )
+
+    record = _read_manifest(out)
+    assert [page["page_type"] for page in record["pages"]] == ["summary", "summary"]
+    rows = [row for row in record["fields"] if row["name"] == "detail_total"]
+    assert len(rows) == 1
+    assert rows[0]["status"] == "page-type-mismatch"
+    assert rows[0]["page"] == 2
+    assert record["missing_fields"][0]["name"] == "detail_total"
+    assert record["verify"]["ok"] is False
+    assert any(
+        "recognized as 'summary'" in error for error in record["verify"]["errors"]
+    )
+
+
+def test_v2_absent_page_type_warns_for_unpinned_fields(tmp_path: Path) -> None:
+    pdf = tmp_path / "summary_only.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page(width=400, height=500)
+    page.insert_text((50, 100), "Account summary", fontsize=12)
+    doc.save(str(pdf))
+    doc.close()
+
+    config_path = _write_config(
+        tmp_path,
+        {
+            "version": 2,
+            "name": "absent-detail",
+            "reference": {
+                "pdf": str(pdf),
+                "dpi": 150,
+                "pages": {"summary": 1, "detail": 1},
+            },
+            "recognition": {
+                "ocr": "never",
+                "rules": [
+                    {"page_type": "summary", "text_any": ["Account summary"]},
+                    {"page_type": "detail", "text_any": ["Account detail"]},
+                ],
+            },
+            "preprocess": {"auto_rotate": False, "crop": "off", "deskew": "off"},
+            "fields": [
+                {
+                    "name": "detail_total",
+                    "page_type": "detail",
+                    "kind": "text",
+                    "box": [50, 85, 200, 110],
+                    "generator": {"type": "constant", "value": "$100.00"},
+                }
+            ],
+        },
+    )
+    out = tmp_path / "out"
+
+    assert (
+        cli_main(
+            [
+                "run",
+                "--config",
+                str(config_path),
+                "--input",
+                str(pdf),
+                "--out",
+                str(out),
+                "--seed",
+                "1",
+            ]
+        )
+        == 0
+    )
+
+    record = _read_manifest(out)
+    assert record["fields"] == []
+    assert any(
+        "page type 'detail' has configured fields but no page" in warning
+        for warning in record["warnings"]
+    )

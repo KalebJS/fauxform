@@ -234,6 +234,7 @@ STRUCTURAL_STATUSES = {
     "outside-page",
     "overlay-missing",
     "page-not-present",
+    "page-type-mismatch",
 }
 
 

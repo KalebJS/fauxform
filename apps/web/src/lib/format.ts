@@ -61,6 +61,7 @@ export function statusTone(status: string | null | undefined): Tone {
     value.includes("overlay-missing") ||
     value.includes("degenerate-box") ||
     value.includes("page-not-present") ||
+    value.includes("page-type-mismatch") ||
     value === "masking-failed" ||
     value === "missing-output-page" ||
     value === "out-of-range" ||

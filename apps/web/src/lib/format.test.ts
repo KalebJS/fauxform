@@ -13,6 +13,7 @@ describe("statusTone", () => {
       "overlay-missing-verify-failed",
       "degenerate-box",
       "page-not-present",
+      "page-type-mismatch",
       "masking-failed",
     ]) {
       expect(statusTone(status)).toBe("bad");
