@@ -99,7 +99,8 @@ Every stage can write `<stage>_report.json` into the output directory.
 `apps/web` is the React/Vite implementation of the planned wizard and the only
 UI. The FastAPI process is API-only (`GET /` returns a JSON hint), so the SPA
 runs as a separate dev-server process (Vite on `127.0.0.1:5173`, `/api` proxied
-to the API).
+to the API). The end-to-end user workflow for both front ends is in
+[`usage.md`](usage.md).
 
 | Step | Alpha coverage |
 |---|---|

@@ -13,7 +13,7 @@ the routes expose unauthenticated local-path reads and writes. `app.py` contains
 the routes and `jobs.py` holds background job state. The app is API-only:
 `GET /` returns a small JSON hint rather than a page. The alpha React SPA in
 `apps/web` consumes the `/api/*` routes; CORS is preconfigured for Vite on port
-5173, so run `npm --prefix apps/web run dev` alongside it.
+5173, so run `pnpm --dir apps/web run dev` alongside it.
 
 ## Path and trust model
 

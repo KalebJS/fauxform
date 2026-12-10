@@ -7,6 +7,10 @@ be scored.
 
 Local-first, no services, no network at runtime.
 
+For the complete user journey — create a template, draw fields, smoke-test,
+run a batch and review the output with either the SPA or the CLI — see
+[`docs/usage.md`](docs/usage.md).
+
 ## Repository layout
 
 This is a `uv` workspace. Each pipeline stage is an independently installable
@@ -80,7 +84,8 @@ uv run formmask init --pdf ~/docs/acct/one.pdf --out ~/docs/acct/acct.yaml
 
 # 2. draw the fields in the alpha SPA (terminal 1: API, terminal 2: Vite)
 uv run formmask serve --config ~/docs/acct/acct.yaml --port 8765
-npm --prefix apps/web run dev        # http://127.0.0.1:5173
+pnpm --dir apps/web install
+pnpm --dir apps/web run dev        # http://127.0.0.1:5173
 #    ssh -L 5173:localhost:5173 -L 8765:localhost:8765 coruscant
 
 # 3. smoke-test one file
@@ -95,7 +100,7 @@ uv run formmask run --config ~/docs/acct/acct.yaml \
 
 `formmask init` is optional for the UI. Start `uv run formmask serve` without
 `--config` and click **New project** in the SPA to create the YAML beside a
-chosen PDF.
+chosen PDF. The end-to-end walkthrough is in [`docs/usage.md`](docs/usage.md).
 
 Output: `<name>.masked.pdf` per input, `manifest.jsonl`, `review.html`.
 Version 2 configs normalize pages by default (orientation, optional perspective
@@ -434,8 +439,8 @@ batch polling, field-crop review and a full-page before/after inspector.
 uv run formmask serve --config examples/form4471c.yaml --port 8765
 
 # Terminal 2 — UI
-npm --prefix apps/web install
-npm --prefix apps/web run dev
+pnpm --dir apps/web install
+pnpm --dir apps/web run dev
 # open http://127.0.0.1:5173
 ```
 
@@ -593,5 +598,5 @@ See `docs/NOTES.md`. The ones that matter in practice:
 - Field boxes that fall completely outside the target page fail verification
   instead of reporting a successful no-op.
 - The API is backend-only; `GET /` returns a JSON hint, not a page. Run
-  `npm --prefix apps/web run dev` for the UI. `formmask serve` alone does not
+  `pnpm --dir apps/web run dev` for the UI. `formmask serve` alone does not
   give you an editor.
