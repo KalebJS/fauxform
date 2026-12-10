@@ -14,7 +14,10 @@ type EntitySuggestionsProps = {
   dirty?: boolean;
   heading?: boolean;
   onAccepted: () => Promise<void> | void;
-  onAcceptedMembers?: (members: PiiEntitySuggestion["members"]) => void;
+  onAcceptedEntity?: (
+    entity: PiiEntitySuggestion,
+    members: PiiEntitySuggestion["members"],
+  ) => void;
 };
 
 function memberBox(member: PiiEntitySuggestion["members"][number]): number[] | null {
@@ -36,7 +39,7 @@ export function EntitySuggestions({
   dirty = false,
   heading = true,
   onAccepted,
-  onAcceptedMembers,
+  onAcceptedEntity,
 }: EntitySuggestionsProps) {
   const [keys, setKeys] = useState<Record<number, string>>({});
   const [selected, setSelected] = useState<Record<number, Set<number>>>({});
@@ -88,7 +91,7 @@ export function EntitySuggestions({
       toast.success(
         `Accepted ${accepted} field(s) for ${key}${skipped ? ` · ${skipped} duplicate(s) skipped` : ""}`,
       );
-      onAcceptedMembers?.(candidates);
+      onAcceptedEntity?.(entity, candidates);
       await onAccepted();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));

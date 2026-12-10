@@ -278,6 +278,83 @@ describe("PiiPanel", () => {
     expect(onAccepted).toHaveBeenCalledTimes(1);
   });
 
+  it("removes only the accepted entity from the review list", async () => {
+    const employee: PiiCandidate = {
+      ...candidate,
+      text: "Xavier Blake",
+      pii_type: "person",
+      entity_key: "employee",
+      entity_role: "person",
+    };
+    const employer: PiiCandidate = {
+      ...candidate,
+      text: "Quincy Hart",
+      pii_type: "person",
+      entity_key: "employer_rep",
+      entity_role: "person",
+      box: [20, 30, 40, 50],
+      box_source: [21, 31, 41, 51],
+      box_ref: [23, 33, 43, 53],
+    };
+    mockedPii.mockResolvedValueOnce({
+      ...scanResult(),
+      data: {
+        page: 1,
+        candidates: [employee, employer],
+        entities: [
+          {
+            key: "employee",
+            label: "Employee",
+            kind: "person",
+            confidence: 0.95,
+            reasons: [],
+            members: [employee],
+            pages: [1],
+          },
+          {
+            key: "employer_rep",
+            label: "Employer representative",
+            kind: "person",
+            confidence: 0.9,
+            reasons: [],
+            members: [employer],
+            pages: [1],
+          },
+        ],
+      },
+    });
+    mockedAccept.mockResolvedValueOnce({
+      ok: true,
+      path: "/tmp/config.yaml",
+      fields: [{ name: "employee_person", kind: "text", box: [0, 0, 1, 1] }],
+      skipped: [],
+    } satisfies PiiAcceptResponse);
+    const onAccepted = vi.fn();
+
+    render(
+      <PiiPanel
+        configPath="/tmp/config.yaml"
+        pdf="/tmp/form.pdf"
+        page={1}
+        onAccepted={onAccepted}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Scan/ }));
+    await screen.findByText("Employee");
+    fireEvent.click(screen.getAllByRole("button", { name: /Accept entity/ })[0]);
+
+    await waitFor(() =>
+      expect(mockedAccept).toHaveBeenCalledWith({
+        config: "/tmp/config.yaml",
+        candidates: [employee],
+      }),
+    );
+    expect(screen.queryByText("Employee")).not.toBeInTheDocument();
+    expect(screen.getByText("Employer representative")).toBeInTheDocument();
+    expect(screen.getAllByText("Quincy Hart").length).toBeGreaterThan(0);
+  });
+
   it("refuses acceptance while field edits are dirty", async () => {
     render(
       <PiiPanel

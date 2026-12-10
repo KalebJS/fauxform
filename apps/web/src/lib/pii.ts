@@ -1,4 +1,20 @@
-import type { ManifestRecord, PiiQueueRow } from "@/api/types";
+import type { ManifestRecord, PiiCandidate, PiiQueueRow } from "@/api/types";
+
+/** Stable identity for a candidate within one scan result. */
+export function piiCandidateKey(candidate: PiiCandidate): string {
+  const box = [
+    candidate.box_ref,
+    candidate.box_source,
+    candidate.box_target,
+    candidate.box,
+  ].find((value) => Array.isArray(value) && value.length === 4);
+  return [
+    candidate.page,
+    candidate.pii_type,
+    candidate.text,
+    box ? box.join(",") : "",
+  ].join("|");
+}
 
 /** Stable identity for a queued candidate across queue refetches. */
 export function piiQueueKey(row: PiiQueueRow, out?: string | null): string {

@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import type { PiiQueueRow } from "@/api/types";
 
-import { normalizeConfigPath, piiQueueKey, sameConfigPath } from "./pii";
+import {
+  normalizeConfigPath,
+  piiCandidateKey,
+  piiQueueKey,
+  sameConfigPath,
+} from "./pii";
 
 const row: PiiQueueRow = {
   input: "form.pdf",
@@ -29,6 +34,25 @@ describe("piiQueueKey", () => {
     );
     expect(piiQueueKey({ ...row, config: "/tmp/a.yaml" }, "/tmp/out")).not.toBe(
       piiQueueKey({ ...row, config: "/tmp/b.yaml" }, "/tmp/out"),
+    );
+  });
+});
+
+describe("piiCandidateKey", () => {
+  it("matches the same candidate within one scan result", () => {
+    expect(piiCandidateKey(row)).toBe(piiCandidateKey({ ...row }));
+  });
+
+  it("distinguishes candidates by page, type, text or box", () => {
+    expect(piiCandidateKey({ ...row, page: 2 })).not.toBe(piiCandidateKey(row));
+    expect(piiCandidateKey({ ...row, pii_type: "phone" })).not.toBe(
+      piiCandidateKey(row),
+    );
+    expect(piiCandidateKey({ ...row, text: "bob@example.com" })).not.toBe(
+      piiCandidateKey(row),
+    );
+    expect(piiCandidateKey({ ...row, box_ref: [1, 2, 3, 4] })).not.toBe(
+      piiCandidateKey(row),
     );
   });
 });

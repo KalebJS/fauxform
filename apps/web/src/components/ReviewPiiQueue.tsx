@@ -344,7 +344,7 @@ export function ReviewPiiQueue({
               dirty={dirty}
               heading={false}
               onAccepted={onAccepted}
-              onAcceptedMembers={(members) => {
+              onAcceptedEntity={(_entity, members) => {
                 setAccepted((previous) => {
                   const next = new Set(previous);
                   for (const member of members) {

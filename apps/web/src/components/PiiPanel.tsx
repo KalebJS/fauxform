@@ -6,6 +6,7 @@ import { api } from "@/api/client";
 import type { PiiCandidate, PiiConfig, PiiEntitySuggestion } from "@/api/types";
 import { EntitySuggestions } from "@/components/EntitySuggestions";
 import { Badge, Button, Checkbox, EmptyState, Spinner } from "@/components/ui";
+import { piiCandidateKey } from "@/lib/pii";
 import { cropUrl } from "@/lib/urls";
 
 type PiiPanelProps = {
@@ -185,12 +186,17 @@ export function PiiPanel({
         pdf={pdf}
         configPath={configPath}
         dirty={dirty}
-        onAccepted={async () => {
-          setCandidates([]);
-          setEntities([]);
+        onAcceptedEntity={(entity, members) => {
+          const accepted = new Set(members.map(piiCandidateKey));
+          setCandidates((previous) =>
+            previous.filter((candidate) => !accepted.has(piiCandidateKey(candidate))),
+          );
+          setEntities((previous) =>
+            previous.filter((candidate) => candidate.key !== entity.key),
+          );
           setSelected(new Set());
-          await onAccepted();
         }}
+        onAccepted={onAccepted}
       />
 
       {candidates.length ? (
