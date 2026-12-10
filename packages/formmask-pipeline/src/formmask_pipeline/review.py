@@ -42,7 +42,9 @@ def _crop_pdf_page(pdf_path: Path, page_index: int, box: list[float], dpi: int =
 
 def generate_review(out_dir: Path, input_dir: Path | None = None) -> Path:
     manifest_path = out_dir / "manifest.jsonl"
-    records = read_manifest(manifest_path, missing_ok=True)
+    if not manifest_path.exists():
+        raise FileNotFoundError(f"manifest not found: {manifest_path}")
+    records = read_manifest(manifest_path)
 
     rows: list[str] = []
     for rec in records:

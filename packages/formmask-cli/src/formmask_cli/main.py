@@ -508,7 +508,11 @@ def cmd_pii(args: argparse.Namespace) -> int:
 
 def cmd_review(args: argparse.Namespace) -> int:
     out_dir = Path(args.out)
-    generate_review(out_dir)
+    try:
+        generate_review(out_dir)
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
     print(f"wrote {out_dir / 'review.html'}")
     return 0
 

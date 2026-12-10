@@ -231,3 +231,11 @@ def test_review_uses_manifest_input_path_outside_out_dir(tmp_path: Path) -> None
     images = re.findall(r'<img class="crop" src="data:image/png;base64,([^"]+)"', html)
     assert len(images) == 2
     assert base64.b64decode(images[0]) != base64.b64decode(images[1])
+
+
+def test_review_fails_when_the_manifest_is_missing(tmp_path: Path, capsys) -> None:
+    out = tmp_path / "missing"
+
+    assert cli_main(["review", "--out", str(out)]) == 1
+    assert "manifest not found" in capsys.readouterr().err
+    assert not (out / "review.html").exists()
