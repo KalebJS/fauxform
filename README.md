@@ -92,6 +92,10 @@ uv run formmask run --config ~/docs/acct/acct.yaml \
   --input ~/docs/acct --out ~/docs/acct/masked --seed 7 --review
 ```
 
+`formmask init` is optional for the UI. Start `uv run formmask serve` without
+`--config` and click **New project** to create the YAML beside a chosen PDF; the
+same flow is in the alpha React UI.
+
 Output: `<name>.masked.pdf` per input, `manifest.jsonl`, `review.html`.
 Version 2 configs normalize pages by default (orientation, optional perspective
 correction, content crop, raster deskew). Version 1 configs default to
@@ -420,6 +424,8 @@ uv run formmask serve --config examples/form4471c.yaml --port 8765
 It binds `127.0.0.1` only. The inline workbench is a single-page vanilla JS UI
 served inline (no CDN, no build step, no static directory). It covers:
 
+- **New project** — pick a reference PDF, name the project and choose where the
+  v1 YAML is written (beside the PDF by default). No existing config is needed.
 - **Fields** — draw / move / resize boxes on the rendered page, edit name, kind,
   generator and options, save to YAML (`Ctrl/Cmd+S`).
 - **Run** — pick inputs, seed and output dir, watch the batch complete document
@@ -461,10 +467,12 @@ uv run formmask stage recognize \
   --input samples/multipage_statement.pdf --page 1
 ```
 
-API routes: `/api/config` (`?path=` reads a specific config; POST saves and
-activates it), `/api/pdfinfo`, `/api/pdfs`, `/api/page`, `/api/crop`, `/api/pii`,
-`/api/pii/accept`, `/api/pii/queue`, `/api/run`, `/api/run/{job_id}`,
-`/api/job/{job_id}/cancel`, `/api/manifest`.
+API routes: `/api/projects` (POST creates and activates a v1 config for a PDF;
+409 when the target exists unless `overwrite` is set), `/api/config` (`?path=`
+reads a specific config; POST saves and activates it; with no path and no active
+config it returns `path: null`), `/api/pdfinfo`, `/api/pdfs`, `/api/page`,
+`/api/crop`, `/api/pii`, `/api/pii/accept`, `/api/pii/queue`, `/api/run`,
+`/api/run/{job_id}`, `/api/job/{job_id}/cancel`, `/api/manifest`.
 CORS is configured for the Vite dev server on `http://localhost:5173`.
 
 The API is a single-user loopback tool with no authentication and no filesystem

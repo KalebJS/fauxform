@@ -31,6 +31,7 @@ from formmask_core.render import (
     pt_to_px,
     px_to_pt,
 )
+from formmask_core.scaffold import build_config_scaffold
 from formmask_core.schemas import (
     DESKEW_MIN_DEG,
     PageMatch,
@@ -72,6 +73,7 @@ __all__ = [
     "apply_page_geometry",
     "box_image_overlap",
     "box_intersects_image",
+    "build_config_scaffold",
     "load_config",
     "order_quad",
     "page_has_text_layer",

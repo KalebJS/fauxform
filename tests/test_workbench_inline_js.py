@@ -46,7 +46,7 @@ const { JSDOM } = require('jsdom');
 
 const html = fs.readFileSync(process.argv[2], 'utf8');
 const config = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
-const events = { posts: [], accepts: 0, acceptPayloads: [], piiScans: [], runBodies: [] };
+const events = { posts: [], projects: [], accepts: 0, acceptPayloads: [], piiScans: [], runBodies: [] };
 let resolveSaved;
 const saved = new Promise((resolve) => { resolveSaved = resolve; });
 
@@ -57,6 +57,11 @@ const fetchStub = async (url, opts = {}) => {
     events.posts.push(body);
     resolveSaved(body);
     return { ok: true, json: async () => ({ ok: true, path: config.path }) };
+  }
+  if (method === 'POST' && url === '/api/projects') {
+    const body = JSON.parse(opts.body);
+    events.projects.push(body);
+    return { ok: true, json: async () => ({ ok: true, path: body.path || config.path }) };
   }
   if (url.startsWith('/api/config')) {
     return { ok: true, json: async () => config };
@@ -200,7 +205,15 @@ const waitFor = async (fn, label) => {
     lastRunDir: window.eval('state.lastRunDir'),
   };
 
+  window.eval(`
+    document.getElementById('newpdf').value = '/tmp/new.pdf';
+    document.getElementById('newname').value = 'fresh';
+    document.getElementById('newconfig').value = '/tmp/fresh.yaml';
+  `);
+  await window.eval('createProject()');
+
   console.log(JSON.stringify({ payload, accepts: events.accepts, dirtyAccepts, toast, poll,
+    projects: events.projects,
     piiScans: events.piiScans, acceptPayloads: events.acceptPayloads,
     runBodies: events.runBodies, reviewHtml,
     reviewKey: window.eval('reviewKey("out", {input: "a.pdf"}, {page: 2, name: "holder"})') }));
@@ -339,6 +352,14 @@ def test_inline_review_skips_crops_for_missing_target_and_source_pages(
     assert "no target box" in html
     assert "no source page" in html
     assert html.count("<img") == 0
+
+
+def test_inline_new_project_uses_the_shared_endpoint(tmp_path: Path) -> None:
+    result = _run_harness(tmp_path)
+
+    assert result["projects"] == [
+        {"pdf": "/tmp/new.pdf", "name": "fresh", "path": "/tmp/fresh.yaml"}
+    ]
 
 
 def test_inline_poll_stops_on_needs_review(tmp_path: Path) -> None:

@@ -90,6 +90,21 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     try {
       const response = await api.config(path);
       if (seq !== loadSeq.current) return;
+      if (!response.path) {
+        // The API has no active config (and none was requested): show the
+        // new-project flow instead of an invented, unsaveable "untitled" raw.
+        setRaw(null);
+        fieldsRef.current = [];
+        setFields([]);
+        setConfigPath(null);
+        setValid(true);
+        setValidationError(null);
+        setDirty(false);
+        setSelected(-1);
+        loadedPathRef.current = null;
+        hasLoadedRef.current = true;
+        return;
+      }
       const loadedFields = Array.isArray(response.fields) ? response.fields : [];
       setRaw(stripResponse(response));
       fieldsRef.current = loadedFields;

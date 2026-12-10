@@ -3,19 +3,19 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   AlertTriangle,
   ArrowRight,
-  FileText,
   FolderOpen,
+  Plus,
   RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { NewProjectCard } from "@/components/NewProjectCard";
 import { usePdfInfo, usePdfs } from "@/api/queries";
 import {
   Badge,
   Button,
   Card,
   CardHeader,
-  EmptyState,
   Field,
   Input,
   Select,
@@ -34,6 +34,7 @@ export function DocumentStep() {
 
   const [dir, setDir] = useState(search.pdf ? dirname(search.pdf) : "");
   const [configInput, setConfigInput] = useState(config.configPath ?? "");
+  const [showNew, setShowNew] = useState(false);
 
   useEffect(() => {
     setConfigInput(config.configPath ?? "");
@@ -119,6 +120,11 @@ export function DocumentStep() {
     }
   };
 
+  const startNew = () => {
+    if (config.dirty && !window.confirm("Discard unsaved field changes?")) return;
+    setShowNew(true);
+  };
+
   const currentPage = search.page ?? Number(config.raw?.reference?.page ?? 1);
 
   return (
@@ -126,9 +132,13 @@ export function DocumentStep() {
       <Card>
         <CardHeader
           title="Config"
-          description="The YAML template drives field boxes, page types and recognition."
+          description="Open an existing YAML, or start a new project from a reference PDF."
           actions={
             <>
+              <Button size="sm" variant="secondary" onClick={startNew}>
+                <Plus className="h-3.5 w-3.5" />
+                New project
+              </Button>
               <Button size="sm" variant="ghost" onClick={() => void reload()} disabled={!config.configPath}>
                 <RefreshCw className="h-3.5 w-3.5" />
                 Reload
@@ -178,18 +188,15 @@ export function DocumentStep() {
       </Card>
 
       {!config.raw ? (
-        <EmptyState
-          icon={<FileText className="h-7 w-7" />}
-          title="No config loaded"
-          description="Open an existing YAML config, or start the API with --config. The alpha UI loads and saves existing v1 and v2 configs; visual rule editing comes later."
-          action={
-            <Button variant="primary" onClick={loadConfig}>
-              Load config
-            </Button>
-          }
-        />
+        <NewProjectCard />
       ) : (
         <>
+          {showNew ? (
+            <NewProjectCard
+              onCancel={() => setShowNew(false)}
+              onCreated={() => setShowNew(false)}
+            />
+          ) : null}
           <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
             <Card>
               <CardHeader

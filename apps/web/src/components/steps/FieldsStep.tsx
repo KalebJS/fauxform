@@ -84,7 +84,7 @@ export function FieldsStep() {
       <EmptyState
         icon={<ScanLine className="h-7 w-7" />}
         title="No fields loaded"
-        description="Open a config in Document first. The field annotator edits the config's reference page in PDF points."
+        description="Create or open a project in Document first. The field annotator edits the reference page in PDF points."
         action={
           <Link
             to="/document"

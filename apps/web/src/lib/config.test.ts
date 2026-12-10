@@ -5,6 +5,8 @@ import {
   annotatorPageFor,
   buildSavePayload,
   changeReferencePdf,
+  defaultProjectName,
+  defaultProjectPath,
   fieldPage,
   fieldsForView,
   isV2Config,
@@ -48,6 +50,13 @@ const v1: ConfigRaw = {
 };
 
 describe("config helpers", () => {
+  it("derives a new project name and sibling config path", () => {
+    expect(defaultProjectName("/tmp/scans/acct.form.pdf")).toBe("acct.form");
+    expect(defaultProjectPath("/tmp/scans/acct.pdf")).toBe("/tmp/scans/acct.yaml");
+    expect(defaultProjectPath("form.pdf")).toBe("./form.yaml");
+    expect(defaultProjectPath("")).toBe("");
+  });
+
   it("detects v2 by version or reference.pages", () => {
     expect(isV2Config(v2)).toBe(true);
     expect(isV2Config({ ...v1, version: 2 })).toBe(true);

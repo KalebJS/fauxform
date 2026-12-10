@@ -27,7 +27,7 @@ export function TemplateStep() {
       <EmptyState
         icon={<LayoutTemplate className="h-7 w-7" />}
         title="No template loaded"
-        description="Open a config in the Document step to inspect its page types, recognition rules and preprocessing."
+        description="Create or open a project in the Document step to inspect its page types, recognition rules and preprocessing."
         action={
           <Link
             to="/document"

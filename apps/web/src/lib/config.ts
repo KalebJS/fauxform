@@ -5,7 +5,21 @@ import type {
   Generator,
   ReferenceConfig,
 } from "@/api/types";
+import { basename, dirname, joinPath } from "@/lib/format";
 import { ruleHasCondition } from "@/lib/template";
+
+/**
+ * Default name and config path for a new project. The YAML sits beside the
+ * reference PDF, matching `formmask init`'s documented layout.
+ */
+export function defaultProjectName(pdf: string): string {
+  return basename(pdf).replace(/\.[^.]+$/, "");
+}
+
+export function defaultProjectPath(pdf: string): string {
+  const name = defaultProjectName(pdf);
+  return name ? joinPath(dirname(pdf), `${name}.yaml`) : "";
+}
 
 export function isV2Config(config: ConfigRaw | null | undefined): boolean {
   if (!config) return false;

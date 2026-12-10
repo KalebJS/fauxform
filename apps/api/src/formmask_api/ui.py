@@ -72,6 +72,13 @@ body.reviewmode #reviewtable img { max-height: 110px; }
 #lightbox img { max-width: 90%; max-height: 70%; background: #fff; }
 #lightbox pre { background: #fff; padding: 10px; max-width: 80%; max-height: 25%; overflow: auto; font-size: 11px; margin-top: 10px; }
 #lightbox .close { position: absolute; top: 10px; right: 16px; color: #fff; font-size: 24px; cursor: pointer; }
+#newdialog { position: fixed; inset: 0; background: rgba(0,0,0,0.45); display: none; align-items: center; justify-content: center; z-index: 150; }
+#newdialog .panel { background: #fff; border-radius: 6px; padding: 16px; width: 420px; max-width: 92vw; display: flex; flex-direction: column; gap: 8px; }
+#newdialog h2 { margin: 0 0 4px; font-size: 15px; }
+#newdialog label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: #555; }
+#newdialog input { padding: 5px 6px; }
+#newdialog .actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 4px; }
+#newdialog .error { color: #c62828; font-size: 12px; min-height: 16px; }
 </style>
 </head>
 <body>
@@ -79,6 +86,7 @@ body.reviewmode #reviewtable img { max-height: 110px; }
   <header>
     <h1>formmask</h1>
     <input id="configpath" type="text" placeholder="no config loaded" title="config path">
+    <button id="newbtn" title="Create a project from a reference PDF">New</button>
     <button id="savebtn">Save</button>
     <button id="reloadbtn">Reload</button>
     <span id="status">idle</span>
@@ -156,6 +164,26 @@ body.reviewmode #reviewtable img { max-height: 110px; }
         <div id="piisummary" style="font-size:12px;margin:8px 0"></div>
         <table id="piitable"></table>
         <button class="secbtn" id="piiaccept" disabled>Accept selected as fields</button>
+      </div>
+    </div>
+  </div>
+  <div id="newdialog">
+    <div class="panel">
+      <h2>New project</h2>
+      <label>Reference PDF
+        <input id="newpdf" list="newpdflist" placeholder="/path/to/form.pdf">
+        <datalist id="newpdflist"></datalist>
+      </label>
+      <label>Project name
+        <input id="newname" placeholder="form">
+      </label>
+      <label>Config file
+        <input id="newconfig" placeholder="form.yaml">
+      </label>
+      <div id="newerror" class="error"></div>
+      <div class="actions">
+        <button id="newcancel">Cancel</button>
+        <button id="newcreate">Create</button>
       </div>
     </div>
   </div>
@@ -275,6 +303,75 @@ function loadPage() {
   if (!state.reference.pdf) return;
   const img = $('img');
   img.src = `/api/page?pdf=${enc(state.reference.pdf)}&page=${state.page}&dpi=${state.reference.dpi}`;
+}
+
+function newProjectName(pdf) {
+  const name = String(pdf || '').split(String.fromCharCode(92)).join('/').split('/').pop() || '';
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(0, dot) : name;
+}
+function newProjectPath(pdf) {
+  const norm = String(pdf || '').split(String.fromCharCode(92)).join('/');
+  const stem = newProjectName(pdf);
+  if (!stem) return '';
+  const slash = norm.lastIndexOf('/');
+  return slash >= 0 ? norm.slice(0, slash + 1) + stem + '.yaml' : stem + '.yaml';
+}
+function fillNewDefaults(pdf) {
+  if (!$('newname').dataset.touched) $('newname').value = newProjectName(pdf);
+  if (!$('newconfig').dataset.touched) $('newconfig').value = newProjectPath(pdf);
+}
+async function openNewProject() {
+  const current = $('pdfselect').value || state.reference.pdf || '';
+  $('newerror').textContent = '';
+  delete $('newname').dataset.touched;
+  delete $('newconfig').dataset.touched;
+  $('newname').value = '';
+  $('newconfig').value = '';
+  $('newpdf').value = current;
+  fillNewDefaults(current);
+  $('newdialog').style.display = 'flex';
+  try {
+    const r = await api('/api/pdfs');
+    const files = await r.json();
+    const list = $('newpdflist');
+    list.innerHTML = '';
+    files.forEach(f => {
+      const option = document.createElement('option');
+      option.value = f.path;
+      option.label = f.name;
+      list.appendChild(option);
+    });
+  } catch (e) {}
+}
+async function createProject() {
+  const pdf = $('newpdf').value.trim();
+  const name = $('newname').value.trim() || newProjectName(pdf);
+  const path = $('newconfig').value.trim() || newProjectPath(pdf);
+  const error = $('newerror');
+  error.textContent = '';
+  if (!pdf) { error.textContent = 'Choose a reference PDF.'; return; }
+  if (!path) { error.textContent = 'Choose a config path.'; return; }
+  if (state.unsaved && !confirm('Discard unsaved config changes?')) return;
+  const body = {pdf, name, path};
+  try {
+    let r = await fetch('/api/projects', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify(body)});
+    let payload = await r.json();
+    if (r.status === 409) {
+      if (!confirm(payload.error ? payload.error + '. Replace it?' : 'Config exists. Replace it?')) return;
+      r = await fetch('/api/projects', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify(Object.assign({}, body, {overwrite:true}))});
+      payload = await r.json();
+    }
+    if (!r.ok) { error.textContent = payload.error || 'Could not create the project.'; return; }
+    $('newdialog').style.display = 'none';
+    state.configPath = payload.path;
+    $('configpath').value = payload.path;
+    toast('created ' + payload.path);
+    await loadConfig();
+    await loadPdfs();
+  } catch (e) {
+    error.textContent = 'Could not create the project.';
+  }
 }
 
 function getMetrics() {
@@ -861,6 +958,12 @@ $('zoomin').onclick = () => { state.zoomMode = (state.zoomMode === 'fit' ? 1 : M
 $('zoomout').onclick = () => { state.zoomMode = (state.zoomMode === 'fit' ? 1 : Math.max(0.25, state.zoomMode / 1.25)); applyZoom(); };
 $('savebtn').onclick = saveConfig;
 $('reloadbtn').onclick = loadConfig;
+$('newbtn').onclick = openNewProject;
+$('newcancel').onclick = () => { $('newdialog').style.display = 'none'; };
+$('newcreate').onclick = createProject;
+$('newpdf').oninput = () => fillNewDefaults($('newpdf').value);
+$('newname').oninput = () => { $('newname').dataset.touched = '1'; };
+$('newconfig').oninput = () => { $('newconfig').dataset.touched = '1'; };
 $('addcenter').onclick = addCenterField;
 $('sortfields').onclick = sortFields;
 $('clearfields').onclick = () => { if (confirm('Clear all fields?')) { state.fields = []; state.selected = -1; markUnsaved(); renderFields(); draw(); } };

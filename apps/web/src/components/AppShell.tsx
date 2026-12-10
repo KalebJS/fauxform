@@ -124,10 +124,10 @@ function Shell({ children }: { children: ReactNode }) {
             {config.dirty ? <Badge tone="warn">unsaved</Badge> : null}
           </div>
           <div className="truncate text-xs font-medium" title={config.configPath ?? ""}>
-            {config.configPath ? basename(config.configPath) : "No config loaded"}
+            {config.configPath ? basename(config.configPath) : "No project open"}
           </div>
           <div className="mt-1 truncate text-[10px] text-muted" title={config.configPath ?? ""}>
-            {config.configPath ?? "Open one in Document"}
+            {config.configPath ?? "Create or open one in Document"}
           </div>
           {config.raw ? (
             <div className="mt-2 flex flex-wrap gap-1">

@@ -95,6 +95,20 @@ export type ConfigResponse = ConfigRaw & {
   validation_error?: string | null;
 };
 
+export type CreateProjectRequest = {
+  pdf: string;
+  name?: string;
+  path?: string;
+  page?: number;
+  dpi?: number;
+  overwrite?: boolean;
+};
+
+export type CreateProjectResponse = {
+  ok: boolean;
+  path: string;
+};
+
 export type PdfItem = {
   path: string;
   name: string;

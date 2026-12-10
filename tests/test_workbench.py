@@ -33,6 +33,8 @@ def test_index_returns_workbench_html() -> None:
         'id="tab-fields"',
         'id="tab-run"',
         'id="tab-review"',
+        'id="newbtn"',
+        'id="newdialog"',
         'id="runbtn"',
         'id="allowunrecognized"',
         'id="requireregistration"',
@@ -237,7 +239,11 @@ def test_api_config_round_trips_and_validates(tmp_path: Path) -> None:
     r = client.get("/api/config")
     assert r.status_code == 200
     cfg = r.json()
-    assert "fields" in cfg
+    # No active config: the UI must show the new-project flow, not an
+    # invented "untitled" config that cannot be saved.
+    assert cfg["path"] is None
+    assert cfg["valid"] is True
+    assert "fields" not in cfg
 
     payload = {
         "version": 1,

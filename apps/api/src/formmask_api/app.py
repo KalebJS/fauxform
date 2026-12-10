@@ -22,7 +22,7 @@ from PIL import Image
 
 from formmask_api.jobs import Job
 from formmask_api.ui import HTML
-from formmask_core import PipelineContext, __version__
+from formmask_core import PipelineContext, __version__, build_config_scaffold
 from formmask_core.config import load_config, save_config
 from formmask_core.manifest import read_manifest, write_manifest
 from formmask_pipeline import (
@@ -104,6 +104,23 @@ def _page_in_range(doc: pymupdf.Document, page: int) -> pymupdf.Page:
             detail=f"page {page} out of range 1..{doc.page_count}",
         )
     return doc[page - 1]
+
+
+def _positive_int(value: Any, key: str) -> int:
+    """Coerce a request value to an integer >= 1 or raise a 400."""
+    try:
+        numeric = float(value)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{key} must be an integer >= 1",
+        ) from exc
+    if not math.isfinite(numeric) or numeric != int(numeric) or numeric < 1:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{key} must be an integer >= 1",
+        )
+    return int(numeric)
 
 
 def _open_pdf(pdf: str) -> pymupdf.Document:
@@ -258,6 +275,12 @@ def create_app(config_path: Path | None = None) -> FastAPI:
         # not repoint the active config for every other caller. Save (POST) is
         # what changes the active path.
         target = Path(path) if path else app.state.config_path
+        if target is None:
+            # No active project. Do not invent an "untitled" config: both UIs
+            # use path=None to show the new-project flow instead.
+            return JSONResponse(
+                content={"path": None, "valid": True, "validation_error": None}
+            )
         if path:
             if not target.exists() or not target.is_file():
                 return JSONResponse(
@@ -334,6 +357,90 @@ def create_app(config_path: Path | None = None) -> FastAPI:
             if tmp.exists():
                 tmp.unlink()
             return JSONResponse(status_code=400, content={"ok": False, "error": str(exc)})
+
+        app.state.config_path = target.resolve()
+        return JSONResponse(content={"ok": True, "path": str(target.resolve())})
+
+    @app.post("/api/projects")
+    def create_project(body: dict[str, Any]) -> JSONResponse:
+        """Create and activate a v1 config for a reference PDF.
+
+        This is the UI counterpart to ``formmask init``: the caller names a
+        PDF and (optionally) where the YAML should live. The scaffold comes
+        from formmask-core so the CLI and API cannot drift.
+        """
+        pdf_value = str(body.get("pdf") or "").strip()
+        if not pdf_value:
+            return JSONResponse(
+                status_code=400,
+                content={"ok": False, "error": "pdf is required"},
+            )
+        pdf = Path(pdf_value)
+        if not pdf.exists() or not pdf.is_file():
+            return JSONResponse(
+                status_code=400,
+                content={"ok": False, "error": f"PDF not found: {pdf_value}"},
+            )
+        page = _positive_int(body.get("page", 1), "page")
+        dpi = _positive_int(body.get("dpi", 150), "dpi")
+        overwrite = body.get("overwrite", False)
+        if not isinstance(overwrite, bool):
+            return JSONResponse(
+                status_code=400,
+                content={"ok": False, "error": "overwrite must be a boolean"},
+            )
+
+        doc = _open_pdf(pdf_value)
+        try:
+            _page_in_range(doc, page)
+        finally:
+            doc.close()
+
+        name = str(body.get("name") or "").strip() or pdf.stem
+        path_value = str(body.get("path") or "").strip()
+        target = Path(path_value) if path_value else pdf.parent / f"{pdf.stem}.yaml"
+        if target.exists() and target.is_dir():
+            return JSONResponse(
+                status_code=400,
+                content={"ok": False, "error": f"config path is a directory: {target}"},
+            )
+        if target.suffix == "":
+            target = target.with_suffix(".yaml")
+        if target.exists() and target.is_dir():
+            return JSONResponse(
+                status_code=400,
+                content={"ok": False, "error": f"config path is a directory: {target}"},
+            )
+        if target.exists() and not overwrite:
+            return JSONResponse(
+                status_code=409,
+                content={
+                    "ok": False,
+                    "exists": True,
+                    "path": str(target.resolve()),
+                    "error": f"config already exists: {target}",
+                },
+            )
+
+        raw = build_config_scaffold(
+            name=name,
+            pdf=_config_relative(pdf),
+            page=page,
+            dpi=dpi,
+        )
+        tmp = target.parent / f".formmask-{target.name}.tmp"
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            save_config(tmp, raw)
+            load_config(tmp)
+            tmp.replace(target)
+        except Exception as exc:  # noqa: BLE001 - report write/validation failures
+            if tmp.exists():
+                tmp.unlink()
+            return JSONResponse(
+                status_code=400,
+                content={"ok": False, "error": f"could not create project: {exc}"},
+            )
 
         app.state.config_path = target.resolve()
         return JSONResponse(content={"ok": True, "path": str(target.resolve())})

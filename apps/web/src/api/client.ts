@@ -1,6 +1,8 @@
 import type {
   ConfigRaw,
   ConfigResponse,
+  CreateProjectRequest,
+  CreateProjectResponse,
   Job,
   ManifestRecord,
   PdfInfo,
@@ -61,6 +63,14 @@ export const api = {
         body: JSON.stringify(config),
       },
     );
+  },
+
+  createProject(body: CreateProjectRequest): Promise<CreateProjectResponse> {
+    return request<CreateProjectResponse>("/api/projects", {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify(body),
+    });
   },
 
   pdfs(dir?: string, config?: string): Promise<PdfItem[]> {

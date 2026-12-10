@@ -13,7 +13,7 @@ import cv2
 import pymupdf
 import yaml
 
-from formmask_core import Config
+from formmask_core import Config, build_config_scaffold
 from formmask_core.config import AnchorConfig, load_config
 from formmask_core.manifest import write_manifest
 from formmask_core.render import page_to_numpy, pt_to_px
@@ -85,20 +85,12 @@ def cmd_init(args: argparse.Namespace) -> int:
         print(f"error: page must be >= 1, got {args.page}", file=sys.stderr)
         return 2
     pdf = Path(args.pdf)
-    raw = {
-        "version": 1,
-        "name": pdf.stem,
-        "reference": {
-            "pdf": str(pdf),
-            "page": args.page,
-            "dpi": args.dpi,
-        },
-        "defaults": {
-            "search_radius": 60,
-            "min_anchor_score": 0.72,
-        },
-        "fields": [],
-    }
+    raw = build_config_scaffold(
+        name=pdf.stem,
+        pdf=str(pdf),
+        page=args.page,
+        dpi=args.dpi,
+    )
     out_path = Path(args.out)
     try:
         out_path.parent.mkdir(parents=True, exist_ok=True)

@@ -155,7 +155,7 @@ export function RunStep() {
       <EmptyState
         icon={<Play className="h-7 w-7" />}
         title="No config loaded"
-        description="Open a config in Document, then return here to test one input or run a batch."
+        description="Create or open a project in Document, then return here to test one input or run a batch."
         action={
           <Link
             to="/document"

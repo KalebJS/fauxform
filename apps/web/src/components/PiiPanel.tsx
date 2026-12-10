@@ -146,7 +146,7 @@ export function PiiPanel({
       {!configPath ? (
         <p className="rounded-md bg-warn-soft px-2.5 py-2 text-[11px] leading-4 text-warn">
           No config path is active, so candidates cannot be mapped to reference-page boxes.
-          Open a config first.
+          Create or open a project in Document first.
         </p>
       ) : null}
 
