@@ -121,6 +121,7 @@ describe("manifest helpers", () => {
       "degenerate-box",
       "page-not-present",
       "page-type-mismatch",
+      "registration-failed",
     ]) {
       expect(colorForStatus(status)).toBe("#c62828");
     }

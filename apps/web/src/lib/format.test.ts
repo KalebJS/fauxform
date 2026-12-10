@@ -14,6 +14,7 @@ describe("statusTone", () => {
       "degenerate-box",
       "page-not-present",
       "page-type-mismatch",
+      "registration-failed",
       "masking-failed",
     ]) {
       expect(statusTone(status)).toBe("bad");

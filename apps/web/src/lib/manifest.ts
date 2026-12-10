@@ -154,6 +154,7 @@ export function colorForStatus(status: string | null | undefined): string {
     value.includes("degenerate-box") ||
     value.includes("page-not-present") ||
     value.includes("page-type-mismatch") ||
+    value.includes("registration-failed") ||
     value.includes("masking-failed")
   ) {
     return "#c62828";
