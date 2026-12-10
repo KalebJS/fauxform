@@ -846,3 +846,78 @@ def test_require_registration_fails_identity_fallback(
         for error in record["verify"]["errors"]
     )
     assert record["pages"][0]["verify"]["status"] == "registration-failed"
+
+
+def test_stage_mask_writes_normalized_output_for_a_page_without_fields(
+    tmp_path: Path,
+) -> None:
+    pdf = tmp_path / "two_types.pdf"
+    doc = pymupdf.open()
+    try:
+        first = doc.new_page(width=400, height=500)
+        first.insert_text((50, 100), "Account summary", fontsize=12)
+        second = doc.new_page(width=400, height=500)
+        second.insert_text((50, 100), "Account detail", fontsize=12)
+        doc.save(str(pdf))
+    finally:
+        doc.close()
+
+    config_path = _write_config(
+        tmp_path,
+        {
+            "version": 2,
+            "name": "stage-no-fields",
+            "reference": {
+                "pdf": str(pdf),
+                "dpi": 150,
+                "pages": {"summary": 1, "detail": 2},
+            },
+            "recognition": {
+                "ocr": "never",
+                "rules": [
+                    {"page_type": "summary", "text_any": ["Account summary"]},
+                    {"page_type": "detail", "text_any": ["Account detail"]},
+                ],
+            },
+            "preprocess": {"auto_rotate": False, "crop": "off", "deskew": "off"},
+            "fields": [
+                {
+                    "name": "summary_total",
+                    "page_type": "summary",
+                    "kind": "text",
+                    "box": [50, 85, 200, 110],
+                    "generator": {"type": "constant", "value": "$100.00"},
+                }
+            ],
+        },
+    )
+    out = tmp_path / "stage"
+
+    assert (
+        cli_main(
+            [
+                "stage",
+                "mask",
+                "--config",
+                str(config_path),
+                "--input",
+                str(pdf),
+                "--page",
+                "2",
+                "--out",
+                str(out),
+            ]
+        )
+        == 0
+    )
+
+    report = json.loads((out / "mask_report.json").read_text(encoding="utf-8"))
+    assert report["ok"] is True
+    assert report["metrics"]["field_count"] == 0
+    output = Path(report["data"]["output"])
+    assert output.exists()
+    masked = pymupdf.open(str(output))
+    try:
+        assert masked.page_count == 2
+    finally:
+        masked.close()

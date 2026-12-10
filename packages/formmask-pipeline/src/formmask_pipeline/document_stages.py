@@ -126,19 +126,6 @@ def mask_page_stage(context: PipelineContext, page_type: str | None = None) -> S
             warnings=dedupe(prepared.warnings),
             error="page type could not be determined",
         )
-    if prepared.status == "no-fields" or not prepared.fields:
-        return StageResult(
-            stage="mask",
-            ok=True,
-            data={
-                "page": page_number,
-                "page_type": prepared.match.page_type,
-                "reference_page": prepared.reference_page,
-                "fields": [],
-            },
-            metrics={"field_count": 0},
-            warnings=dedupe(prepared.warnings),
-        )
 
     if prepared.registration is None:
         raise StageError(f"page {page_number} has fields but no registration")
