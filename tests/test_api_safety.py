@@ -102,6 +102,52 @@ def test_all_document_errors_mark_the_job_as_error(tmp_path: Path) -> None:
     assert "all inputs failed" in (body.get("error") or "")
 
 
+def test_partially_failed_batch_marks_the_job_needs_review(
+    tmp_path: Path, monkeypatch
+) -> None:
+    pdf = tmp_path / "form.pdf"
+    _make_pdf(pdf)
+    config = _write_config(tmp_path, pdf, "needs-review")
+    import formmask_api.app as app_module
+
+    def fake_run_batch(config, config_dir, input_paths, out_dir, seed, **kwargs):
+        records = []
+        for index, input_path in enumerate(input_paths):
+            status = "done" if index == 0 else "error"
+            record = {
+                "manifest_version": 2,
+                "input": input_path.name,
+                "input_path": str(input_path.resolve()),
+                "output": "form.masked.pdf" if status == "done" else "",
+                "page_count": 1,
+                "pages": [],
+                "status": status,
+                "fields": [],
+                "warnings": [],
+                "error": None if status == "done" else "boom",
+                "elapsed_s": 0.0,
+            }
+            records.append(record)
+            progress = kwargs.get("progress")
+            if progress is not None:
+                progress(
+                    {"index": index, "total": len(input_paths), "record": record}
+                )
+        return records
+
+    monkeypatch.setattr(app_module, "run_batch", fake_run_batch)
+    client = TestClient(create_app(config))
+    response = client.post(
+        "/api/run",
+        json={"inputs": [str(pdf), str(pdf)], "seed": 1, "out": str(tmp_path / "out")},
+    )
+    assert response.status_code == 200, response.text
+    body = _wait_for_job(client, response.json()["job_id"])
+
+    assert body["state"] == "needs-review"
+    assert "some inputs failed" in (body.get("error") or "")
+
+
 def test_run_uses_request_config_and_keeps_run_history(tmp_path: Path) -> None:
     pdf = tmp_path / "form.pdf"
     _make_pdf(pdf)

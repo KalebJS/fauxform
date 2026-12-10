@@ -278,6 +278,63 @@ def test_cli_pii_scan_source_reference_reaches_the_stage(
     assert payload["accepted_fields"][0]["page"] == 1
 
 
+def test_v2_reference_pii_acceptance_fans_out_by_page_type(
+    tmp_path: Path,
+    samples: Path,
+    capsys,
+) -> None:
+    pdf = samples / "form4471c.pdf"
+    config_path = tmp_path / "v2_reference.yaml"
+    config_path.write_text(
+        yaml.safe_dump(
+            {
+                "version": 2,
+                "name": "v2_reference",
+                "reference": {"pdf": str(pdf), "dpi": 150, "pages": {"page_1": 1}},
+                "recognition": {"ocr": "never"},
+                "preprocess": {
+                    "auto_rotate": False,
+                    "crop": "off",
+                    "deskew": "off",
+                },
+                "fields": [],
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+
+    assert (
+        cli_main(
+            [
+                "pii",
+                "--config",
+                str(config_path),
+                "--input",
+                str(pdf),
+                "--page",
+                "1",
+                "--detector",
+                "regex",
+                "--scan-source",
+                "reference",
+                "--accept",
+                "1",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    payload = json.loads(capsys.readouterr().out)
+    accepted = payload["accepted_fields"][0]
+    assert accepted["page_type"] == "page_1"
+    assert "page" not in accepted
+
+    loaded = load_config(config_path)
+    assert loaded.fields[0].page_type == "page_1"
+    assert loaded.fields[0].page_explicit is False
+
+
 def test_cli_pii_accepts_candidate_into_config(
     tmp_path: Path,
     samples: Path,

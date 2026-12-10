@@ -11,7 +11,7 @@ uv sync        # creates .venv, installs every workspace package plus dev tools
 ```
 
 - Use the venv for everything; the system `python3` is not the project environment.
-- Full suite: `.venv/bin/python -m pytest -q` (~40-45 s). Focus with
+- Full suite: `.venv/bin/python -m pytest -q` (~70 s, 370 tests). Focus with
   `.venv/bin/python -m pytest tests/test_deskew.py -q` or `-k <pattern>`.
 - Lint and import order: `.venv/bin/ruff check .` (fix with `--fix`).
 - CLI, from the repo root: `.venv/bin/formmask {init,anchors,doctor,run,stage,pii,eval,review,serve}`
@@ -90,6 +90,7 @@ layout, then run `uv lock && uv sync`.
 - Every stage returns `formmask_core.StageResult` with `data`, `metrics`, `warnings`, `artifacts`, `elapsed_s` and `error`. Use `formmask stage NAME` to run one stage; `mask` writes `<stem>.page<N>.masked.pdf`, `verify` reads a run's `manifest.jsonl`. The `mask` stage applies document-level recognition (sequence and layout) just like `run`. Preprocess reports orientation/crop/deskew and normalized size at `reference.dpi`; OCR honors `recognition.ocr`/`ocr_engine`/`ocr_language`; the `recognize` stage runs the whole-document cascade when a sequence is declared. The `pii` stage maps candidate spans to raw/normalized/reference boxes (duplicate values get distinct occurrences), reads detector defaults from the config `pii` block, and `formmask pii --accept` writes explicit selections as `source: auto_pii` fields pinned to the detected page.
 - `pii.scan_on_run` makes `run` detect candidates after recognition and write them to `pii_queue.jsonl` plus `pages[].pii_candidates`/top-level `pii_candidates`. CLI runs write `<out>/pii_queue.jsonl`; API jobs write `<out>/<job_id>/pii_queue.jsonl`, so pass the job directory as `GET /api/pii/queue?out=DIR`. This is advisory: it never adds fields or masks an unconfigured span. Accept explicitly with `formmask pii --queue FILE --accept ...` or `POST /api/pii/accept`.
 - Stage registry lives in `formmask_pipeline.registry`; keep the CLI and API on that registry rather than reimplementing stage calls. The multi-page plan and stage table are in `docs/architecture.md`.
+- API job states are `queued`, `running`, `done`, `verify-failed`, `needs-review`, `cancelled` and `error`. `needs-review` is terminal (some inputs errored, others produced output); both UIs must stop polling, hide Cancel and expose the review link for it.
 - The alpha SPA saves by sending the **whole raw config**, replacing only the sections it edits (`fields`, plus `recognition`/`preprocess`). Preserve `reference.pages`, defaults, anchors, PII settings and unknown keys. v2 fields keep `page_type`; only an explicit `page` is a target-page pin. Do not rebuild v1-shaped YAML in the SPA.
 - v1 field boxes are always reference-page points, even when `field.page` targets another output page. The SPA annotator is pinned to `reference.page` for v1; target page is edited per field. The inline workbench is v1-only, preserves the raw config/anchors on save, and blocks Save for v2 configs.
 - SPA annotator coordinates derive from the rendered image dimensions (`naturalWidth / getBoundingClientRect().width`), never an assumed scale; `apps/web/src/lib/coords.ts` is unit tested. The live `Box (pt)` readout is the visible guard.

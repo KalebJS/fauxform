@@ -37,14 +37,19 @@ Alpha additions:
   it the active config.
 - `POST /api/run` — `{config?, inputs, seed, out?}` runs a batch. Each job writes
   to `<out>/<job_id>/` and appends prefixed records to `<out>/manifest.jsonl`,
-  so earlier runs and their masked PDFs are preserved.
+  so earlier runs and their masked PDFs are preserved. Jobs end as `done`,
+  `verify-failed`, `needs-review` (some inputs errored), `cancelled` or `error`;
+  the SPA and inline workbench treat all of these as terminal.
 
 PII routes:
 
 - `POST /api/pii` — `{config?, pdf, page, detector?, page_type?, language?,
-  model?, min_confidence?}` runs the `pii` stage and returns candidates with
-  `box_source`, `box_target` and `box_ref`. Omitted detector/language/model/
-  threshold fall back to the config `pii` block.
+  model?, min_confidence?, scan_source?}` runs the `pii` stage and returns
+  candidates with `box_source`, `box_target` and `box_ref`. Omitted
+  detector/language/model/threshold fall back to the config `pii` block.
+  `scan_source` is `reference` or `target`: use `reference` when `pdf` is the
+  config's reference page, so accepted v1 fields are not pinned to the
+  reference page number as a target page.
 - `POST /api/pii/accept` — `{config?, candidates: [...]}` appends explicitly
   selected candidates to the named config and returns the new fields. It does
   not change the active config.
