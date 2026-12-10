@@ -388,14 +388,43 @@ def _validate_defaults(defaults: dict[str, Any]) -> None:
             )
 
 
+def _require_positive_int(value: Any, key: str) -> int:
+    try:
+        numeric = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            f"{key} must be an integer >= 1, got {value!r}"
+        ) from exc
+    if not math.isfinite(numeric) or numeric != int(numeric) or numeric < 1:
+        raise ValueError(f"{key} must be an integer >= 1, got {value!r}")
+    return int(numeric)
+
+
 def _parse_page_templates(reference: dict[str, Any]) -> list[PageTemplate]:
     pages = reference.get("pages")
+    if pages is not None and not isinstance(pages, dict):
+        raise ValueError(
+            f"reference.pages must be a mapping, got {type(pages).__name__}"
+        )
     if isinstance(pages, dict) and pages:
         templates = []
         for page_type, page_number in pages.items():
-            templates.append(PageTemplate(str(page_type), int(page_number)))
+            if not str(page_type).strip():
+                raise ValueError("reference.pages keys must name a page type")
+            templates.append(
+                PageTemplate(
+                    str(page_type),
+                    _require_positive_int(
+                        page_number, f"reference.pages[{page_type!r}]"
+                    ),
+                )
+            )
         return templates
-    return [PageTemplate("page_1", int(reference.get("page", 1)))]
+    return [
+        PageTemplate(
+            "page_1", _require_positive_int(reference.get("page", 1), "reference.page")
+        )
+    ]
 
 
 def _parse_field(
@@ -683,6 +712,15 @@ def _parse_preprocess(
     )
 
 
+def _mapping_section(raw: dict[str, Any], key: str) -> dict[str, Any]:
+    value = raw.get(key, {})
+    if not isinstance(value, dict):
+        raise ValueError(
+            f"{key} must be a mapping, got {type(value).__name__}"
+        )
+    return value
+
+
 def load_config(path: Path | str) -> Config:
     path = Path(path)
     with open(path, "r", encoding="utf-8") as f:
@@ -695,6 +733,11 @@ def load_config(path: Path | str) -> Config:
         raise ValueError(
             f"reference must be a mapping, got {type(reference).__name__}"
         )
+    pdf = reference.get("pdf")
+    if not isinstance(pdf, str) or not pdf.strip():
+        raise ValueError("reference.pdf must be a non-empty string")
+    _require_positive_int(reference.get("dpi", 150), "reference.dpi")
+    _require_positive_int(reference.get("page", 1), "reference.page")
     defaults = raw.get("defaults", {})
     _validate_defaults(defaults)
     version = int(raw.get("version", 1))
@@ -717,9 +760,11 @@ def load_config(path: Path | str) -> Config:
                 f"fields entries must be mappings, got {type(fd).__name__}"
             )
     fields = [_parse_field(fd, page_types, path.parent) for fd in raw_fields]
-    recognition = _parse_recognition(raw.get("recognition", {}), page_types)
-    preprocess = _parse_preprocess(raw.get("preprocess", {}), defaults, version)
-    pii = _parse_pii(raw.get("pii", {}))
+    recognition = _parse_recognition(_mapping_section(raw, "recognition"), page_types)
+    preprocess = _parse_preprocess(
+        _mapping_section(raw, "preprocess"), defaults, version
+    )
+    pii = _parse_pii(_mapping_section(raw, "pii"))
 
     return Config(
         version=version,

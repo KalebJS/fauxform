@@ -135,6 +135,22 @@ def test_field_page_must_be_an_integer(tmp_path: Path, page) -> None:
             },
             "anchor.patch must be a non-empty string",
         ),
+        ({"recognition": None}, "recognition must be a mapping"),
+        ({"preprocess": None}, "preprocess must be a mapping"),
+        ({"pii": None}, "pii must be a mapping"),
+        ({"reference": {"page": 1}}, "reference.pdf must be a non-empty string"),
+        (
+            {"reference": {"pdf": "  ", "page": 1}},
+            "reference.pdf must be a non-empty string",
+        ),
+        (
+            {"reference": {"pdf": "form.pdf", "page": 0}},
+            "reference.page must be an integer >= 1",
+        ),
+        (
+            {"reference": {"pdf": "form.pdf", "page": 1, "pages": {"a": 0}}},
+            "reference.pages.*must be an integer >= 1",
+        ),
     ],
 )
 def test_config_shape_errors_are_value_errors(
