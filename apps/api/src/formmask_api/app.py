@@ -562,6 +562,21 @@ def create_app(config_path: Path | None = None) -> FastAPI:
                 },
             )
         seed = body.get("seed", 1)
+        allow_unrecognized = body.get("allow_unrecognized", False)
+        require_registration = body.get("require_registration", False)
+        if not isinstance(allow_unrecognized, bool) or not isinstance(
+            require_registration, bool
+        ):
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "ok": False,
+                    "error": (
+                        "allow_unrecognized and require_registration must be "
+                        "booleans"
+                    ),
+                },
+            )
         out = str(body.get("out") or "").strip() or "./out"
         out_root = Path(out)
         input_paths = [Path(p) for p in inputs]
@@ -610,6 +625,8 @@ def create_app(config_path: Path | None = None) -> FastAPI:
                     is_cancelled=lambda: job.cancel_event.is_set(),
                     config_path=config_path,
                     run_id=job_id,
+                    allow_unrecognized=allow_unrecognized,
+                    require_registration=require_registration,
                 )
                 config_label = str(config_path.resolve())
                 for index, rec in enumerate(records):

@@ -267,6 +267,8 @@ export type RunRequest = {
   inputs: string[];
   seed: number;
   out: string;
+  allow_unrecognized?: boolean;
+  require_registration?: boolean;
 };
 
 export type RunResponse = {

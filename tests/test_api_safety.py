@@ -217,6 +217,75 @@ def test_blank_output_directory_falls_back_to_default(tmp_path: Path, monkeypatc
     assert (tmp_path / "out" / body["job_id"] / "manifest.jsonl").exists()
 
 
+def test_run_passes_verification_policy_flags_to_run_batch(
+    tmp_path: Path, monkeypatch
+) -> None:
+    pdf = tmp_path / "form.pdf"
+    _make_pdf(pdf)
+    config = _write_config(tmp_path, pdf, "policy")
+    import formmask_api.app as app_module
+
+    captured: dict = {}
+
+    def fake_run_batch(config, config_dir, input_paths, out_dir, seed, **kwargs):
+        captured.update(kwargs)
+        record = {
+            "manifest_version": 2,
+            "input": input_paths[0].name,
+            "input_path": str(input_paths[0].resolve()),
+            "output": "",
+            "page_count": 1,
+            "pages": [],
+            "status": "done",
+            "fields": [],
+            "warnings": [],
+            "elapsed_s": 0.0,
+        }
+        progress = kwargs.get("progress")
+        if progress is not None:
+            progress({"index": 0, "total": 1, "record": record})
+        return [record]
+
+    monkeypatch.setattr(app_module, "run_batch", fake_run_batch)
+    client = TestClient(create_app(config))
+
+    response = client.post(
+        "/api/run",
+        json={
+            "inputs": [str(pdf)],
+            "seed": 1,
+            "out": str(tmp_path / "out"),
+            "allow_unrecognized": True,
+            "require_registration": True,
+        },
+    )
+    assert response.status_code == 200, response.text
+    body = _wait_for_job(client, response.json()["job_id"])
+    assert body["state"] == "done"
+    assert captured["allow_unrecognized"] is True
+    assert captured["require_registration"] is True
+
+
+def test_run_rejects_non_boolean_policy_flags(tmp_path: Path) -> None:
+    pdf = tmp_path / "form.pdf"
+    _make_pdf(pdf)
+    config = _write_config(tmp_path, pdf, "policy-types")
+    client = TestClient(create_app(config))
+
+    response = client.post(
+        "/api/run",
+        json={
+            "inputs": [str(pdf)],
+            "seed": 1,
+            "out": str(tmp_path / "out"),
+            "allow_unrecognized": "yes",
+        },
+    )
+
+    assert response.status_code == 400, response.text
+    assert "must be booleans" in response.json()["error"]
+
+
 def test_get_config_does_not_activate_malformed_path(tmp_path: Path) -> None:
     pdf = tmp_path / "form.pdf"
     _make_pdf(pdf)

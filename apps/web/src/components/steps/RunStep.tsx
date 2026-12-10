@@ -19,6 +19,7 @@ import {
   Button,
   Card,
   CardHeader,
+  Checkbox,
   EmptyState,
   Field,
   Input,
@@ -41,6 +42,8 @@ export function RunStep() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [seed, setSeed] = useState(1);
   const [out, setOut] = useState(search.out || getLastOut());
+  const [allowUnrecognized, setAllowUnrecognized] = useState(false);
+  const [requireRegistration, setRequireRegistration] = useState(false);
   const [jobId, setJobId] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
 
@@ -98,6 +101,8 @@ export function RunStep() {
         inputs: paths,
         seed,
         out,
+        allow_unrecognized: allowUnrecognized,
+        require_registration: requireRegistration,
       });
       setJobId(response.job_id);
       rememberOut(out);
@@ -292,6 +297,29 @@ export function RunStep() {
                   spellCheck={false}
                 />
               </Field>
+            </div>
+
+            <div className="flex flex-col gap-1.5 rounded-md border border-line bg-slate-50 px-3 py-2.5">
+              <Checkbox
+                label="Accept unrecognized pages"
+                ariaLabel="Allow unrecognized pages"
+                checked={allowUnrecognized}
+                onChange={setAllowUnrecognized}
+                disabled={running}
+              />
+              <p className="pl-5 text-[10px] leading-4 text-muted">
+                Otherwise an unmatched cover or extra page fails verification.
+              </p>
+              <Checkbox
+                label="Require registration"
+                ariaLabel="Require registration"
+                checked={requireRegistration}
+                onChange={setRequireRegistration}
+                disabled={running}
+              />
+              <p className="pl-5 text-[10px] leading-4 text-muted">
+                Fail field pages that fall back to identity registration.
+              </p>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
