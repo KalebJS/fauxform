@@ -391,6 +391,13 @@ class DocumentPipeline:
             report.errors.extend(policy_errors)
             report.warnings.extend(policy_errors)
             report.summary["ok"] = False
+            report.summary["old_removed"] = False
+            report.summary["fields_checked"] = (
+                int(report.summary.get("fields_checked", 0)) + len(policy_errors)
+            )
+            report.summary["fields_failed"] = (
+                int(report.summary.get("fields_failed", 0)) + len(policy_errors)
+            )
             report.summary["errors"] = list(report.errors)
             if unrecognized_pages:
                 report.summary["unrecognized_pages"] = len(unrecognized_pages)

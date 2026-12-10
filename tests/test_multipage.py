@@ -412,7 +412,10 @@ def test_unrecognized_page_is_recorded_and_left_untouched(
     )
     strict_record = _read_manifest(strict_out)
     assert strict_record["verify"]["ok"] is False
+    assert strict_record["verify"]["old_removed"] is False
     assert strict_record["verify"]["unrecognized_pages"] == 3
+    assert strict_record["verify"]["fields_checked"] >= 3
+    assert strict_record["verify"]["fields_failed"] >= 3
     assert any(
         "page type could not be determined" in error
         for error in strict_record["verify"]["errors"]
@@ -840,7 +843,10 @@ def test_require_registration_fails_identity_fallback(
 
     record = _read_manifest(out)
     assert record["verify"]["ok"] is False
+    assert record["verify"]["old_removed"] is False
     assert record["verify"]["registration_failed_pages"] == 1
+    assert record["verify"]["fields_checked"] >= 1
+    assert record["verify"]["fields_failed"] >= 1
     assert any(
         "registration quality is insufficient" in error
         for error in record["verify"]["errors"]
