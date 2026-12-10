@@ -129,7 +129,8 @@ const waitFor = async (fn, label) => {
   await new Promise((resolve) => setTimeout(resolve, 100));
   const toast = window.document.getElementById('toastarea').textContent;
 
-  console.log(JSON.stringify({ payload, accepts: events.accepts, toast }));
+  console.log(JSON.stringify({ payload, accepts: events.accepts, toast,
+    reviewKey: window.eval('reviewKey("out", {input: "a.pdf"}, {page: 2, name: "holder"})') }));
   window.close();
 })().catch((err) => {
   console.error(err && err.stack ? err.stack : String(err));
@@ -145,17 +146,18 @@ def _node_and_jsdom() -> tuple[str, str] | None:
     return node, str(JSDOM_ROOT)
 
 
-def _run_harness(tmp_path: Path) -> dict:
+def _run_harness(tmp_path: Path, config: dict | None = None) -> dict:
     pair = _node_and_jsdom()
     if pair is None:
         pytest.skip("node and apps/web/node_modules/jsdom are required")
     node, jsdom_root = pair
 
+    payload = config or CONFIG
     html = TestClient(create_app(None)).get("/").text
     html_path = tmp_path / "workbench.html"
     html_path.write_text(html, encoding="utf-8")
     config_path = tmp_path / "inline.json"
-    config_path.write_text(json.dumps(CONFIG), encoding="utf-8")
+    config_path.write_text(json.dumps(payload), encoding="utf-8")
     script_path = tmp_path / "harness.js"
     script_path.write_text(HARNESS, encoding="utf-8")
 
@@ -183,6 +185,32 @@ def test_inline_save_keeps_anchors_and_reference_page(tmp_path: Path) -> None:
         "search": [70, 105, 70, 20],
     }
     assert payload["fields"][0]["page"] == 1
+
+
+def test_inline_defaults_do_not_rewrite_v1_page_or_dpi(tmp_path: Path) -> None:
+    config = {
+        "path": "/tmp/inline.yaml",
+        "valid": True,
+        "version": 1,
+        "name": "inline",
+        "reference": {"pdf": "form.pdf", "page": 2},
+        "fields": [
+            {
+                "name": "holder",
+                "kind": "text",
+                "box": [10, 10, 100, 30],
+                "generator": {"type": "person_name"},
+            }
+        ],
+    }
+
+    result = _run_harness(tmp_path, config=config)
+    payload = result["payload"]
+
+    assert payload["reference"]["page"] == 2
+    assert payload["reference"]["dpi"] == 150
+    assert payload["fields"][0]["page"] == 1
+    assert result["reviewKey"] == "formmask.reviewed.out.a.pdf.2.holder"
 
 
 def test_inline_accept_pii_refuses_dirty_config(tmp_path: Path) -> None:

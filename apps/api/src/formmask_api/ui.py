@@ -232,9 +232,11 @@ async function loadConfig() {
     );
     state.configPath = cfgPath || '';
     state.name = cfg.name || 'untitled';
-    state.reference = cfg.reference || {pdf:'',page:1,dpi:150};
+    state.reference = Object.assign({pdf:'',page:1,dpi:150}, cfg.reference || {});
+    state.reference.page = Number(state.reference.page) || 1;
+    state.reference.dpi = Number(state.reference.dpi) || 150;
     state.defaults = cfg.defaults || {search_radius:60,min_anchor_score:0.72,font_family:'auto'};
-    state.fields = (cfg.fields || []).map(f => ({verify:true, erase_graphics:'bands', page: state.reference.page, ...f}));
+    state.fields = (cfg.fields || []).map(f => ({verify:true, erase_graphics:'bands', page: 1, ...f}));
     state.page = state.reference.page || 1;
     $('configpath').value = state.configPath;
     $('pageinput').value = state.page;
@@ -260,7 +262,10 @@ async function loadPdfs() {
     sel.appendChild(o);
   });
   if (!sel.value && state.pdfs.length) sel.selectedIndex = 0;
-  if (sel.value && !state.reference.pdf) { state.reference.pdf = sel.value; }
+  if (sel.value && !state.reference.pdf) {
+    const chosen = state.pdfs.find(p => p.path === sel.value);
+    state.reference.pdf = chosen ? (chosen.relative || chosen.path) : sel.value;
+  }
 }
 
 function loadPage() {
@@ -620,7 +625,9 @@ function setupRun() {
 let reviewRecords = [];
 function reviewKey(out, rec, field) {
   const run = rec && rec.run_id ? `${rec.run_id}.` : '';
-  return `formmask.reviewed.${out}.${run}${rec.input}.${field}`;
+  const page = field && typeof field === 'object' ? (field.page ?? 1) : '';
+  const name = field && typeof field === 'object' ? field.name : field;
+  return `formmask.reviewed.${out}.${run}${rec.input}.${page}.${name}`;
 }
 function isReviewed(key) { return localStorage.getItem(key) === '1'; }
 function setReviewed(key, val) { localStorage.setItem(key, val ? '1' : ''); updateReviewCounter(); filterReview(); }
@@ -630,7 +637,7 @@ function updateReviewCounter() {
   let total = 0;
   reviewRecords.forEach(rec => (rec.fields || []).forEach(f => {
     total++;
-    if (isReviewed(reviewKey(out, rec, f.name))) rev++;
+    if (isReviewed(reviewKey(out, rec, f))) rev++;
   }));
   $('reviewcounter').textContent = `${rev} / ${total} reviewed`;
 }
@@ -655,7 +662,7 @@ async function loadReview() {
         const sourceBox = (f.box_source || f.box_target || f.box_ref || []).join(',');
         const before = `/api/crop?pdf=${enc(rec.input_path || '')}&page=${f.page}&box=${sourceBox}&dpi=200&pad=4`;
         const after = `/api/crop?pdf=${enc(out + '/' + rec.output)}&page=${f.page}&box=${box}&dpi=200&pad=4`;
-        const key = reviewKey(out, rec, f.name);
+        const key = reviewKey(out, rec, f);
         const fieldJson = escHtml(JSON.stringify(f));
         html += `<tr data-key="${escHtml(key)}"><td><input type="checkbox" ${isReviewed(key)?'checked':''} onchange="setReviewed(this.closest('tr').dataset.key,this.checked)"></td>` +
           `<td>${escHtml(rec.input)}</td><td>${escHtml(f.name)}</td>` +
@@ -805,7 +812,11 @@ $('pageinput').onchange = e => {
   e.target.value = state.page;
   loadPage();
 };
-$('pdfselect').onchange = e => { state.reference.pdf = e.target.value; loadPage(); };
+$('pdfselect').onchange = e => {
+  const chosen = state.pdfs.find(p => p.path === e.target.value);
+  state.reference.pdf = chosen ? (chosen.relative || chosen.path) : e.target.value;
+  loadPage();
+};
 $('zoomfit').onclick = () => { state.zoomMode = 'fit'; applyZoom(); };
 $('zoom11').onclick = () => { state.zoomMode = 1; applyZoom(); };
 $('zoomin').onclick = () => { state.zoomMode = (state.zoomMode === 'fit' ? 1 : Math.min(4, state.zoomMode * 1.25)); applyZoom(); };
