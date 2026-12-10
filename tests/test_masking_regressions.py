@@ -71,6 +71,7 @@ def test_duplicate_value_outside_field_keeps_text_path(tmp_path: Path) -> None:
     record = _manifest(out)
     row = record["fields"][0]
     assert row["status"] == "replaced"
+    assert record["pages"][0]["status"] == "masked"
     assert record["verify"]["ok"] is True
 
     out_doc = pymupdf.open(str(out / "duplicate.masked.pdf"))

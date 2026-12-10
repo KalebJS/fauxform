@@ -75,6 +75,25 @@ class DocumentResult:
     record: dict[str, Any]
 
 
+_MASKED_STATUS_PREFIXES = ("replaced", "erased", "overlay")
+
+
+def _row_was_masked(row: dict[str, Any]) -> bool:
+    status = str(row.get("status") or "")
+    if status.endswith("-verify-failed"):
+        return False
+    return status.startswith(_MASKED_STATUS_PREFIXES)
+
+
+def _page_status(prepared_status: str, fields: list[dict[str, Any]]) -> str:
+    """Return a page status that reflects whether any row actually masked."""
+    if not fields:
+        return prepared_status
+    if any(_row_was_masked(row) for row in fields):
+        return "masked"
+    return "masking-failed"
+
+
 class DocumentPipeline:
     """Run recognition, per-page registration, masking and verification."""
 
@@ -266,8 +285,7 @@ class DocumentPipeline:
                 fields = page_result.fields
                 deskew = page_result.deskew or prepared.deskew
                 warnings.extend(page_result.warnings)
-                if fields:
-                    status = "masked"
+                status = _page_status(prepared.status, fields)
             outcomes.append(
                 PageOutcome(
                     page=prepared.page,

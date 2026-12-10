@@ -346,6 +346,7 @@ def test_run_fails_when_anchor_cannot_be_located(
     )
     assert record["fields"][0]["status"].startswith("anchor-missing")
     assert record["fields"][0]["box_target"] is None
+    assert record["pages"][0]["status"] == "masking-failed"
     assert record["verify"]["ok"] is False
     assert record["verify"]["fields_failed"] == 1
     assert any("could not be located" in error for error in record["verify"]["errors"])
@@ -418,6 +419,7 @@ def test_run_exits_nonzero_for_field_outside_page(tmp_path: Path, samples: Path)
         (tmp_path / "out" / "manifest.jsonl").read_text(encoding="utf-8").splitlines()[0]
     )
     assert record["fields"][0]["status"].startswith("outside-page")
+    assert record["pages"][0]["status"] == "masking-failed"
     assert record["verify"]["ok"] is False
 
     assert (
