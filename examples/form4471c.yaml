@@ -15,6 +15,7 @@ fields:
     page_type: page_1
     page: 1
     kind: text
+    font_size_pt: 10
     anchor:
       patch: anchors/holder_label.png
       search: [70, 105, 70, 20]

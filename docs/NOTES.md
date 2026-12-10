@@ -71,6 +71,15 @@ axis-aligned bounds inflates it (a 202×18 pt field at 3° becomes ~202×29), wh
 font size into the raster text measurement. That path kept the rotated centre but reset the box to
 `reference size × scale`.
 
+**Raster font size with rule ticks.** The raster estimator measures glyph height from the ink
+inside the field box plus a 4 px pad. Thin rule rows and columns are removed first, including their
+antialiased edges, and leading/trailing rows that are far sparser than the densest row are trimmed.
+Without the column step, the vertical tick at the holder-name box edge in the 4471-C sample
+extended the measured band from ~32 px to ~53 px and selected ~16.7 pt instead of ~10.7 pt.
+Filled blocks (stickers/stamps) have no glyph structure, so `_FILLED_INK_COVERAGE` (0.85) keeps
+the `0.62 × box height` fallback. `tests/test_raster_font_size.py` covers the scan,
+registered/deskewed and direct tick/baseline cases.
+
 ## Preprocessing (measured)
 
 - **Composition order** is rotate → perspective → crop → deskew.
@@ -102,10 +111,6 @@ font size into the raster text measurement. That path kept the rotated centre bu
 
 ## Known issues after the deskew work
 
-- Raster replacement type on **deskewed** scans is still larger than the original. Two attempts at
-  deriving it from the rule-free ink mask made it worse (the guard test caught 35 px vs 54 px), so
-  the previous estimator is in place and `tests/test_raster_font_size.py` guards the straight-page
-  case only.
 - Blank fields are not detected: a field whose old value cannot be found is filled like any other.
 - Registration is a similarity (4-DOF), not a homography; keystone or page curl appears as a low
   inlier ratio plus a warning.

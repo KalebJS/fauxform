@@ -15,6 +15,9 @@ from formmask_generators import make_signature_image
 from formmask_masking.geometry import INK_DELTA, estimate_paper_gray
 from formmask_masking.geometry import thin_rule_lines as _thin_rule_lines
 
+_FILLED_INK_COVERAGE = 0.85
+"""Ink fraction above which a field is a filled block, not text."""
+
 
 def _patch_for_text_frame(page: pymupdf.Page, patch: Image.Image) -> Image.Image:
     """Rotate a displayed-frame patch back into the page's text frame."""
@@ -65,10 +68,69 @@ def _pil_font(size: float) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     return ImageFont.load_default()
 
 
-def _measure_ink_height(gray: np.ndarray, box_px: list[int], paper: int | None = None) -> float:
+def _expand_runs(mask: np.ndarray, radius: int) -> np.ndarray:
+    """Return ``mask`` dilated by ``radius`` samples on each side."""
+    if radius <= 0 or not np.any(mask):
+        return mask
+    kernel = np.ones(2 * radius + 1, dtype=np.int64)
+    return np.convolve(mask.astype(np.int64), kernel, mode="same") > 0
+
+
+def _clean_rule_ink(ink: np.ndarray, dpi: int) -> np.ndarray:
+    """Return ``ink`` with thin high-coverage rows and columns removed.
+
+    Form rules and border ticks are thin in one dimension but can span most of
+    the field box.  They must not count as glyph ink when the replacement font
+    size or baseline is measured.  The detected runs are widened slightly to
+    include antialiased edges.
+    """
+    max_rule_px = max(2, int(round(3.0 * dpi / 72.0)))
+    rule_rows = _expand_runs(_thin_rule_lines(ink.mean(axis=1), 0.55, max_rule_px), 2)
+    rule_columns = _expand_runs(_thin_rule_lines(ink.mean(axis=0), 0.55, max_rule_px), 1)
+    cleaned = ink.copy()
+    cleaned[rule_rows, :] = False
+    cleaned[:, rule_columns] = False
+    return cleaned
+
+
+def _glyph_row_bounds(ink: np.ndarray, dpi: int) -> tuple[int, int] | None:
+    """Return the first and last rows that contain glyph-like ink.
+
+    Thin rules are removed first.  Antialiased edges of a border tick can
+    survive as low-coverage columns, so leading and trailing rows that are far
+    sparser than the densest row are trimmed as well.  If rule cleanup removes
+    every pixel (for example a single narrow glyph), the raw mask is used.
+    """
+    cleaned = _clean_rule_ink(ink, dpi)
+    if not np.any(cleaned):
+        cleaned = ink
+    row_has_ink = np.any(cleaned, axis=1)
+    if not np.any(row_has_ink):
+        return None
+    coverage = cleaned.mean(axis=1)
+    peak = float(coverage.max())
+    floor = 0.1 * peak if peak > 0.0 else 0.0
+    rows = np.where(row_has_ink)[0]
+    top, bottom = int(rows[0]), int(rows[-1])
+    while top <= bottom and coverage[top] < floor:
+        top += 1
+    while bottom >= top and coverage[bottom] < floor:
+        bottom -= 1
+    if top > bottom:
+        return None
+    return top, bottom
+
+
+def _measure_ink_height(
+    gray: np.ndarray,
+    box_px: list[int],
+    paper: int | None = None,
+    dpi: int = 300,
+) -> float:
     """Return glyph bounding-box height in pixels inside ``box_px``.
 
-    Rule rows (high horizontal ink coverage) are ignored.
+    Rule rows and columns, and sparse leading/trailing rule remnants, are
+    ignored.
     """
     x0, y0, x1, y1 = box_px
     roi = gray[y0:y1, x0:x1]
@@ -77,28 +139,27 @@ def _measure_ink_height(gray: np.ndarray, box_px: list[int], paper: int | None =
     if paper is None:
         paper = estimate_paper_gray(gray, (x0, y0, x1, y1))
     ink = np.abs(roi.astype(np.int16) - int(paper)) > INK_DELTA
-
-    # Drop rows that look like rules.
-    row_coverage = ink.mean(axis=1)
-    rule_rows = row_coverage > 0.55
-    ink_clean = ink.copy()
-    ink_clean[rule_rows, :] = False
-
-    rows = np.any(ink_clean, axis=1)
-    if not np.any(rows):
+    if float(ink.mean()) >= _FILLED_INK_COVERAGE:
+        # A filled block (sticker, stamp) has no glyph structure to measure.
         return float(y1 - y0) * 0.62
-    ys = np.where(rows)[0]
-    return float(ys[-1] - ys[0] + 1)
+    bounds = _glyph_row_bounds(ink, dpi)
+    if bounds is None:
+        return float(y1 - y0) * 0.62
+    top, bottom = bounds
+    return float(bottom - top + 1)
 
 
 def _ink_bottom_px(
     gray: np.ndarray,
     box_px: list[int],
     paper: int | None = None,
+    dpi: int = 300,
 ) -> int | None:
     """Return y coordinate of the bottom-most original ink row inside ``box_px``.
 
-    Rule rows are ignored.  Returns ``None`` if the box contains no ink.
+    Rule rows and columns are ignored, so a vertical rule that extends below
+    the text cannot drag the replacement baseline down.  Returns ``None`` if
+    the box contains no ink.
     """
     x0, y0, x1, y1 = box_px
     roi = gray[y0:y1, x0:x1]
@@ -107,16 +168,13 @@ def _ink_bottom_px(
     if paper is None:
         paper = estimate_paper_gray(gray, (x0, y0, x1, y1))
     ink = np.abs(roi.astype(np.int16) - int(paper)) > INK_DELTA
-
-    row_coverage = ink.mean(axis=1)
-    rule_rows = row_coverage > 0.55
-    ink_clean = ink.copy()
-    ink_clean[rule_rows, :] = False
-
-    rows = np.any(ink_clean, axis=1)
-    if not np.any(rows):
+    if float(ink.mean()) >= _FILLED_INK_COVERAGE:
+        # No glyph baseline exists inside a filled block.
         return None
-    return int(y0 + int(np.where(rows)[0][-1]))
+    bounds = _glyph_row_bounds(ink, dpi)
+    if bounds is None:
+        return None
+    return int(y0 + bounds[1])
 
 
 def _paper_rgb(
@@ -200,15 +258,11 @@ def _raster_inpaint_and_draw(
     # signature/stamp blocks so they are inpainted rather than silently
     # surviving.  A full-page background image otherwise makes the patch erase
     # column borders that pass through the field.
-    max_rule_px = max(2, int(round(3.0 * dpi / 72.0)))
-    rule_rows = _thin_rule_lines(ink.mean(axis=1), 0.55, max_rule_px)
-    rule_columns = _thin_rule_lines(ink.mean(axis=0), 0.55, max_rule_px)
-    ink_clean = ink.copy()
-    ink_clean[rule_rows, :] = False
-    ink_clean[:, rule_columns] = False
+    ink_clean = _clean_rule_ink(ink, dpi)
 
-    # Measure the original ink baseline before erasing.
-    ink_bottom_px = _ink_bottom_px(gray, [x0, y0, x1, y1], paper=paper)
+    # Measure the original ink baseline before erasing.  Use the same rule
+    # cleanup so a border tick cannot drag the baseline down.
+    ink_bottom_px = _ink_bottom_px(gray, [x0, y0, x1, y1], paper=paper, dpi=dpi)
     box_h_px = pt_to_px(box_pt[3] - box_pt[1], dpi)
     if ink_bottom_px is None:
         ink_bottom_px = int(pt_to_px(box_pt[3], dpi) - 0.18 * box_h_px)
@@ -217,7 +271,7 @@ def _raster_inpaint_and_draw(
     mask = cv2.dilate(ink_clean.astype(np.uint8) * 255, kernel, iterations=1)
 
     roi_color = img[y0:y1, x0:x1]
-    if float(ink_clean.mean()) >= 0.85:
+    if float(ink_clean.mean()) >= _FILLED_INK_COVERAGE:
         # Inpainting needs known pixels.  A box that is almost entirely ink
         # (a solid sticker or filled block) is replaced with page paper.
         roi_color[:] = _paper_rgb(img, gray, (x0, y0, x1, y1), paper)
@@ -232,7 +286,7 @@ def _raster_inpaint_and_draw(
         if font_size_pt is not None:
             font_px = font_size_pt * dpi / 72.0
         else:
-            h_ink = _measure_ink_height(gray, [x0, y0, x1, y1], paper=paper)
+            h_ink = _measure_ink_height(gray, [x0, y0, x1, y1], paper=paper, dpi=dpi)
             # Clamp the measured ink height to survive a bad measurement.
             lo = 0.6 * box_h_px * 0.62
             hi = 1.4 * box_h_px * 0.62
