@@ -108,6 +108,9 @@ def cmd_init(args: argparse.Namespace) -> int:
     if args.page < 1:
         print(f"error: page must be >= 1, got {args.page}", file=sys.stderr)
         return 2
+    if args.dpi < 1:
+        print(f"error: dpi must be >= 1, got {args.dpi}", file=sys.stderr)
+        return 2
     try:
         pages = _parse_page_type_flags(args.page_type, args.page)
     except ValueError as exc:
