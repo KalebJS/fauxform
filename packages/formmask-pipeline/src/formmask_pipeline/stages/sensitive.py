@@ -76,6 +76,17 @@ def stage_pii(context: PipelineContext, **options: Any) -> StageResult:
         # The scanned PDF is the reference page itself.  Its word boxes are
         # already reference boxes; do not register it to itself or interpret
         # its page number as a target page.
+        if page_type is not None and config.page_template(str(page_type)) is None:
+            return StageResult(
+                stage="pii",
+                ok=False,
+                data={
+                    "page": page_number,
+                    "page_type": page_type,
+                    "candidates": [],
+                },
+                error=f"unknown page type {page_type!r}",
+            )
         with _open_page(context.input_path, page_number) as (_doc, page):
             native = NativeTextEngine().extract(page)
             need_ocr = len(native.text.strip()) < config.recognition.ocr_min_chars

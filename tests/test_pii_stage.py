@@ -190,6 +190,32 @@ def test_pii_reference_scan_does_not_pin_reference_page(
     assert accepted[0]["page"] == 1
 
 
+def test_pii_reference_scan_rejects_an_unknown_page_type(
+    tmp_path: Path,
+    samples: Path,
+) -> None:
+    pdf = samples / "form4471c.pdf"
+    config_path = _config(tmp_path, pdf)
+    context = build_context(
+        input_path=pdf,
+        out_dir=tmp_path / "pii-out",
+        config_path=config_path,
+        page=1,
+    )
+
+    result = run_stage(
+        "pii",
+        context,
+        detector="regex",
+        scan_source="reference",
+        page_type="no_such_type",
+    )
+
+    assert result.ok is False
+    assert "unknown page type 'no_such_type'" in (result.error or "")
+    assert result.data["candidates"] == []
+
+
 def test_cli_pii_scan_source_reference_reaches_the_stage(
     tmp_path: Path,
     samples: Path,
