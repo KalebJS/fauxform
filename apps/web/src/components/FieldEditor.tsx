@@ -1,13 +1,9 @@
 import { Copy, Trash2 } from "lucide-react";
+import { useState } from "react";
 
 import type { ConfigRaw, FieldConfig, Generator } from "@/api/types";
 import { Badge, Button, Checkbox, Field, Input, Select } from "@/components/ui";
-import {
-  generatorType,
-  isV2Config,
-  pageTypes,
-  referencePageFor,
-} from "@/lib/config";
+import { generatorType, isV2Config, pageTypes } from "@/lib/config";
 
 type FieldEditorProps = {
   config: ConfigRaw;
@@ -67,12 +63,9 @@ export function FieldEditor({
   const box = Array.isArray(field.box) && field.box.length === 4 ? field.box : [0, 0, 0, 0];
   const v2 = isV2Config(config);
   const types = pageTypes(config);
-  const pinned = field.page != null;
-  const pinPage =
-    Number(
-      field.page ??
-        referencePageFor(config, field.page_type || types[0]?.[0] || "page_1"),
-    ) || 1;
+  const fieldKey = `${field.name ?? ""}|${field.page_type ?? ""}`;
+  const [pinDraftFor, setPinDraftFor] = useState<string | null>(null);
+  const showPin = field.page != null || pinDraftFor === fieldKey;
 
   const updateGenerator = (patch: Partial<Generator>) => {
     onChange({ generator: { ...generator, ...patch } });
@@ -183,24 +176,42 @@ export function FieldEditor({
           <div className="flex items-center justify-between gap-2">
             <Checkbox
               label="Pin to one target page"
-              checked={pinned}
-              onChange={(checked) =>
-                onChange({ page: checked ? pinPage : undefined })
-              }
+              checked={showPin}
+              onChange={(checked) => {
+                if (checked) {
+                  // A v2 pin is a target page number, not the reference page
+                  // the box was drawn on.  Start empty so the user must name it.
+                  setPinDraftFor(fieldKey);
+                  return;
+                }
+                setPinDraftFor(null);
+                onChange({ page: undefined });
+              }}
             />
-            {pinned ? (
+            {showPin ? (
               <Input
                 type="number"
                 min={1}
-                className="w-20"
-                value={Number(field.page ?? pinPage)}
+                className="w-24"
+                aria-label="Target page"
+                placeholder="target page"
+                value={field.page == null ? "" : Number(field.page)}
                 onChange={(event) => {
-                  const page = Number(event.target.value);
+                  const value = event.target.value.trim();
+                  if (!value) {
+                    onChange({ page: undefined });
+                    return;
+                  }
+                  const page = Number(value);
                   if (Number.isFinite(page) && page >= 1) onChange({ page });
                 }}
               />
             ) : null}
           </div>
+          <p className="text-[10px] leading-4 text-muted">
+            Pinning routes this field to a target page number, not its reference
+            page. Clear the number to apply it to every page of this type.
+          </p>
         </div>
       ) : (
         <Field label="Target page">
