@@ -18,12 +18,11 @@ from formmask_core.manifest import read_manifest
 from formmask_generators import ValueCache, seed_for
 from formmask_masking import (
     MaskedDocument,
-    PageJob,
     PageMaskResult,
-    mask_document,
     verify_document,
 )
 from formmask_pages import RecognitionOutcome, recognize_document
+from formmask_pipeline.mask_pages import mask_prepared_pages
 from formmask_pipeline.observe import (
     build_layout_scorer,
     document_bookmarks,
@@ -146,22 +145,11 @@ def mask_page_stage(context: PipelineContext, page_type: str | None = None) -> S
 
     output_path = context.out_dir / f"{context.input_path.stem}.page{page_number}.masked.pdf"
     cache = ValueCache(seed_for(config.name, context.input_path.name, context.seed))
-    masked = mask_document(
+    masked = mask_prepared_pages(
         context.input_path,
         output_path,
         config,
-        [
-            PageJob(
-                page_index=page_number - 1,
-                fields=prepared.fields,
-                registration=prepared.registration,
-                page_type=prepared.match.page_type,
-                reference_page=prepared.reference_page,
-                transform=prepared.transform,
-                deskew=prepared.deskew,
-                expected_fields=[item.field.name for item in prepared.fields],
-            )
-        ],
+        [prepared],
         cache,
     )
     report = verify_document(

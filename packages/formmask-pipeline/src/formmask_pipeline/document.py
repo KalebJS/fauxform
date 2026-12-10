@@ -19,11 +19,10 @@ from formmask_core import (
 )
 from formmask_generators import ValueCache, seed_for
 from formmask_masking import (
-    PageJob,
-    mask_document,
     verify_document,
 )
 from formmask_pages import recognize_document
+from formmask_pipeline.mask_pages import mask_prepared_pages
 from formmask_pipeline.observe import (
     build_layout_scorer,
     document_bookmarks,
@@ -254,25 +253,11 @@ class DocumentPipeline:
                     "verify_errors": [message],
                 }
             )
-        jobs = [
-            PageJob(
-                page_index=page.page - 1,
-                fields=page.fields,
-                registration=page.registration,
-                page_type=page.match.page_type,
-                reference_page=page.reference_page,
-                transform=page.transform,
-                deskew=page.deskew,
-                expected_fields=[item.field.name for item in page.fields],
-            )
-            for page in prepared_pages
-        ]
-
-        masked = mask_document(
+        masked = mask_prepared_pages(
             context.input_path,
             output_path,
             config,
-            jobs,
+            prepared_pages,
             cache,
         )
         report = verify_document(
