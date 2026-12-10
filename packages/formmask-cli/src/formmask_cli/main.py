@@ -246,6 +246,8 @@ def cmd_run(args: argparse.Namespace) -> int:
         out_dir,
         args.seed,
         config_path=Path(args.config),
+        allow_unrecognized=args.allow_unrecognized,
+        require_registration=args.require_registration,
     )
     for record in records:
         print(f"masked {record['input']} -> {record['output']}")
@@ -642,6 +644,16 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         metavar="PAGE=TYPE",
         help="force a page type (repeatable, comma-separated)",
+    )
+    p_run.add_argument(
+        "--allow-unrecognized",
+        action="store_true",
+        help="accept unrecognized pages instead of failing verification",
+    )
+    p_run.add_argument(
+        "--require-registration",
+        action="store_true",
+        help="fail verification when field pages fall back to identity registration",
     )
     p_run.set_defaults(func=cmd_run)
 

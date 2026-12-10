@@ -20,6 +20,7 @@ uv sync        # creates .venv, installs every workspace package plus dev tools
   `doctor --config X --input FILE` prints registration quality and anchor scores without writing.
   `stage NAME --input FILE [--config X] [--page N] [--out DIR]` runs one pipeline stage and writes `<stage>_report.json`.
   `stage pii` and `pii --input` accept `--scan-source reference|target`; use `reference` when the input is the config's reference PDF so accepted fields are not pinned to a target page.
+  `run` fails verification on unrecognized pages when the config has fields; `--allow-unrecognized` accepts them. `--require-registration` also fails field pages whose registration fell back to identity.
   `eval REPORT_OR_DIR_OR_MANIFEST...` aggregates stage reports and run manifests; `--require-ok` gates failed stages, document errors and verification failures. Labeled page/field scoring is deferred until real fixtures exist.
 - Smoke run:
   ```bash

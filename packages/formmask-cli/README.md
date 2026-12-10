@@ -8,7 +8,8 @@ formmask anchors --config form.yaml [--auto]
 formmask doctor  --config form.yaml --input FILE [--page N] [--page-map P=TYPE]
 formmask run     --config form.yaml --input DIR_OR_GLOB --out OUTDIR \
                  [--seed 1] [--limit N] [--dry-run] [--review] \
-                 [--page-map P=TYPE,...]
+                 [--page-map P=TYPE,...] [--allow-unrecognized] \
+                 [--require-registration]
 formmask stage   STAGE --input FILE [--config form.yaml] [--page N] \
                  [--page-type TYPE] [--page-map P=TYPE,...] [--out DIR] \
                  [--output PDF] [--detector regex|presidio] [--language LANG] \
@@ -34,6 +35,11 @@ with `--queue`; `--accept` writes the selected candidates into the config as
 `--scan-source reference` when `--input` is the config's reference PDF (or the
 same image in the reference frame); otherwise the default `target` frame can
 pin accepted v1 fields to the reference page number as a target page.
+
+`run` fails verification when a page cannot be recognized while the config has
+configured fields; pass `--allow-unrecognized` to accept those pages. Pass
+`--require-registration` to also fail pages whose ORB registration fell back to
+identity (the warning remains non-fatal by default).
 
 Run from a checkout with `python -m formmask_cli` or the installed `formmask`
 console script.

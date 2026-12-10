@@ -339,6 +339,63 @@ class DocumentPipeline:
             )
             report.summary["errors"] = list(report.errors)
 
+        # Unrecognized pages and identity registration are warnings by default,
+        # but configured fields may then be unmasked or misplaced.  Fail
+        # verification unless the caller explicitly accepts the risk.
+        policy_errors: list[str] = []
+        unrecognized_pages: list[PreparedPage] = []
+        registration_failed_pages: list[PreparedPage] = []
+        if config.fields and not context.allow_unrecognized:
+            unrecognized_pages = [
+                prepared
+                for prepared in prepared_pages
+                if prepared.status == "unrecognized"
+            ]
+            for prepared in unrecognized_pages:
+                message = (
+                    f"page {prepared.page}: page type could not be determined; "
+                    "configured fields may be unmasked (pass --allow-unrecognized "
+                    "to accept)"
+                )
+                policy_errors.append(message)
+                report.pages[prepared.page] = {
+                    **report.pages.get(prepared.page, {}),
+                    "ok": False,
+                    "status": "unrecognized",
+                }
+        if context.require_registration:
+            registration_failed_pages = [
+                prepared
+                for prepared in prepared_pages
+                if prepared.fields
+                and prepared.registration is not None
+                and prepared.registration.warning
+            ]
+            for prepared in registration_failed_pages:
+                warning = prepared.registration.warning if prepared.registration else ""
+                message = (
+                    f"page {prepared.page}: registration quality is insufficient "
+                    f"({warning}); configured fields may be misplaced"
+                )
+                policy_errors.append(message)
+                report.pages[prepared.page] = {
+                    **report.pages.get(prepared.page, {}),
+                    "ok": False,
+                    "status": "registration-failed",
+                }
+        if policy_errors:
+            report.ok = False
+            report.errors.extend(policy_errors)
+            report.warnings.extend(policy_errors)
+            report.summary["ok"] = False
+            report.summary["errors"] = list(report.errors)
+            if unrecognized_pages:
+                report.summary["unrecognized_pages"] = len(unrecognized_pages)
+            if registration_failed_pages:
+                report.summary["registration_failed_pages"] = len(
+                    registration_failed_pages
+                )
+
         outcomes: list[PageOutcome] = []
         for prepared in prepared_pages:
             page_result = masked.page_results.get(prepared.page - 1)

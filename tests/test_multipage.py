@@ -392,8 +392,33 @@ def test_unrecognized_page_is_recorded_and_left_untouched(
         "min_confidence": 0.6,
     }
     config_path = _write_config(tmp_path, payload)
-    out = tmp_path / "out"
 
+    strict_out = tmp_path / "strict"
+    assert (
+        cli_main(
+            [
+                "run",
+                "--config",
+                str(config_path),
+                "--input",
+                str(multipage_pdf),
+                "--out",
+                str(strict_out),
+                "--seed",
+                "1",
+            ]
+        )
+        == 1
+    )
+    strict_record = _read_manifest(strict_out)
+    assert strict_record["verify"]["ok"] is False
+    assert strict_record["verify"]["unrecognized_pages"] == 3
+    assert any(
+        "page type could not be determined" in error
+        for error in strict_record["verify"]["errors"]
+    )
+
+    out = tmp_path / "out"
     assert (
         cli_main(
             [
@@ -406,6 +431,7 @@ def test_unrecognized_page_is_recorded_and_left_untouched(
                 str(out),
                 "--seed",
                 "1",
+                "--allow-unrecognized",
             ]
         )
         == 0
@@ -754,3 +780,69 @@ def test_v2_absent_page_type_warns_for_unpinned_fields(tmp_path: Path) -> None:
         "page type 'detail' has configured fields but no page" in warning
         for warning in record["warnings"]
     )
+
+
+def test_require_registration_fails_identity_fallback(
+    tmp_path: Path,
+    text_pdf: Path,
+) -> None:
+    source = pymupdf.open(str(text_pdf))
+    try:
+        rect = source[0].rect
+    finally:
+        source.close()
+    target = tmp_path / "blank.pdf"
+    doc = pymupdf.open()
+    try:
+        doc.new_page(width=rect.width, height=rect.height)
+        doc.save(str(target))
+    finally:
+        doc.close()
+
+    config_path = _write_config(
+        tmp_path,
+        {
+            "version": 1,
+            "name": "require-registration",
+            "reference": {"pdf": str(text_pdf), "page": 1, "dpi": 150},
+            "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
+            "preprocess": {"auto_rotate": False, "crop": "off", "deskew": "off"},
+            "fields": [
+                {
+                    "name": "holder",
+                    "page": 1,
+                    "kind": "text",
+                    "box": [222, 109, 276, 123],
+                    "generator": {"type": "person_name"},
+                }
+            ],
+        },
+    )
+    out = tmp_path / "out"
+
+    assert (
+        cli_main(
+            [
+                "run",
+                "--config",
+                str(config_path),
+                "--input",
+                str(target),
+                "--out",
+                str(out),
+                "--seed",
+                "1",
+                "--require-registration",
+            ]
+        )
+        == 1
+    )
+
+    record = _read_manifest(out)
+    assert record["verify"]["ok"] is False
+    assert record["verify"]["registration_failed_pages"] == 1
+    assert any(
+        "registration quality is insufficient" in error
+        for error in record["verify"]["errors"]
+    )
+    assert record["pages"][0]["verify"]["status"] == "registration-failed"

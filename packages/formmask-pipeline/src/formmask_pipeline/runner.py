@@ -93,6 +93,8 @@ def run_batch(
     is_cancelled: Callable[[], bool] | None = None,
     config_path: Path | None = None,
     run_id: str | None = None,
+    allow_unrecognized: bool = False,
+    require_registration: bool = False,
 ) -> list[dict[str, Any]]:
     """Process a list of PDFs and return one manifest record per input.
 
@@ -143,6 +145,8 @@ def run_batch(
                 config_dir=config_dir,
                 seed=seed,
                 output_stem=stem,
+                allow_unrecognized=allow_unrecognized,
+                require_registration=require_registration,
             )
             result = DocumentPipeline(context).run()
             record = result.record
