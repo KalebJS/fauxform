@@ -290,7 +290,7 @@ def _signature_png(field, cache, box: list[float], dpi: int = 300) -> bytes | No
         return None
     w = max(120, int((box[2] - box[0]) * dpi / 72))
     h = max(50, int((box[3] - box[1]) * dpi / 72))
-    seed = f"{getattr(cache, 'seed', field.name)}:{field.name}"
+    seed = f"{getattr(cache, 'doc_seed', field.name)}:{field.name}"
     img = make_signature_image(width=w, height=h, seed=seed)
     bio = io.BytesIO()
     img.save(bio, format="PNG")

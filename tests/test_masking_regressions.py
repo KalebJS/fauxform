@@ -412,6 +412,40 @@ def test_corrupt_input_exits_nonzero(tmp_path: Path) -> None:
     assert record["status"] == "error"
 
 
+def test_signature_image_uses_the_document_seed() -> None:
+    from types import SimpleNamespace
+
+    from formmask_generators import ValueCache, seed_for
+    from formmask_masking.raster_layer import _signature_png
+
+    field = SimpleNamespace(
+        name="signature",
+        generator={"type": "signature_scribble"},
+    )
+    box = [0, 0, 200, 100]
+    first = _signature_png(
+        field,
+        ValueCache(seed_for("cfg", "a.pdf", 1)),
+        box,
+        dpi=150,
+    )
+    same = _signature_png(
+        field,
+        ValueCache(seed_for("cfg", "a.pdf", 1)),
+        box,
+        dpi=150,
+    )
+    other = _signature_png(
+        field,
+        ValueCache(seed_for("cfg", "b.pdf", 1)),
+        box,
+        dpi=150,
+    )
+
+    assert first == same
+    assert first != other
+
+
 def test_missing_overlay_fails_on_an_image_only_page(tmp_path: Path) -> None:
     doc = pymupdf.open()
     page = doc.new_page(width=400, height=300)
