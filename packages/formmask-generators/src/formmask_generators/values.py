@@ -72,7 +72,8 @@ class ValueCache:
         maker: Callable[[random.Random], Any],
     ) -> Any:
         key_name = generator.get("key")
-        cache_key = key_name if key_name is not None else f"{generator['type']}:{field_name}"
+        gtype = generator.get("type", "blank")
+        cache_key = key_name if key_name is not None else f"{gtype}:{field_name}"
         if cache_key in self._cache:
             return self._cache[cache_key]
         r = random.Random(self.doc_seed + "|" + cache_key)

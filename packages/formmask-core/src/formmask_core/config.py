@@ -60,6 +60,11 @@ class FieldConfig:
                 f"field {self.name} page must be an integer >= 1, got {self.page!r}"
             )
         self.page = int(self.page)
+        if not isinstance(self.generator, dict):
+            raise ValueError(
+                f"generator for field {self.name} must be a mapping, "
+                f"got {type(self.generator).__name__}"
+            )
         gtype = self.generator.get("type", "blank")
         if gtype not in GENERATORS:
             raise ValueError(f"Unknown generator {gtype!r} for field {self.name}")
@@ -295,7 +300,16 @@ def _parse_field(
         raise ValueError(f"Unknown page_type {page_type!r} for field {fd['name']}")
 
     page = int(fd.get("page", page_types.get(page_type, 1)))
-    generator = dict(fd.get("generator", {"type": "blank"}))
+    raw_generator = fd.get("generator")
+    if raw_generator is None:
+        raw_generator = {}
+    if not isinstance(raw_generator, dict):
+        raise ValueError(
+            f"generator for field {fd.get('name')!r} must be a mapping, "
+            f"got {type(raw_generator).__name__}"
+        )
+    generator = dict(raw_generator)
+    generator.setdefault("type", "blank")
     image = generator.get("image")
     if image and base_dir is not None:
         image_path = Path(str(image))

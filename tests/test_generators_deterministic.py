@@ -2,7 +2,12 @@
 
 import re
 from datetime import date
+from pathlib import Path
 
+import pytest
+import yaml
+
+from formmask_core import load_config
 from formmask_generators import ValueCache, generate_value, seed_for
 from formmask_generators import values as values_module
 
@@ -79,3 +84,36 @@ def test_date_uses_fixed_reference_date() -> None:
 def test_birth_date_clamps_leap_day() -> None:
     assert values_module._birth_date(date(2024, 2, 29), 1) == date(2023, 2, 28)
     assert values_module._birth_date(date(2024, 2, 29), 4) == date(2020, 2, 29)
+
+
+def test_generator_without_type_is_blank() -> None:
+    cache = ValueCache(seed_for("cfg", "a.pdf", 1))
+    assert generate_value("field", {}, cache) == ""
+    assert generate_value("field", {"key": "shared"}, cache) == ""
+
+
+def test_generator_must_be_a_mapping(tmp_path: Path) -> None:
+    config = tmp_path / "bad_generator.yaml"
+    config.write_text(
+        yaml.safe_dump(
+            {
+                "version": 1,
+                "name": "bad-generator",
+                "reference": {"pdf": "form.pdf", "page": 1, "dpi": 150},
+                "fields": [
+                    {
+                        "name": "field",
+                        "page": 1,
+                        "kind": "text",
+                        "box": [10, 10, 100, 40],
+                        "generator": [],
+                    }
+                ],
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="generator for field 'field' must be a mapping"):
+        load_config(config)
