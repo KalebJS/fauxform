@@ -736,7 +736,7 @@ async function scanPii() {
     const r = await api('/api/pii', {
       method: 'POST',
       headers: {'content-type': 'application/json'},
-      body: JSON.stringify({config: state.configPath || undefined, pdf, page: state.page, detector: $('piidetector').value}),
+      body: JSON.stringify({config: state.configPath || undefined, pdf, page: state.page, detector: $('piidetector').value, scan_source: 'reference'}),
     });
     const result = await r.json();
     state.piiSource = 'scan';

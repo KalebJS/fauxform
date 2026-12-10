@@ -46,7 +46,7 @@ const { JSDOM } = require('jsdom');
 
 const html = fs.readFileSync(process.argv[2], 'utf8');
 const config = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
-const events = { posts: [], accepts: 0 };
+const events = { posts: [], accepts: 0, piiScans: [] };
 let resolveSaved;
 const saved = new Promise((resolve) => { resolveSaved = resolve; });
 
@@ -67,6 +67,10 @@ const fetchStub = async (url, opts = {}) => {
   if (url.startsWith('/api/pii/accept')) {
     events.accepts += 1;
     return { ok: true, json: async () => ({ ok: true, path: config.path, fields: [], skipped: [] }) };
+  }
+  if (url === '/api/pii' && method === 'POST') {
+    events.piiScans.push(JSON.parse(opts.body));
+    return { ok: true, json: async () => ({ ok: true, data: { page: 1, candidates: [] }, warnings: [] }) };
   }
   if (url.startsWith('/api/run/')) {
     return { ok: true, json: async () => ({ state: 'needs-review', out: '/tmp/out',
@@ -134,6 +138,9 @@ const waitFor = async (fn, label) => {
   await new Promise((resolve) => setTimeout(resolve, 100));
   const toast = window.document.getElementById('toastarea').textContent;
 
+  window.eval('state.reference.pdf = "form.pdf"');
+  await window.eval('scanPii()');
+
   window.eval('state.job = "job-1"');
   await window.eval('pollRun()');
   const poll = {
@@ -144,6 +151,7 @@ const waitFor = async (fn, label) => {
   };
 
   console.log(JSON.stringify({ payload, accepts: events.accepts, toast, poll,
+    piiScans: events.piiScans,
     reviewKey: window.eval('reviewKey("out", {input: "a.pdf"}, {page: 2, name: "holder"})') }));
   window.close();
 })().catch((err) => {
@@ -232,6 +240,15 @@ def test_inline_accept_pii_refuses_dirty_config(tmp_path: Path) -> None:
 
     assert result["accepts"] == 0
     assert "save or discard config changes before accepting PII" in result["toast"]
+
+
+def test_inline_pii_scan_uses_the_reference_frame(tmp_path: Path) -> None:
+    result = _run_harness(tmp_path)
+
+    assert len(result["piiScans"]) == 1
+    assert result["piiScans"][0]["scan_source"] == "reference"
+    assert result["piiScans"][0]["pdf"] == "form.pdf"
+    assert result["piiScans"][0]["page"] == 1
 
 
 def test_inline_poll_stops_on_needs_review(tmp_path: Path) -> None:
