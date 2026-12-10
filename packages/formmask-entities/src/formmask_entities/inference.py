@@ -488,6 +488,52 @@ def _draft_contacts(draft: EntitySuggestion) -> set[str]:
     return contacts
 
 
+def _edit_distance(left: str, right: str) -> int:
+    if left == right:
+        return 0
+    if not left:
+        return len(right)
+    if not right:
+        return len(left)
+    previous = list(range(len(right) + 1))
+    for left_index, left_char in enumerate(left, start=1):
+        current = [left_index]
+        for right_index, right_char in enumerate(right, start=1):
+            current.append(
+                min(
+                    previous[right_index] + 1,
+                    current[right_index - 1] + 1,
+                    previous[right_index - 1] + (left_char != right_char),
+                )
+            )
+        previous = current
+    return previous[-1]
+
+
+def _similarity(left: str, right: str) -> float:
+    if not left or not right:
+        return 0.0
+    return 1.0 - _edit_distance(left, right) / max(len(left), len(right))
+
+
+def _compatible_roles(left: str, right: str) -> bool:
+    return left == right or not left or not right
+
+
+def _fuzzy_name_score(
+    left: tuple[str, str],
+    right: tuple[str, str],
+    threshold: float,
+) -> float | None:
+    if not all(left) or not all(right):
+        return None
+    first = _similarity(left[0], right[0])
+    last = _similarity(left[1], right[1])
+    if first < threshold or last < threshold:
+        return None
+    return (first + last) / 2.0
+
+
 def _merge_into(target: EntitySuggestion, source: EntitySuggestion) -> None:
     existing = {id(member) for member in target.members}
     for member in source.members:
@@ -499,29 +545,44 @@ def _merge_into(target: EntitySuggestion, source: EntitySuggestion) -> None:
             target.reasons.append(reason)
 
 
-def _merge_people(drafts: Sequence[EntitySuggestion]) -> list[EntitySuggestion]:
+def _merge_people(
+    drafts: Sequence[EntitySuggestion],
+    threshold: float,
+) -> list[EntitySuggestion]:
     merged: list[EntitySuggestion] = []
     for draft in drafts:
         identity = _person_name(draft)
         contacts = _draft_contacts(draft)
         match: EntitySuggestion | None = None
         reason = "same first/last name across pages"
+        boost = 0.15
+        fuzzy_score = 0.0
         for existing in merged:
             existing_identity = _person_name(existing)
             existing_contacts = _draft_contacts(existing)
             if identity[0] and identity == existing_identity:
                 match = existing
+                fuzzy_score = 0.0
                 break
             if contacts and contacts & existing_contacts:
                 match = existing
                 reason = "same contact value across pages"
+                fuzzy_score = 0.0
                 break
+            if _compatible_roles(draft.key, existing.key):
+                score = _fuzzy_name_score(identity, existing_identity, threshold)
+                if score is not None and score > fuzzy_score:
+                    fuzzy_score = score
+                    match = existing
+        if match is not None and fuzzy_score:
+            reason = f"fuzzy name match across pages ({fuzzy_score:.2f})"
+            boost = 0.1
         if match is None:
             merged.append(draft)
             continue
         _merge_into(match, draft)
         if match.confidence < 0.9:
-            match.confidence = min(0.98, match.confidence + 0.15)
+            match.confidence = min(0.98, match.confidence + boost)
         if reason not in match.reasons:
             match.reasons.append(reason)
     return merged
@@ -537,22 +598,52 @@ def _org_identity(draft: EntitySuggestion) -> set[str]:
     return values
 
 
-def _merge_orgs(drafts: Sequence[EntitySuggestion]) -> list[EntitySuggestion]:
+def _org_value(draft: EntitySuggestion, roles: set[str]) -> str:
+    for member in draft.members:
+        role = _text(member.get("entity_role"))
+        if role in roles:
+            value = _norm(_text(member.get("text")))
+            if value:
+                return value
+    return ""
+
+
+def _merge_orgs(
+    drafts: Sequence[EntitySuggestion],
+    threshold: float,
+) -> list[EntitySuggestion]:
     merged: list[EntitySuggestion] = []
     for draft in drafts:
         identity = _org_identity(draft)
-        match = next(
-            (existing for existing in merged if identity & _org_identity(existing)),
-            None,
-        )
+        match: EntitySuggestion | None = None
+        reason = "same organization value across pages"
+        boost = 0.15
+        score = 0.0
+        for existing in merged:
+            if identity & _org_identity(existing):
+                match = existing
+                score = 0.0
+                break
+            if not _compatible_roles(draft.key, existing.key):
+                continue
+            company = _org_value(draft, {"company"})
+            existing_company = _org_value(existing, {"company"})
+            if company and existing_company:
+                candidate_score = _similarity(company, existing_company)
+                if candidate_score >= threshold and candidate_score > score:
+                    match = existing
+                    score = candidate_score
         if match is None:
             merged.append(draft)
             continue
+        if score:
+            reason = f"fuzzy organization match across pages ({score:.2f})"
+            boost = 0.1
         _merge_into(match, draft)
         if match.confidence < 0.9:
-            match.confidence = min(0.98, match.confidence + 0.15)
-        if "same organization value across pages" not in match.reasons:
-            match.reasons.append("same organization value across pages")
+            match.confidence = min(0.98, match.confidence + boost)
+        if reason not in match.reasons:
+            match.reasons.append(reason)
     return merged
 
 
@@ -645,6 +736,7 @@ def infer_entities(
     candidates: Iterable[dict[str, Any]],
     *,
     existing_keys: Iterable[str] = (),
+    threshold: float = 0.8,
 ) -> list[EntitySuggestion]:
     """Return advisory entity suggestions and annotate ``candidates``.
 
@@ -653,14 +745,25 @@ def infer_entities(
     ``entity_label``, ``entity_kind``, ``entity_role``, ``entity_confidence``
     and ``entity_reasons``.  Nothing is applied to a config automatically.
     """
+    match_threshold = float(threshold)
+    if not 0.0 <= match_threshold <= 1.0:
+        raise ValueError(
+            f"entity match threshold must be between 0 and 1, got {threshold!r}"
+        )
     candidate_list = list(candidates)
     items = [item for item in (_classify(candidate) for candidate in candidate_list) if item]
     drafts: list[EntitySuggestion] = []
     for block in _blocks(items):
         drafts.extend(_draft_block(block))
 
-    people = _merge_people([draft for draft in drafts if draft.kind == "person"])
-    orgs = _merge_orgs([draft for draft in drafts if draft.kind == "organization"])
+    people = _merge_people(
+        [draft for draft in drafts if draft.kind == "person"],
+        match_threshold,
+    )
+    orgs = _merge_orgs(
+        [draft for draft in drafts if draft.kind == "organization"],
+        match_threshold,
+    )
     dates = _merge_dates([draft for draft in drafts if draft.kind == "date"])
     existing = {str(key).strip() for key in existing_keys if str(key).strip()}
     # Existing keys are intentionally reusable: in a config that already has

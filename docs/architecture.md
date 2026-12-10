@@ -172,6 +172,7 @@ pii:
   model: en_core_web_lg  # optional spaCy model
   min_confidence: 0.5    # optional candidate threshold
   scan_on_run: true      # queue candidates during `run`
+  entity_match_threshold: 0.8  # fuzzy cross-page name/org grouping
 
 fields:
   - name: holder_name
@@ -378,10 +379,12 @@ selected rows without rescanning. API runs write each job under
 `GET /api/pii/queue?out=<out>/<job_id>` returns it to the SPA.
 
 `formmask-entities` groups candidates into an advisory entity dictionary after
-detection. It uses the detector's preserved label, page blocks and exact
-cross-page value matches to propose person, organization and date entities,
-then annotates every grouped candidate with `entity_key`, `entity_label`,
-`entity_kind`, `entity_role`, `entity_confidence` and `entity_reasons`. The
+detection. It uses the detector's preserved label, page blocks, exact
+cross-page contact/date matches and a normalized edit-distance threshold for
+names and organizations (`pii.entity_match_threshold`, default `0.8`) to
+propose person, organization and date entities, then annotates every grouped
+candidate with `entity_key`, `entity_label`, `entity_kind`, `entity_role`,
+`entity_confidence` and `entity_reasons`. The
 stage result and manifest carry `entities`; the queue rows carry the same
 annotations. Accepting an entity copies its key into `generator.key`, so the
 keyed value generators make the resulting fields coherent. Entity grouping

@@ -74,6 +74,7 @@ export type PiiConfig = {
   model?: string | null;
   min_confidence?: number | null;
   scan_on_run?: boolean;
+  entity_match_threshold?: number | null;
   [key: string]: unknown;
 };
 

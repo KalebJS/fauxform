@@ -268,6 +268,7 @@ pii:
   model: en_core_web_lg  # optional spaCy model for Presidio
   min_confidence: 0.5    # optional candidate threshold
   scan_on_run: true      # queue candidates during `run`; never auto-apply
+  entity_match_threshold: 0.8  # fuzzy cross-page name/org grouping
 fields:
   - name: holder_name
     page_type: summary
@@ -367,10 +368,12 @@ the scan assembles an advisory entity dictionary (`entities` in the stage
 result and manifest, plus `entity_key` annotations on queue rows). On the I-9
 fixture it proposes one `employee` spanning the employee and rehire pages, one
 `employer_rep` for both representative mentions, a separate `preparer`, a
-separate other-last-name entity, and date/organization groups. The SPA shows
-these as review cards; accepting an entity writes its candidates as fields with
-one shared `generator.key`. Suggested keys are editable and never applied until
-accepted.
+separate other-last-name entity, and date/organization groups. Cross-page names
+and organizations use normalized edit-distance matching; set
+`pii.entity_match_threshold` (default `0.8`, `0`–`1`) to trade OCR tolerance
+against false merges. The SPA shows these as review cards; accepting an entity
+writes its candidates as fields with one shared `generator.key`. Suggested keys
+are editable and never applied until accepted.
 
 The default `forms` detector combines structured regexes with a form-label
 pass, so labels such as "Last Name", "Address", "City or Town", "ZIP Code" and

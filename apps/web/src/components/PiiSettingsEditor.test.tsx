@@ -11,6 +11,7 @@ const pii: PiiConfig = {
   model: "en_core_web_lg",
   min_confidence: 0.5,
   scan_on_run: false,
+  entity_match_threshold: 0.85,
 };
 
 describe("PiiSettingsEditor", () => {
@@ -38,6 +39,11 @@ describe("PiiSettingsEditor", () => {
     });
     expect(onChange).toHaveBeenLastCalledWith({ min_confidence: 0.7 });
 
+    fireEvent.change(screen.getByLabelText("PII entity match threshold"), {
+      target: { value: "0.75" },
+    });
+    expect(onChange).toHaveBeenLastCalledWith({ entity_match_threshold: 0.75 });
+
     fireEvent.click(screen.getByLabelText("Scan on run (queue only)"));
     expect(onChange).toHaveBeenLastCalledWith({ scan_on_run: true });
   });
@@ -55,6 +61,13 @@ describe("PiiSettingsEditor", () => {
       target: { value: "" },
     });
     expect(onChange).toHaveBeenLastCalledWith({ min_confidence: undefined });
+
+    fireEvent.change(screen.getByLabelText("PII entity match threshold"), {
+      target: { value: "" },
+    });
+    expect(onChange).toHaveBeenLastCalledWith({
+      entity_match_threshold: undefined,
+    });
   });
 
   it("uses defaults when the config has no pii block", () => {
@@ -64,6 +77,7 @@ describe("PiiSettingsEditor", () => {
     expect(screen.getByLabelText("PII language")).toHaveValue("en");
     expect(screen.getByLabelText("PII model")).toHaveValue("");
     expect(screen.getByLabelText("PII min confidence")).toHaveValue(null);
+    expect(screen.getByLabelText("PII entity match threshold")).toHaveValue(0.8);
     expect(screen.getByLabelText("Scan on run (queue only)")).not.toBeChecked();
   });
 });

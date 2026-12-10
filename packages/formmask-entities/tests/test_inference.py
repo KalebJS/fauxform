@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from formmask_entities import infer_entities
 
 
@@ -162,6 +164,68 @@ def test_inference_does_not_merge_different_people_in_one_section() -> None:
     assert "employee" in keys
     assert "employee_2" in keys
     assert len([entity for entity in entities if entity.kind == "person"]) == 2
+
+
+def test_inference_fuzzy_matches_ocr_name_variants() -> None:
+    candidates = [
+        _candidate(1, "first_name", "Xavier", "First Name", y=100),
+        _candidate(1, "last_name", "Blake", "Last Name", y=100, x=100),
+        _candidate(
+            4,
+            "first_name",
+            "Xavler",
+            "First Name",
+            page_type="reverification",
+            y=100,
+        ),
+        _candidate(
+            4,
+            "last_name",
+            "B1ake",
+            "Last Name",
+            page_type="reverification",
+            y=100,
+            x=100,
+        ),
+    ]
+    entities = infer_entities(candidates, threshold=0.8)
+    employee = next(entity for entity in entities if entity.key == "employee")
+    assert employee.pages == [1, 4]
+    assert any("fuzzy name match" in reason for reason in employee.reasons)
+
+
+def test_inference_threshold_keeps_short_name_variants_apart() -> None:
+    candidates = [
+        _candidate(1, "first_name", "Jon", "First Name", y=100),
+        _candidate(1, "last_name", "Smith", "Last Name", y=100, x=100),
+        _candidate(
+            4,
+            "first_name",
+            "John",
+            "First Name",
+            page_type="reverification",
+            y=100,
+        ),
+        _candidate(
+            4,
+            "last_name",
+            "Smith",
+            "Last Name",
+            page_type="reverification",
+            y=100,
+            x=100,
+        ),
+    ]
+    separate = infer_entities(candidates, threshold=0.8)
+    assert len([entity for entity in separate if entity.kind == "person"]) == 2
+
+    merged = infer_entities(candidates, threshold=0.7)
+    assert len([entity for entity in merged if entity.kind == "person"]) == 1
+
+
+def test_inference_rejects_invalid_threshold() -> None:
+    with pytest.raises(ValueError, match="threshold"):
+        infer_entities([], threshold=1.5)
 
 
 def test_inference_annotates_candidates_for_review() -> None:

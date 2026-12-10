@@ -148,7 +148,7 @@ where recognition is configured:
 - **Preprocessing**: orientation, opt-in perspective correction, content crop,
   raster deskew, margin.
 - **PII policy**: detector, language/model, confidence threshold,
-  `scan_on_run`.
+  `entity_match_threshold`, `scan_on_run`.
 - **Defaults** are shown for reference.
 
 Recognition is deterministic and offline. The cascade is: `page_map` overrides
@@ -217,7 +217,10 @@ an entity dictionary: for example one `employee` spanning an employee page and
 a rehire page, a separate `preparer`, one `employer_rep`, an organization, and
 grouped dates. Suggestions appear as review cards with an editable key,
 confidence and reasons; accepting a card appends its field-ready members with
-that shared `generator.key`. Nothing is linked or applied until accepted.
+that shared `generator.key`. Cross-page names and organizations use normalized
+edit-distance matching, controlled by `pii.entity_match_threshold` (default
+`0.8`); lower it to tolerate more OCR noise, raise it to avoid false merges.
+Nothing is linked or applied until accepted.
 
 ### Anchors
 

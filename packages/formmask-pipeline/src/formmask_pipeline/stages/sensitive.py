@@ -248,7 +248,13 @@ def stage_pii(context: PipelineContext, **options: Any) -> StageResult:
         if config is not None
         else []
     )
-    entities = infer_entities(candidate_rows, existing_keys=existing_keys)
+    entities = infer_entities(
+        candidate_rows,
+        existing_keys=existing_keys,
+        threshold=(
+            config.pii.entity_match_threshold if config is not None else 0.8
+        ),
+    )
 
     return StageResult(
         stage="pii",

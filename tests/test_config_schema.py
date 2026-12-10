@@ -61,6 +61,7 @@ def test_config_parses_page_templates_recognition_and_preprocess(tmp_path: Path)
                 "model": "fr_core_news_lg",
                 "min_confidence": 0.55,
                 "scan_on_run": True,
+                "entity_match_threshold": 0.72,
             },
             "fields": [
                 {
@@ -120,6 +121,7 @@ def test_config_parses_page_templates_recognition_and_preprocess(tmp_path: Path)
     assert config.pii.model == "fr_core_news_lg"
     assert config.pii.min_confidence == 0.55
     assert config.pii.scan_on_run is True
+    assert config.pii.entity_match_threshold == 0.72
 
     holder = config.fields[0]
     assert holder.page_type == "summary"
@@ -261,6 +263,22 @@ def test_default_pii_detector_is_forms(tmp_path: Path) -> None:
         )
     )
     assert config.pii.detector == "forms"
+    assert config.pii.entity_match_threshold == 0.8
+
+
+def test_invalid_entity_match_threshold_is_rejected(tmp_path: Path) -> None:
+    path = _write(
+        tmp_path,
+        {
+            "version": 2,
+            "name": "bad-threshold",
+            "reference": {"pdf": "statement.pdf", "pages": {"summary": 1}},
+            "pii": {"entity_match_threshold": 1.2},
+            "fields": [],
+        },
+    )
+    with pytest.raises(ValueError, match="entity_match_threshold"):
+        load_config(path)
 
 
 def test_reference_page_is_rejected(tmp_path: Path) -> None:

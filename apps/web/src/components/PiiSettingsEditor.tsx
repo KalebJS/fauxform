@@ -71,6 +71,30 @@ export function PiiSettingsEditor({ pii, onChange }: PiiSettingsEditorProps) {
               }}
             />
           </Field>
+          <Field
+            label="Entity match threshold"
+            hint="Fuzzy name/organization threshold for cross-page entity suggestions."
+          >
+            <Input
+              aria-label="PII entity match threshold"
+              type="number"
+              min={0}
+              max={1}
+              step={0.05}
+              value={String(pii?.entity_match_threshold ?? 0.8)}
+              onChange={(event) => {
+                const raw = event.target.value;
+                if (raw === "") {
+                  onChange({ entity_match_threshold: undefined });
+                  return;
+                }
+                const parsed = Number(raw);
+                if (Number.isFinite(parsed)) {
+                  onChange({ entity_match_threshold: parsed });
+                }
+              }}
+            />
+          </Field>
         </div>
         <Checkbox
           label="Scan on run (queue only)"

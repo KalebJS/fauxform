@@ -305,6 +305,7 @@ class DocumentPipeline:
                 for field in config.fields
                 if field.generator.get("key")
             ),
+            threshold=config.pii.entity_match_threshold,
         )
         pii_entity_rows = [entity.to_dict() for entity in pii_entities]
 

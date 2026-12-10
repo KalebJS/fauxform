@@ -377,6 +377,7 @@ class PiiConfig:
     model: str | None = None
     min_confidence: float | None = None
     scan_on_run: bool = False
+    entity_match_threshold: float = 0.8
 
     def __post_init__(self) -> None:
         if self.detector not in PII_DETECTORS:
@@ -397,6 +398,13 @@ class PiiConfig:
                     f"pii.min_confidence must be between 0 and 1, got {threshold!r}"
                 )
             object.__setattr__(self, "min_confidence", threshold)
+        match_threshold = float(self.entity_match_threshold)
+        if not 0.0 <= match_threshold <= 1.0:
+            raise ValueError(
+                "pii.entity_match_threshold must be between 0 and 1, "
+                f"got {self.entity_match_threshold!r}"
+            )
+        object.__setattr__(self, "entity_match_threshold", match_threshold)
 
 
 @dataclass
@@ -717,6 +725,7 @@ def _parse_recognition(
 def _parse_pii(raw: dict[str, Any]) -> PiiConfig:
     model = raw.get("model")
     min_confidence = raw.get("min_confidence")
+    match_threshold = raw.get("entity_match_threshold")
     return PiiConfig(
         detector=str(raw.get("detector", "forms")),
         language=str(raw.get("language", "en")),
@@ -726,6 +735,9 @@ def _parse_pii(raw: dict[str, Any]) -> PiiConfig:
             "pii.scan_on_run",
             raw.get("scan_on_run"),
             False,
+        ),
+        entity_match_threshold=(
+            float(match_threshold) if match_threshold is not None else 0.8
         ),
     )
 
