@@ -189,6 +189,32 @@ def test_cli_stage_ocr_passes_language(
     assert captured["language"] == "deu"
 
 
+def test_stage_ocr_honors_the_language_option_without_a_config(
+    tmp_path: Path, samples: Path, monkeypatch
+) -> None:
+    import formmask_pipeline.stages.basic as basic
+
+    pdf = samples / "form4471c.pdf"
+    context = build_context(
+        input_path=pdf,
+        out_dir=tmp_path / "out",
+        page=1,
+    )
+    captured: dict = {}
+    real_extract = basic.extract_text
+
+    def extract(page, **kwargs):
+        captured.update(kwargs)
+        return real_extract(page, **kwargs)
+
+    monkeypatch.setattr(basic, "extract_text", extract)
+
+    result = run_stage("ocr", context, language="deu")
+
+    assert result.ok
+    assert captured["language"] == "deu"
+
+
 def test_stage_preprocess_uses_reference_dpi(
     tmp_path: Path,
     samples: Path,

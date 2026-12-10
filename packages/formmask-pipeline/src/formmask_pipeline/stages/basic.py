@@ -6,9 +6,9 @@ from typing import Any
 
 import pymupdf
 
-from formmask_core import PipelineContext, StageResult
+from formmask_core import PipelineContext, StageResult, page_to_numpy
 from formmask_core.config import PreprocessConfig
-from formmask_ocr import NativeTextEngine
+from formmask_ocr import NativeTextEngine, extract_text
 from formmask_pipeline.observe import observe_page
 from formmask_pipeline.stages._common import _open_page
 from formmask_preprocess import preprocess_page
@@ -113,7 +113,21 @@ def stage_ocr(context: PipelineContext, **options: Any) -> StageResult:
     warnings: list[str] = []
     with _open_page(context.input_path, page_number) as (_doc, page):
         if config is None:
-            ocr = NativeTextEngine().extract(page)
+            language = str(options.get("language") or "eng")
+            native = NativeTextEngine().extract(page)
+            need_ocr = len(native.text.strip()) < 20
+            image = page_to_numpy(page, dpi=300) if need_ocr else None
+            extraction = extract_text(
+                page,
+                mode="auto",
+                engine="auto",
+                image=image,
+                dpi=300,
+                native=native,
+                language=language,
+            )
+            ocr = extraction.ocr
+            warnings = extraction.warnings
         else:
             observed = observe_page(
                 config,
