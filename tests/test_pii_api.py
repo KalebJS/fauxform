@@ -320,11 +320,15 @@ def test_api_run_scan_on_run_writes_run_queue_and_registers_empty_pages(
     assert (run_dir / "pii_queue.jsonl").exists()
     run_rows = client.get("/api/pii/queue", params={"out": str(run_dir)}).json()
     assert {row["pii_type"] for row in run_rows} >= {"account", "email"}
+    assert {row["config"] for row in run_rows} == {str(config_path.resolve())}
+    assert {row["run_id"] for row in run_rows} == {job_id}
 
     # Pointing at the run root rebuilds the same rows from the manifest.
     root_rows = client.get("/api/pii/queue", params={"out": str(out)}).json()
     assert {row["input"] for row in root_rows} == {"form.pdf"}
     assert {row["pii_type"] for row in root_rows} >= {"account", "email"}
+    assert {row["config"] for row in root_rows} == {str(config_path.resolve())}
+    assert {row["run_id"] for row in root_rows} == {job_id}
 
     record = json.loads(
         (out / "manifest.jsonl").read_text(encoding="utf-8").splitlines()[0]

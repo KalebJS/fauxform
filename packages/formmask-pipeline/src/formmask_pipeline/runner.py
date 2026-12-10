@@ -67,6 +67,8 @@ def _write_pii_queue(records: list[dict[str, Any]], out_dir: Path) -> None:
                     "input": record.get("input"),
                     "input_path": record.get("input_path"),
                     "output": record.get("output"),
+                    "config": record.get("config"),
+                    "run_id": record.get("run_id"),
                     **candidate,
                 }
             )
@@ -89,8 +91,15 @@ def run_batch(
     progress: Callable[[dict[str, Any]], None] | None = None,
     started: Callable[[int, Path], None] | None = None,
     is_cancelled: Callable[[], bool] | None = None,
+    config_path: Path | None = None,
+    run_id: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Process a list of PDFs and return one manifest record per input."""
+    """Process a list of PDFs and return one manifest record per input.
+
+    ``config_path`` and ``run_id`` are written to every record so PII queue
+    rows retain the config that produced them and can be accepted into the
+    right YAML even when several runs share an output root.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
     records: list[dict[str, Any]] = []
     stem_counts = Counter(input_path.stem.casefold() for input_path in inputs)
@@ -137,6 +146,10 @@ def run_batch(
             )
             result = DocumentPipeline(context).run()
             record = result.record
+            if config_path is not None:
+                record["config"] = str(config_path.resolve())
+            if run_id is not None:
+                record["run_id"] = run_id
             verify = record.get("verify")
             record["status"] = (
                 "verify-failed"

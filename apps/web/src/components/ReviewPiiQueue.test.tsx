@@ -94,6 +94,39 @@ describe("ReviewPiiQueue", () => {
     );
   });
 
+  it("accepts each row into the config recorded for its run", async () => {
+    const first = { ...email, config: "/tmp/first.yaml", run_id: "run-a" };
+    const second = {
+      ...email,
+      text: "bob@example.com",
+      config: "/tmp/second.yaml",
+      run_id: "run-b",
+    };
+    render(
+      <ReviewPiiQueue
+        records={[]}
+        out="/tmp/out"
+        rows={[first, second]}
+        onAccepted={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByLabelText("Select all field-ready"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Accept selected as fields" }),
+    );
+
+    await waitFor(() => expect(mockedAccept).toHaveBeenCalledTimes(2));
+    expect(mockedAccept).toHaveBeenNthCalledWith(1, {
+      config: "/tmp/first.yaml",
+      candidates: [first],
+    });
+    expect(mockedAccept).toHaveBeenNthCalledWith(2, {
+      config: "/tmp/second.yaml",
+      candidates: [second],
+    });
+  });
+
   it("selects every field-ready row with the bulk checkbox", async () => {
     render(
       <ReviewPiiQueue

@@ -227,7 +227,14 @@ def cmd_run(args: argparse.Namespace) -> int:
             print(f"dry-run: would write {output_path} for {input_path}")
         return 0
 
-    records = run_batch(config, config_dir, inputs, out_dir, args.seed)
+    records = run_batch(
+        config,
+        config_dir,
+        inputs,
+        out_dir,
+        args.seed,
+        config_path=Path(args.config),
+    )
     for record in records:
         print(f"masked {record['input']} -> {record['output']}")
         for warn in record.get("warnings", []):

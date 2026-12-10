@@ -97,6 +97,7 @@ def test_run_scans_pii_into_a_review_queue(tmp_path: Path) -> None:
     assert {item["pii_type"] for item in queue} >= {"email", "account"}
     assert all(item["input"] == "form.pdf" for item in queue)
     assert all(len(item["box_ref"]) == 4 for item in queue)
+    assert all(item["config"] == str(config.resolve()) for item in queue)
 
     # The queue is advisory: the unconfigured email stays in the output until
     # the reviewer explicitly accepts it as a field.

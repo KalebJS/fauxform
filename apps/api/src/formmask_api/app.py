@@ -424,6 +424,8 @@ def create_app(config_path: Path | None = None) -> FastAPI:
                                 "input": record.get("input"),
                                 "input_path": record.get("input_path"),
                                 "output": record.get("output"),
+                                "config": record.get("config"),
+                                "run_id": record.get("run_id"),
                                 **candidate,
                             }
                             key = json.dumps(row, sort_keys=True, default=str)
@@ -511,6 +513,8 @@ def create_app(config_path: Path | None = None) -> FastAPI:
                     progress=progress,
                     started=started,
                     is_cancelled=lambda: job.cancel_event.is_set(),
+                    config_path=config_path,
+                    run_id=job_id,
                 )
                 config_label = str(config_path.resolve())
                 for index, rec in enumerate(records):

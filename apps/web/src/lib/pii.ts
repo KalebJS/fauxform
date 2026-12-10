@@ -27,8 +27,22 @@ export function piiQueuePdf(row: PiiQueueRow, records: ManifestRecord[]): string
   return record?.input_path || record?.input || row.input || "";
 }
 
-export function piiQueueConfig(records: ManifestRecord[]): string | null {
-  const record = records.find((item) => Boolean(item.config));
+export function piiQueueConfig(
+  row: PiiQueueRow,
+  records: ManifestRecord[] = [],
+): string | null {
+  if (row.config) return row.config;
+  const record =
+    records.find((item) => Boolean(row.run_id) && item.run_id === row.run_id) ??
+    records.find(
+      (item) => Boolean(row.input_path) && item.input_path === row.input_path,
+    ) ??
+    records.find(
+      (item) =>
+        item.input === row.input &&
+        (row.output ? item.output === row.output : true),
+    ) ??
+    records.find((item) => item.input === row.input);
   return record?.config ?? null;
 }
 

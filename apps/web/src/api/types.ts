@@ -241,6 +241,8 @@ export type PiiQueueRow = PiiCandidate & {
   input?: string;
   input_path?: string;
   output?: string;
+  config?: string | null;
+  run_id?: string | null;
 };
 
 export type StageResult<T = Record<string, unknown>> = {
