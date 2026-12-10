@@ -61,3 +61,44 @@ def test_anchors_auto_assigns_patches_and_preserves_optional_keys(tmp_path: Path
     parsed = load_config(cfg_path)
     assert parsed.fields[0].anchor is not None
     assert parsed.fields[0].anchor.patch == "anchors/name_field_label.png"
+
+
+def test_anchors_writes_to_the_configured_patch_directory(tmp_path: Path) -> None:
+    pdf = tmp_path / "form.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((200, 200), "Alice Smith", fontsize=12)
+    doc.save(str(pdf))
+    doc.close()
+
+    cfg_path = tmp_path / "form.yaml"
+    cfg_path.write_text(
+        yaml.safe_dump(
+            {
+                "version": 1,
+                "name": "anchors_dir",
+                "reference": {"pdf": str(pdf), "page": 1, "dpi": 150},
+                "defaults": {"search_radius": 60, "min_anchor_score": 0.72},
+                "fields": [
+                    {
+                        "name": "name_field",
+                        "page": 1,
+                        "kind": "text",
+                        "box": [190.0, 185.0, 300.0, 215.0],
+                        "anchor": {
+                            "patch": "patches/name_field.png",
+                            "search": [185, 180, 120, 40],
+                        },
+                        "generator": {"type": "person_name"},
+                    }
+                ],
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+
+    assert cli_main(["anchors", "--config", str(cfg_path)]) == 0
+
+    assert (tmp_path / "patches" / "name_field.png").exists()
+    assert not (tmp_path / "anchors" / "name_field.png").exists()

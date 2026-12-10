@@ -106,8 +106,14 @@ def cmd_init(args: argparse.Namespace) -> int:
 def cmd_anchors(args: argparse.Namespace) -> int:
     config = load_config(args.config)
     config_dir = Path(args.config).parent
-    anchors_dir = config_dir / "anchors"
-    anchors_dir.mkdir(parents=True, exist_ok=True)
+    configured_dirs = {
+        Path(field.anchor.patch).parent
+        for field in config.fields
+        if field.anchor is not None and field.anchor.patch
+    }
+    # New --auto patches follow an existing configured directory when there is
+    # exactly one; otherwise keep the historical anchors/ default.
+    auto_dir = next(iter(configured_dirs)) if len(configured_dirs) == 1 else Path("anchors")
 
     if args.auto:
         # Assign missing anchors before cropping so --auto also produces the
@@ -123,7 +129,7 @@ def cmd_anchors(args: argparse.Namespace) -> int:
         for field in config.fields:
             if field.anchor is not None:
                 continue
-            patch = f"anchors/{field.name}_label.png"
+            patch = (auto_dir / f"{field.name}_label.png").as_posix()
             field.anchor = AnchorConfig(patch=patch, search=None)
             entry = raw_by_name.get(field.name)
             if entry is None:
@@ -175,7 +181,8 @@ def cmd_anchors(args: argparse.Namespace) -> int:
                 img = page_to_numpy(doc[reference_page - 1], dpi=config.reference_dpi)
                 images[reference_page] = img
 
-            patch_path = anchors_dir / Path(field.anchor.patch).name
+            patch_path = config_dir / field.anchor.patch
+            patch_path.parent.mkdir(parents=True, exist_ok=True)
             if field.anchor.search is not None:
                 # Interpret search as [x, y, w, h] in reference points.
                 sx, sy, sw, sh = field.anchor.search
