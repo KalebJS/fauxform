@@ -88,6 +88,41 @@ describe("PiiPanel", () => {
     );
   });
 
+  it("drops a scan result that resolves after the page changes", async () => {
+    let resolveScan!: (value: ReturnType<typeof scanResult>) => void;
+    mockedPii.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveScan = resolve;
+        }),
+    );
+    const { rerender } = render(
+      <PiiPanel
+        configPath="/tmp/config.yaml"
+        pdf="/tmp/form.pdf"
+        page={1}
+        onAccepted={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Scan/ }));
+    await waitFor(() => expect(mockedPii).toHaveBeenCalledTimes(1));
+
+    rerender(
+      <PiiPanel
+        configPath="/tmp/config.yaml"
+        pdf="/tmp/form.pdf"
+        page={2}
+        onAccepted={vi.fn()}
+      />,
+    );
+
+    resolveScan(scanResult());
+    await waitFor(() =>
+      expect(screen.queryByText("alice@example.com")).not.toBeInTheDocument(),
+    );
+  });
+
   it("clears candidates when the page changes", async () => {
     const { rerender } = render(
       <PiiPanel

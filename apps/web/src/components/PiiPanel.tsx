@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ScanSearch, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
@@ -29,13 +29,17 @@ export function PiiPanel({
   const [scanning, setScanning] = useState(false);
   const [accepting, setAccepting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const scanSequence = useRef(0);
 
   useEffect(() => {
     // Candidates are page-scoped; never carry them across a different PDF,
-    // page, page type or config.
+    // page, page type or config.  Bump the sequence so an in-flight scan for
+    // the previous props cannot publish its result.
+    scanSequence.current += 1;
     setCandidates([]);
     setSelected(new Set());
     setError(null);
+    setScanning(false);
   }, [configPath, pdf, page, pageType]);
 
   const scan = async () => {
@@ -43,6 +47,7 @@ export function PiiPanel({
       toast.error("No reference PDF selected");
       return;
     }
+    const request = ++scanSequence.current;
     setScanning(true);
     setError(null);
     try {
@@ -53,17 +58,19 @@ export function PiiPanel({
         page_type: pageType,
         scan_source: "reference",
       });
+      if (request !== scanSequence.current) return;
       const found = result.data.candidates ?? [];
       setCandidates(found);
       setSelected(new Set());
       result.warnings.forEach((warning) => toast.warning(warning));
       if (!found.length) toast.info("No PII candidates found on this page");
     } catch (err) {
+      if (request !== scanSequence.current) return;
       const message = err instanceof Error ? err.message : String(err);
       setError(message);
       toast.error(message);
     } finally {
-      setScanning(false);
+      if (request === scanSequence.current) setScanning(false);
     }
   };
 
