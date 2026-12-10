@@ -55,4 +55,3 @@ def test_api_config_writes_and_round_trips(tmp_path: Path) -> None:
     cfg = load_config(yaml_path)
     assert cfg.fields[0].box == [220.0, 186.0, 420.0, 204.0]
     assert cfg.fields[0].name == "x"
-

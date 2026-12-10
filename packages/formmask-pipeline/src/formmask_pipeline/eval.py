@@ -263,4 +263,3 @@ def aggregate_manifests(paths: Iterable[Path]) -> dict[str, Any]:
         "page_types": dict(sorted(page_types.items())),
         "registration_inlier_ratio": _number_stats(inlier_ratios),
     }
-

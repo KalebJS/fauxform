@@ -14,6 +14,8 @@ uv sync        # creates .venv, installs every workspace package plus dev tools
 - Full suite: `.venv/bin/python -m pytest -q` (~75 s, 385 tests). Focus with
   `.venv/bin/python -m pytest tests/test_deskew.py -q` or `-k <pattern>`.
 - Lint and import order: `.venv/bin/ruff check .` (fix with `--fix`).
+- Git hooks: `uv run prek install` (pre-commit + commit-msg); run them with `uv run prek run --all-files`.
+- Commit messages use Conventional Commits via Commitizen: `uv run cz check --commit-msg-file FILE`, `uv run cz commit` for a guided commit, and `uv run cz bump` for a semver release. Bump updates every package version, `uv.lock` and `CHANGELOG.md`, then creates a `vX.Y.Z` tag.
 - CLI, from the repo root: `.venv/bin/formmask {init,anchors,doctor,run,stage,pii,eval,review,serve}`
   or `.venv/bin/python -m formmask_cli ...`. `.venv/bin/python -m formmask ...`
   still works through the umbrella package.

@@ -552,6 +552,16 @@ uv sync
 .venv/bin/ruff check .             # lint + import order
 ```
 
+Commit messages follow Conventional Commits and releases use Commitizen
+semantic versioning. Install the prek Git hooks and run them with:
+
+```bash
+uv run prek install        # pre-commit + commit-msg hooks
+uv run prek run --all-files
+uv run cz commit           # guided Conventional Commit
+uv run cz bump             # semver release: package versions, uv.lock, changelog, tag
+```
+
 Package-local tests live under `packages/<name>/tests/`; root `tests/` covers
 cross-package behavior. Coverage worth knowing about: text-path round-trip (old
 value gone, rules intact), scan-path ink masking, registration against a known

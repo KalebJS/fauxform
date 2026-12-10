@@ -362,4 +362,3 @@ def test_api_run_allows_empty_fields_for_pii_discovery(tmp_path: Path) -> None:
         "/api/pii/queue", params={"out": str(out / job_id)}
     ).json()
     assert {row["pii_type"] for row in rows} >= {"account", "email"}
-
