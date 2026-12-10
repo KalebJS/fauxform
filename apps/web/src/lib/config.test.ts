@@ -2,15 +2,21 @@ import { describe, expect, it } from "vitest";
 
 import type { ConfigRaw } from "@/api/types";
 import {
+  addConfigPageType,
   buildSavePayload,
   changeReferencePdf,
   defaultProjectName,
   defaultProjectPath,
   fieldsForView,
   newField,
+  nextPageTypeName,
+  nextPageTypePage,
   pageTypeFor,
   pageTypes,
   referencePageFor,
+  removeConfigPageType,
+  renameConfigPageType,
+  setConfigPageTypePage,
 } from "@/lib/config";
 
 const config: ConfigRaw = {
@@ -48,6 +54,95 @@ describe("config helpers", () => {
     expect(referencePageFor(config, "missing")).toBe(1);
     expect(pageTypeFor(config, 2)).toBe("detail");
     expect(pageTypeFor(config, 3)).toBeNull();
+  });
+
+  it("suggests the next page type name and reference page", () => {
+    expect(nextPageTypeName({ page_1: 1, page_3: 3 })).toBe("page_4");
+    expect(nextPageTypePage({ summary: 1, detail: 2 })).toBe(3);
+    expect(nextPageTypePage({})).toBe(1);
+  });
+
+  it("adds and retargets page types without dropping existing keys", () => {
+    const added = addConfigPageType(config, "cover", 3);
+    expect(pageTypes(added)).toEqual([
+      ["summary", 1],
+      ["detail", 2],
+      ["cover", 3],
+    ]);
+    expect(addConfigPageType(added, "cover", 4)).toBe(added);
+    expect(addConfigPageType(added, "", 4)).toBe(added);
+
+    const moved = setConfigPageTypePage(added, "detail", 5);
+    expect(referencePageFor(moved, "detail")).toBe(5);
+    expect(referencePageFor(moved, "summary")).toBe(1);
+  });
+
+  it("renames a page type across fields and recognition", () => {
+    const renamed = renameConfigPageType(
+      {
+        ...config,
+        recognition: {
+          ...config.recognition,
+          rules: [{ page_type: "summary", text_any: ["Summary"] }],
+          sequence: ["summary", { page_type: "detail", repeat: true }],
+          page_map: { 1: "summary", 2: "detail" },
+        },
+        fields: [
+          ...config.fields,
+          { name: "detail_field", page_type: "detail", kind: "text", box: [0, 0, 1, 1] },
+        ],
+      },
+      "summary",
+      "cover",
+    );
+
+    expect(pageTypes(renamed)).toEqual([
+      ["cover", 1],
+      ["detail", 2],
+    ]);
+    expect(renamed.fields.map((field) => field.page_type)).toEqual([
+      "cover",
+      "detail",
+    ]);
+    expect(renamed.recognition?.rules?.[0]?.page_type).toBe("cover");
+    expect(renamed.recognition?.sequence).toEqual([
+      "cover",
+      { page_type: "detail", repeat: true },
+    ]);
+    expect(renamed.recognition?.page_map).toEqual({ 1: "cover", 2: "detail" });
+
+    const duplicate = renameConfigPageType(renamed, "cover", "detail");
+    expect(duplicate).toBe(renamed);
+  });
+
+  it("removes a page type and its dependent fields and routing references", () => {
+    const removed = removeConfigPageType(
+      {
+        ...config,
+        recognition: {
+          ...config.recognition,
+          rules: [
+            { page_type: "summary", text_any: ["Summary"] },
+            { page_type: "detail", text_any: ["Detail"] },
+          ],
+          sequence: ["summary", { page_type: "detail", optional: true }],
+          page_map: { 1: "summary", 2: "detail" },
+        },
+        fields: [
+          ...config.fields,
+          { name: "detail_field", page_type: "detail", kind: "text", box: [0, 0, 1, 1] },
+        ],
+      },
+      "detail",
+    );
+
+    expect(pageTypes(removed)).toEqual([["summary", 1]]);
+    expect(removed.fields.map((field) => field.name)).toEqual(["holder"]);
+    expect(removed.recognition?.rules).toEqual([
+      { page_type: "summary", text_any: ["Summary"] },
+    ]);
+    expect(removed.recognition?.sequence).toEqual(["summary"]);
+    expect(removed.recognition?.page_map).toEqual({ 1: "summary" });
   });
 
   it("creates fields with a page type and no page pin", () => {

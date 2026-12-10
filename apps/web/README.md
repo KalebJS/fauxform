@@ -5,9 +5,10 @@ local FastAPI backend and covers the first end-to-end loop:
 
 1. **Document** — open a config path, or create a project by choosing the
    reference PDF and its page types; then inspect pages.
-2. **Template** — page types and field counts, editable recognition settings,
-   text rules, sequence, page-map overrides, preprocessing and PII policy
-   (detector, language/model, threshold, run-time queue scanning).
+2. **Template** — add, rename, retarget and remove page types (each mapped to
+   one reference page, with field counts), editable recognition settings, text
+   rules, sequence, page-map overrides, preprocessing and PII policy (detector,
+   language/model, threshold, run-time queue scanning).
 3. **Fields** — draw/move/resize boxes, edit names, kinds, generators, page
    types/pins and generator options; toggle canvas labels; scan/accept PII
    candidates; save YAML.
@@ -94,7 +95,10 @@ Everything else uses the existing `/api/config`, `/api/pdfs`, `/api/page`,
 ## Config semantics
 
 - New projects are always version 2 with `reference.pages`; a single-page form
-  is one `page_1` type.
+  is one `page_1` type. Page types can be added or edited later in Template.
+- Renaming a page type re-keys its fields plus `recognition.rules`,
+  `sequence` and `page_map` references; removing one confirms when it owns
+  fields, drops those fields and cleans the recognition references.
 - Fields are saved with `page_type`; an explicit `page` is preserved as a
   target-page pin.
 - Saving sends the **whole raw config**, replacing only the sections the UI

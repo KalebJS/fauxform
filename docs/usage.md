@@ -126,7 +126,9 @@ fields: []
 
 A single-page form is one page type. For a multi-page document, add one row per
 distinct layout and map each page type to its reference page. If the target
-already exists, the UI asks before overwriting.
+already exists, the UI asks before overwriting. Page types are not fixed at
+creation: the Template step can add, rename, retarget and remove them later,
+and the Document page links straight to that editor.
 
 Each page type's reference page is its **coordinate system**. Field boxes are
 authored in that page's PDF points (top-left origin, y down), and every target
@@ -141,7 +143,9 @@ explicit `page` pins where the field should apply to one target page only.
 For a one-page form this is mostly a review. For multi-page documents it is
 where recognition is configured:
 
-- **Page types** and their reference pages, with field counts.
+- **Page types** and their reference pages, with field counts. Add a page type
+  for any as-yet-unlabeled reference page; rename one to re-key its fields and
+  recognition references; remove one to drop its fields and routing entries.
 - **Recognition**: text rules (`text_any` / `text_none`), document sequence
   (including `repeat` and `optional`), page-map overrides, OCR policy, and the
   ORB layout fallback.

@@ -3,6 +3,7 @@ import type {
   ConfigRaw,
   FieldConfig,
   Generator,
+  RecognitionConfig,
   ReferenceConfig,
 } from "@/api/types";
 import { basename, dirname, joinPath } from "@/lib/format";
@@ -31,6 +32,160 @@ export function pageTypes(config: ConfigRaw): [string, number][] {
 export function referencePageFor(config: ConfigRaw, pageType: string): number {
   const page = config.reference?.pages?.[pageType];
   return page != null ? Number(page) : 1;
+}
+
+/** Next unused `page_N` name for a new page type. */
+export function nextPageTypeName(pages: Record<string, number>): string {
+  let index = Object.keys(pages).length + 1;
+  while (`page_${index}` in pages) index += 1;
+  return `page_${index}`;
+}
+
+/** First page number not already used as a page-type reference page. */
+export function nextPageTypePage(pages: Record<string, number>): number {
+  const used = new Set(
+    Object.values(pages)
+      .map((page) => Number(page))
+      .filter((page) => Number.isFinite(page)),
+  );
+  let page = 1;
+  while (used.has(page)) page += 1;
+  return page;
+}
+
+function withRecognitionPageType(
+  recognition: ConfigRaw["recognition"],
+  remap: (pageType: string) => string | null,
+): ConfigRaw["recognition"] {
+  if (!recognition) return recognition;
+  const next = { ...recognition };
+
+  if (Array.isArray(recognition.rules)) {
+    next.rules = recognition.rules.flatMap((rule) => {
+      if (!rule || typeof rule !== "object") return [rule];
+      const pageType = typeof rule.page_type === "string" ? rule.page_type : null;
+      if (!pageType) return [rule];
+      const mapped = remap(pageType);
+      if (mapped === null) return [];
+      return mapped === pageType ? [rule] : [{ ...rule, page_type: mapped }];
+    });
+  }
+
+  if (Array.isArray(recognition.sequence)) {
+    const nextSequence: NonNullable<RecognitionConfig["sequence"]> = [];
+    for (const entry of recognition.sequence) {
+      if (typeof entry === "string") {
+        const mapped = remap(entry);
+        if (mapped !== null) nextSequence.push(mapped);
+        continue;
+      }
+      if (!entry || typeof entry !== "object") {
+        nextSequence.push(entry);
+        continue;
+      }
+      const pageType = typeof entry.page_type === "string" ? entry.page_type : null;
+      if (!pageType) {
+        nextSequence.push(entry);
+        continue;
+      }
+      const mapped = remap(pageType);
+      if (mapped === null) continue;
+      nextSequence.push(
+        mapped === pageType ? entry : { ...entry, page_type: mapped },
+      );
+    }
+    next.sequence = nextSequence;
+  }
+
+  if (recognition.page_map) {
+    const entries = Object.entries(recognition.page_map).flatMap(([page, value]) => {
+      const pageType = String(value);
+      const mapped = remap(pageType);
+      return mapped === null ? [] : [[page, mapped] as const];
+    });
+    if (entries.length) {
+      next.page_map = Object.fromEntries(entries);
+    } else {
+      delete next.page_map;
+    }
+  }
+
+  return next;
+}
+
+export function addConfigPageType(
+  config: ConfigRaw,
+  name: string,
+  page: number,
+): ConfigRaw {
+  const pageType = name.trim();
+  const pages = config.reference?.pages ?? {};
+  if (!pageType || pageType in pages || !Number.isInteger(page) || page < 1) {
+    return config;
+  }
+  return {
+    ...config,
+    reference: { ...config.reference, pages: { ...pages, [pageType]: page } },
+  };
+}
+
+export function setConfigPageTypePage(
+  config: ConfigRaw,
+  name: string,
+  page: number,
+): ConfigRaw {
+  const pages = config.reference?.pages ?? {};
+  if (!(name in pages) || !Number.isInteger(page) || page < 1) return config;
+  if (Number(pages[name]) === page) return config;
+  return {
+    ...config,
+    reference: { ...config.reference, pages: { ...pages, [name]: page } },
+  };
+}
+
+export function renameConfigPageType(
+  config: ConfigRaw,
+  from: string,
+  to: string,
+): ConfigRaw {
+  const name = to.trim();
+  const pages = config.reference?.pages ?? {};
+  if (!(from in pages) || !name || name === from || name in pages) return config;
+
+  const nextPages: Record<string, number> = {};
+  for (const [pageType, page] of Object.entries(pages)) {
+    nextPages[pageType === from ? name : pageType] = page;
+  }
+  const nextConfig: ConfigRaw = {
+    ...config,
+    reference: { ...config.reference, pages: nextPages },
+    fields: (config.fields ?? []).map((field) =>
+      field.page_type === from ? { ...field, page_type: name } : field,
+    ),
+  };
+  const recognition = withRecognitionPageType(config.recognition, (pageType) =>
+    pageType === from ? name : pageType,
+  );
+  if (recognition) nextConfig.recognition = recognition;
+  return nextConfig;
+}
+
+export function removeConfigPageType(config: ConfigRaw, name: string): ConfigRaw {
+  const pages = config.reference?.pages ?? {};
+  if (!(name in pages)) return config;
+  const nextPages = { ...pages };
+  delete nextPages[name];
+
+  const nextConfig: ConfigRaw = {
+    ...config,
+    reference: { ...config.reference, pages: nextPages },
+    fields: (config.fields ?? []).filter((field) => field.page_type !== name),
+  };
+  const recognition = withRecognitionPageType(config.recognition, (pageType) =>
+    pageType === name ? null : pageType,
+  );
+  if (recognition) nextConfig.recognition = recognition;
+  return nextConfig;
 }
 
 /**

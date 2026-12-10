@@ -22,9 +22,13 @@ import type {
   ReferenceConfig,
 } from "@/api/types";
 import {
+  addConfigPageType,
   buildSavePayload,
   cloneField,
   pageTypes as configPageTypes,
+  removeConfigPageType,
+  renameConfigPageType,
+  setConfigPageTypePage,
 } from "@/lib/config";
 
 type ConfigContextValue = {
@@ -44,6 +48,10 @@ type ConfigContextValue = {
   updateRecognition: (patch: Partial<RecognitionConfig>) => void;
   updatePreprocess: (patch: Partial<PreprocessConfig>) => void;
   updatePii: (patch: Partial<PiiConfig>) => void;
+  addPageType: (name: string, page: number) => void;
+  renamePageType: (from: string, to: string) => void;
+  setPageTypePage: (name: string, page: number) => void;
+  removePageType: (name: string) => void;
   addField: (field: FieldConfig) => void;
   deleteField: (index: number) => void;
   duplicateField: (index: number) => void;
@@ -202,6 +210,100 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     setDirty(true);
   }, []);
 
+  const addPageType = useCallback(
+    (name: string, page: number) => {
+      const pageType = name.trim();
+      const pages = raw?.reference?.pages ?? {};
+      if (
+        !raw ||
+        !pageType ||
+        pageType in pages ||
+        !Number.isInteger(page) ||
+        page < 1
+      ) {
+        return;
+      }
+      setRaw((previous) =>
+        previous ? addConfigPageType(previous, pageType, page) : previous,
+      );
+      setDirty(true);
+    },
+    [raw],
+  );
+
+  const renamePageType = useCallback(
+    (from: string, to: string) => {
+      const name = to.trim();
+      const pages = raw?.reference?.pages ?? {};
+      if (
+        !raw ||
+        from === name ||
+        !name ||
+        !(from in pages) ||
+        name in pages
+      ) {
+        return;
+      }
+      setRaw((previous) =>
+        previous ? renameConfigPageType(previous, from, name) : previous,
+      );
+      const previousFields = fieldsRef.current;
+      const nextFields = previousFields.map((field) =>
+        field.page_type === from ? { ...field, page_type: name } : field,
+      );
+      fieldsRef.current = nextFields;
+      setFields(nextFields);
+      setDirty(true);
+    },
+    [raw],
+  );
+
+  const setPageTypePage = useCallback(
+    (name: string, page: number) => {
+      const pages = raw?.reference?.pages ?? {};
+      if (
+        !raw ||
+        !(name in pages) ||
+        !Number.isInteger(page) ||
+        page < 1 ||
+        Number(pages[name]) === page
+      ) {
+        return;
+      }
+      setRaw((previous) =>
+        previous ? setConfigPageTypePage(previous, name, page) : previous,
+      );
+      setDirty(true);
+    },
+    [raw],
+  );
+
+  const removePageType = useCallback(
+    (name: string) => {
+      const pages = raw?.reference?.pages ?? {};
+      if (!raw || !(name in pages) || Object.keys(pages).length <= 1) return;
+      const previousFields = fieldsRef.current;
+      const nextFields = previousFields.filter(
+        (field) => field.page_type !== name,
+      );
+      setRaw((previous) =>
+        previous ? removeConfigPageType(previous, name) : previous,
+      );
+      if (nextFields.length !== previousFields.length) {
+        fieldsRef.current = nextFields;
+        setFields(nextFields);
+        setSelected((previous) => {
+          if (previous < 0) return previous;
+          const selectedField = previousFields[previous];
+          if (!selectedField || selectedField.page_type === name) return -1;
+          return nextFields.indexOf(selectedField);
+        });
+      }
+      setDirty(true);
+    },
+    [raw],
+  );
+
   const addField = useCallback((field: FieldConfig) => {
     const next = [...fieldsRef.current, field];
     fieldsRef.current = next;
@@ -294,6 +396,10 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
       updateRecognition,
       updatePreprocess,
       updatePii,
+      addPageType,
+      renamePageType,
+      setPageTypePage,
+      removePageType,
       addField,
       deleteField,
       duplicateField,
@@ -317,6 +423,10 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     updateRecognition,
     updatePreprocess,
     updatePii,
+    addPageType,
+    renamePageType,
+    setPageTypePage,
+    removePageType,
     addField,
     deleteField,
     duplicateField,

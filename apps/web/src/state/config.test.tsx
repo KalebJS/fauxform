@@ -63,7 +63,14 @@ function multipageResponse(path: string): ConfigResponse {
       dpi: 150,
       pages: { summary: 1, detail: 2 },
     },
-    recognition: { rules: [] },
+    recognition: {
+      rules: [
+        { page_type: "summary", text_any: ["Summary"] },
+        { page_type: "detail", text_any: ["Detail"] },
+      ],
+      sequence: ["summary", "detail"],
+      page_map: { 1: "summary", 2: "detail" },
+    },
     fields: [
       {
         name: "holder_name",
@@ -99,7 +106,21 @@ function Probe() {
       </span>
       <span data-testid="ocr">{config.raw?.recognition?.ocr ?? "none"}</span>
       <span data-testid="crop">{config.raw?.preprocess?.crop ?? "none"}</span>
+      <span data-testid="types">
+        {config.pageTypes.map(([name, page]) => `${name}:${page}`).join(",")}
+      </span>
+      <span data-testid="field-types">
+        {config.fields.map((field) => field.page_type).join(",")}
+      </span>
       <button onClick={() => config.updateField(0, { name: "changed" })}>edit</button>
+      <button onClick={() => config.addPageType("extra", 3)}>add type</button>
+      <button onClick={() => config.renamePageType("summary", "cover")}>
+        rename type
+      </button>
+      <button onClick={() => config.setPageTypePage("summary", 4)}>
+        retarget type
+      </button>
+      <button onClick={() => config.removePageType("detail")}>remove type</button>
       <button onClick={() => config.updateRecognition({ ocr: "never" })}>
         recognition
       </button>
@@ -268,6 +289,49 @@ describe("ConfigProvider", () => {
     await waitFor(() =>
       expect(screen.getByTestId("path")).toHaveTextContent("/work/configs/form.yaml"),
     );
+  });
+
+  it("adds, renames and removes page types with routing in sync", async () => {
+    routerState.config = "statement.yaml";
+    mockedConfig.mockResolvedValueOnce(multipageResponse("statement.yaml"));
+    mockedSave.mockResolvedValueOnce({ ok: true, path: "statement.yaml" });
+
+    render(
+      <ConfigProvider>
+        <Probe />
+      </ConfigProvider>,
+    );
+    await screen.findByText("statement");
+
+    fireEvent.click(screen.getByRole("button", { name: "add type" }));
+    expect(screen.getByTestId("types")).toHaveTextContent(
+      "summary:1,detail:2,extra:3",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "retarget type" }));
+    expect(screen.getByTestId("types")).toHaveTextContent(
+      "summary:4,detail:2,extra:3",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "rename type" }));
+    expect(screen.getByTestId("types")).toHaveTextContent(
+      "cover:4,detail:2,extra:3",
+    );
+    expect(screen.getByTestId("field-types")).toHaveTextContent("cover");
+
+    fireEvent.click(screen.getByRole("button", { name: "remove type" }));
+    expect(screen.getByTestId("types")).toHaveTextContent("cover:4,extra:3");
+
+    fireEvent.click(screen.getByRole("button", { name: "save" }));
+    await waitFor(() => expect(mockedSave).toHaveBeenCalledTimes(1));
+    const [, payload] = mockedSave.mock.calls[0];
+    expect(payload.reference.pages).toEqual({ cover: 4, extra: 3 });
+    expect(payload.fields[0]?.page_type).toBe("cover");
+    expect(payload.recognition?.rules).toEqual([
+      { page_type: "cover", text_any: ["Summary"] },
+    ]);
+    expect(payload.recognition?.sequence).toEqual(["cover"]);
+    expect(payload.recognition?.page_map).toEqual({ 1: "cover" });
   });
 
   it("keeps page types when the reference PDF changes before save", async () => {

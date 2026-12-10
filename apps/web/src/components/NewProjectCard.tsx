@@ -197,7 +197,7 @@ export function NewProjectCard({
     <Card>
       <CardHeader
         title="Start a project"
-        description="Pick one representative PDF and declare its page types. formmask creates the config beside it; add fields next."
+        description="Pick one representative PDF and declare its page types. formmask creates the config beside it; add fields next. More page types can be added later in Template."
       />
       <div className="grid gap-3 p-4 md:grid-cols-2">
         <Field

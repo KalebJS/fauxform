@@ -1,25 +1,141 @@
+import { useEffect, useState } from "react";
 import { Link, useSearch } from "@tanstack/react-router";
-import { ArrowRight, FileSearch, LayoutTemplate } from "lucide-react";
+import { ArrowRight, FileSearch, LayoutTemplate, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 
+import { usePdfInfo } from "@/api/queries";
 import { PiiSettingsEditor } from "@/components/PiiSettingsEditor";
 import { PreprocessEditor } from "@/components/PreprocessEditor";
 import { RecognitionEditor } from "@/components/RecognitionEditor";
 import {
   Badge,
+  Button,
   Card,
   CardHeader,
   EmptyState,
   InlineCode,
+  Input,
   Stat,
 } from "@/components/ui";
+import { nextPageTypeName, nextPageTypePage } from "@/lib/config";
 import { basename } from "@/lib/format";
 import { pageUrl } from "@/lib/urls";
 import { useConfig } from "@/state/config";
+
+function PageTypeNameInput({
+  name,
+  existing,
+  onRename,
+}: {
+  name: string;
+  existing: string[];
+  onRename: (from: string, to: string) => void;
+}) {
+  const [draft, setDraft] = useState(name);
+
+  useEffect(() => {
+    setDraft(name);
+  }, [name]);
+
+  const commit = () => {
+    const next = draft.trim();
+    if (!next) {
+      toast.error("Page type names must not be empty.");
+      setDraft(name);
+      return;
+    }
+    if (next !== name && existing.includes(next)) {
+      toast.error(`Page type ${next} already exists.`);
+      setDraft(name);
+      return;
+    }
+    if (next !== name) onRename(name, next);
+  };
+
+  return (
+    <Input
+      aria-label={`Page type ${name} name`}
+      className="h-7 font-semibold"
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          event.currentTarget.blur();
+        }
+      }}
+      spellCheck={false}
+    />
+  );
+}
+
+function PageTypePageInput({
+  name,
+  page,
+  max,
+  onCommit,
+}: {
+  name: string;
+  page: number;
+  max?: number;
+  onCommit: (page: number) => void;
+}) {
+  const [draft, setDraft] = useState(String(page));
+
+  useEffect(() => {
+    setDraft(String(page));
+  }, [page]);
+
+  const valid = (candidate: number) =>
+    Number.isInteger(candidate) && candidate >= 1 && (max == null || candidate <= max);
+
+  const commit = () => {
+    const parsed = Math.trunc(Number(draft));
+    if (!valid(parsed)) {
+      toast.error(
+        max == null
+          ? "Reference page must be an integer >= 1."
+          : `Reference page must be between 1 and ${max}.`,
+      );
+      setDraft(String(page));
+      return;
+    }
+    setDraft(String(parsed));
+    if (parsed !== page) onCommit(parsed);
+  };
+
+  return (
+    <Input
+      aria-label={`Page type ${name} reference page`}
+      className="h-7 w-20"
+      type="number"
+      min={1}
+      max={max}
+      value={draft}
+      onChange={(event) => {
+        const raw = event.target.value;
+        setDraft(raw);
+        const parsed = Math.trunc(Number(raw));
+        if (valid(parsed) && parsed !== page) onCommit(parsed);
+      }}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          event.currentTarget.blur();
+        }
+      }}
+    />
+  );
+}
 
 export function TemplateStep() {
   const config = useConfig();
   const search = useSearch({ from: "/template" });
   const reference = search.pdf || String(config.raw?.reference?.pdf ?? "");
+  const info = usePdfInfo(reference || undefined);
+  const pageCount = info.data?.page_count;
 
   if (!config.raw) {
     return (
@@ -56,13 +172,36 @@ export function TemplateStep() {
       <Card>
         <CardHeader
           title="Page types"
-          description="Reference pages and their field counts. These drive field routing."
+          description="Each page type is a label mapped to one reference page. Add, rename, retarget or remove them here; field boxes stay in the reference page's points."
+          actions={
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                const pages = Object.fromEntries(config.pageTypes);
+                const suggested = nextPageTypePage(pages);
+                config.addPageType(
+                  nextPageTypeName(pages),
+                  pageCount && suggested > pageCount ? pageCount : suggested,
+                );
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add page type
+            </Button>
+          }
         />
+        {!config.pageTypes.length ? (
+          <div className="px-4 py-6 text-xs text-muted">
+            No page types yet. Use Add page type to label a reference page.
+          </div>
+        ) : null}
         <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
           {config.pageTypes.map(([pageType, page]) => {
             const fields = config.fields.filter(
               (field) => field.page_type === pageType,
             );
+            const lastPageType = config.pageTypes.length <= 1;
             return (
               <div
                 key={pageType}
@@ -83,10 +222,52 @@ export function TemplateStep() {
                   )}
                 </div>
                 <div className="flex flex-col gap-2 p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="truncate text-sm font-semibold">{pageType}</div>
-                    <Badge>p{page}</Badge>
+                  <div className="flex items-start gap-1.5">
+                    <PageTypeNameInput
+                      name={pageType}
+                      existing={config.pageTypes.map(([name]) => name)}
+                      onRename={config.renamePageType}
+                    />
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      className="text-bad hover:bg-bad-soft"
+                      aria-label={`Remove page type ${pageType}`}
+                      title={
+                        lastPageType
+                          ? "A config needs at least one page type."
+                          : `Remove page type ${pageType}`
+                      }
+                      disabled={lastPageType}
+                      onClick={() => {
+                        const fieldNote = fields.length
+                          ? ` and its ${fields.length} field(s)`
+                          : "";
+                        if (
+                          !window.confirm(
+                            `Remove page type ${pageType}${fieldNote}? ` +
+                              "Its recognition rules, sequence steps and page-map entries are removed too.",
+                          )
+                        ) {
+                          return;
+                        }
+                        config.removePageType(pageType);
+                      }}
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </Button>
                   </div>
+                  <label className="flex items-center gap-2 text-[11px] text-muted">
+                    Reference page
+                    <PageTypePageInput
+                      name={pageType}
+                      page={page}
+                      max={pageCount}
+                      onCommit={(nextPage) =>
+                        config.setPageTypePage(pageType, nextPage)
+                      }
+                    />
+                  </label>
                   <div className="flex flex-wrap gap-1">
                     <Badge tone={fields.length ? "ok" : "warn"}>{fields.length} fields</Badge>
                   </div>

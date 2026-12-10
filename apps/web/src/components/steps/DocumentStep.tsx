@@ -255,16 +255,25 @@ export function DocumentStep() {
             <Card>
               <CardHeader
                 title="Pages"
-                description="Pick a page to inspect in the field annotator."
+                description="Pick a page to inspect. Page labels are page types managed in Template."
                 actions={
-                  <Link
-                    to="/fields"
-                    search={search}
-                    className="inline-flex h-8 items-center gap-1 rounded-md border border-line bg-panel px-2.5 text-xs font-medium hover:bg-slate-50"
-                  >
-                    Open fields
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
+                  <>
+                    <Link
+                      to="/template"
+                      search={search}
+                      className="inline-flex h-8 items-center gap-1 rounded-md border border-line bg-panel px-2.5 text-xs font-medium hover:bg-slate-50"
+                    >
+                      Page types
+                    </Link>
+                    <Link
+                      to="/fields"
+                      search={search}
+                      className="inline-flex h-8 items-center gap-1 rounded-md border border-line bg-panel px-2.5 text-xs font-medium hover:bg-slate-50"
+                    >
+                      Open fields
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </>
                 }
               />
               <div className="p-4">
