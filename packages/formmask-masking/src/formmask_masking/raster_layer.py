@@ -12,6 +12,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from formmask_core.render import pixmap_to_numpy, pt_to_px
 from formmask_generators import make_signature_image
+from formmask_masking.geometry import INK_DELTA, estimate_paper_gray
 from formmask_masking.geometry import thin_rule_lines as _thin_rule_lines
 
 
@@ -73,8 +74,9 @@ def _measure_ink_height(gray: np.ndarray, box_px: list[int], paper: int | None =
     roi = gray[y0:y1, x0:x1]
     if roi.size == 0:
         return float(y1 - y0) * 0.62
-    paper = int(np.median(roi)) if paper is None else paper
-    ink = (int(paper) - roi.astype(np.int16)) > 45
+    if paper is None:
+        paper = estimate_paper_gray(gray, (x0, y0, x1, y1))
+    ink = np.abs(roi.astype(np.int16) - int(paper)) > INK_DELTA
 
     # Drop rows that look like rules.
     row_coverage = ink.mean(axis=1)
@@ -102,8 +104,9 @@ def _ink_bottom_px(
     roi = gray[y0:y1, x0:x1]
     if roi.size == 0:
         return None
-    paper = int(np.median(roi)) if paper is None else paper
-    ink = (int(paper) - roi.astype(np.int16)) > 45
+    if paper is None:
+        paper = estimate_paper_gray(gray, (x0, y0, x1, y1))
+    ink = np.abs(roi.astype(np.int16) - int(paper)) > INK_DELTA
 
     row_coverage = ink.mean(axis=1)
     rule_rows = row_coverage > 0.55
@@ -114,6 +117,31 @@ def _ink_bottom_px(
     if not np.any(rows):
         return None
     return int(y0 + int(np.where(rows)[0][-1]))
+
+
+def _paper_rgb(
+    img: np.ndarray,
+    gray: np.ndarray,
+    box_px: list[int] | tuple[int, int, int, int],
+    paper: int,
+) -> tuple[int, int, int]:
+    """Return the median paper color outside ``box_px``."""
+    x0, y0, x1, y1 = (int(value) for value in box_px)
+    height, width = gray.shape[:2]
+    x0 = max(0, min(width, x0))
+    x1 = max(0, min(width, x1))
+    y0 = max(0, min(height, y0))
+    y1 = max(0, min(height, y1))
+    outside = np.ones(gray.shape, dtype=bool)
+    outside[y0:y1, x0:x1] = False
+    near_paper = np.abs(gray.astype(np.int16) - int(paper)) <= 12
+    sample = img[outside & near_paper]
+    if sample.size < 3 * 64:
+        sample = img[outside]
+    if sample.size == 0:
+        sample = img.reshape(-1, 3)
+    median = np.median(sample, axis=0)
+    return tuple(int(round(float(value))) for value in median)  # type: ignore[return-value]
 
 
 def _insert_patch_image(
@@ -160,11 +188,13 @@ def _raster_inpaint_and_draw(
         return img
 
     roi = gray[y0:y1, x0:x1]
-    # Ink can cover more than half of a filled region; a median would then
-    # report the ink color as paper.  The brightest decile is a better paper
-    # estimate while still rejecting isolated noise.
-    paper = int(np.percentile(roi, 90))
-    ink = (int(paper) - roi.astype(np.int16)) > 45
+    # A field box can be mostly ink (dark sticker, filled stamp).  Estimating
+    # paper from inside the box would then report ink as paper and the mask
+    # would find nothing, so use the page around the box instead.  Ink is any
+    # pixel far from paper in either direction, which also catches light text
+    # on a dark background.
+    paper = estimate_paper_gray(gray, (x0, y0, x1, y1))
+    ink = np.abs(roi.astype(np.int16) - int(paper)) > INK_DELTA
 
     # Drop thin high-coverage rows and columns (rules), but keep filled
     # signature/stamp blocks so they are inpainted rather than silently
@@ -187,8 +217,13 @@ def _raster_inpaint_and_draw(
     mask = cv2.dilate(ink_clean.astype(np.uint8) * 255, kernel, iterations=1)
 
     roi_color = img[y0:y1, x0:x1]
-    inpainted = cv2.inpaint(roi_color, mask, 3, cv2.INPAINT_TELEA)
-    img[y0:y1, x0:x1] = inpainted
+    if float(ink_clean.mean()) >= 0.85:
+        # Inpainting needs known pixels.  A box that is almost entirely ink
+        # (a solid sticker or filled block) is replaced with page paper.
+        roi_color[:] = _paper_rgb(img, gray, (x0, y0, x1, y1), paper)
+    else:
+        inpainted = cv2.inpaint(roi_color, mask, 3, cv2.INPAINT_TELEA)
+        img[y0:y1, x0:x1] = inpainted
 
     # Draw replacement text.
     if text:
@@ -289,17 +324,27 @@ def _raster_box_patch(
     rect = pymupdf.Rect(box) & page.rect
     if rect.is_empty:
         return Image.new("RGB", (1, 1), "white")
+    # Render a margin around the box so paper can be estimated from the page
+    # rather than from a box that may be almost entirely ink.  Crop the
+    # processed patch back to the field box before returning.
+    margin = max(6.0, min(24.0, 0.08 * min(rect.width, rect.height)))
+    expanded = pymupdf.Rect(
+        rect.x0 - margin,
+        rect.y0 - margin,
+        rect.x1 + margin,
+        rect.y1 + margin,
+    ) & page.rect
     matrix = pymupdf.Matrix(dpi / 72.0, dpi / 72.0)
-    pix = page.get_pixmap(matrix=matrix, clip=rect)
+    pix = page.get_pixmap(matrix=matrix, clip=expanded)
     patch = pixmap_to_numpy(pix)
     # The patch is clipped to the page, so express the field box in patch
     # points.  Keep the real dpi: font_size_pt is a PDF point size and must be
     # scaled to patch pixels, not treated as pixels at the render resolution.
     local_box = [
-        float(box[0] - rect.x0),
-        float(box[1] - rect.y0),
-        float(box[2] - rect.x0),
-        float(box[3] - rect.y0),
+        float(rect.x0 - expanded.x0),
+        float(rect.y0 - expanded.y0),
+        float(rect.x1 - expanded.x0),
+        float(rect.y1 - expanded.y0),
     ]
     patch = _raster_inpaint_and_draw(
         patch,
@@ -308,4 +353,10 @@ def _raster_box_patch(
         dpi=dpi,
         font_size_pt=font_size_pt,
     )
+    cx0 = max(0, int(round(pt_to_px(local_box[0], dpi))))
+    cy0 = max(0, int(round(pt_to_px(local_box[1], dpi))))
+    cx1 = min(patch.shape[1], int(round(pt_to_px(local_box[2], dpi))))
+    cy1 = min(patch.shape[0], int(round(pt_to_px(local_box[3], dpi))))
+    if cx1 > cx0 and cy1 > cy0:
+        patch = patch[cy0:cy1, cx0:cx1]
     return Image.fromarray(patch)

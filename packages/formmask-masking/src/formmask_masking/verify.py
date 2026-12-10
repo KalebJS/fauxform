@@ -19,9 +19,11 @@ from formmask_core.render import (
 from formmask_preprocess import apply_transform_to_image, rotate_about_center
 
 from .geometry import (
+    INK_DELTA,
     box_has_page_area,
     box_is_degenerate,
     display_box_to_text_frame,
+    estimate_paper_gray,
     thin_rule_lines,
     widgets_in_box,
 )
@@ -111,8 +113,9 @@ def _old_ink_changed_fraction(
     if in_clip.size == 0 or out_clip.shape != in_clip.shape:
         return None
     gray = cv2.cvtColor(in_clip, cv2.COLOR_RGB2GRAY)
-    paper = int(np.median(gray))
-    ink = (int(paper) - gray.astype(np.int16)) > 45
+    full_gray = cv2.cvtColor(in_img, cv2.COLOR_RGB2GRAY)
+    paper = estimate_paper_gray(full_gray, (x0, y0, x1, y1))
+    ink = np.abs(gray.astype(np.int16) - int(paper)) > INK_DELTA
     if ink.size == 0:
         return None
     row_coverage = ink.mean(axis=1)
@@ -129,6 +132,44 @@ def _old_ink_changed_fraction(
     diff = np.abs(in_clip.astype(np.int16) - out_clip.astype(np.int16)).max(axis=2)
     changed = diff > 12
     return float(changed[ink].mean())
+
+
+def _region_box_changed_fraction(
+    in_img: np.ndarray,
+    out_img: np.ndarray,
+    box: list[float],
+    dpi: int,
+) -> float | None:
+    """Compare every pixel in a region box when no ink class is measurable.
+
+    A region can be non-uniform without a clear paper/ink split (for example
+    two dark tones).  In that case, fall back to the raw change fraction so an
+    unchanged field cannot pass just because the ink mask was empty.
+    """
+    height, width = in_img.shape[:2]
+    clip = _clip_box_px(box, width, height, dpi)
+    if clip is None:
+        return None
+    x0, y0, x1, y1 = clip
+    in_clip = in_img[y0:y1, x0:x1]
+    out_clip = out_img[y0:y1, x0:x1]
+    if in_clip.size == 0 or out_clip.shape != in_clip.shape:
+        return None
+    gray = cv2.cvtColor(in_clip, cv2.COLOR_RGB2GRAY)
+    full_gray = cv2.cvtColor(in_img, cv2.COLOR_RGB2GRAY)
+    paper = estimate_paper_gray(full_gray, (x0, y0, x1, y1))
+    structure = np.abs(gray.astype(np.int16) - int(paper)) > 20
+    max_rule_px = max(2, int(round(3.0 * dpi / 72.0)))
+    rule_rows = thin_rule_lines(structure.mean(axis=1), 0.75, max_rule_px)
+    if rule_rows.mean() <= 0.2:
+        structure[rule_rows, :] = False
+    rule_columns = thin_rule_lines(structure.mean(axis=0), 0.75, max_rule_px)
+    if rule_columns.mean() <= 0.2:
+        structure[:, rule_columns] = False
+    if structure.mean() < 0.01:
+        return None
+    diff = np.abs(in_clip.astype(np.int16) - out_clip.astype(np.int16)).max(axis=2)
+    return float((diff > 12).mean())
 
 
 def _needs_visible_ink_check(row: dict[str, Any], image_backed: bool) -> bool:
@@ -355,6 +396,15 @@ def verify_document(
                             box,
                             dpi,
                         )
+                        if changed is None and row.get("kind") == "region":
+                            # No paper/ink split, but the region may still hold
+                            # visible structure.  Compare all box pixels.
+                            changed = _region_box_changed_fraction(
+                                page_pair[0],
+                                page_pair[1],
+                                box,
+                                dpi,
+                            )
                         same_text = (
                             row.get("kind") == "text"
                             and bool(row.get("new_text"))

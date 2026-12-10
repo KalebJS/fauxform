@@ -39,6 +39,56 @@ def widgets_in_box(page: pymupdf.Page, box: list[float]) -> list[Any]:
     return widgets
 
 
+INK_DELTA = 45
+"""Gray-level distance from paper that counts as visible ink."""
+
+
+def _dominant_gray(values: np.ndarray) -> int:
+    """Return the most common gray level, smoothed to survive scan noise."""
+    if values.size == 0:
+        return 255
+    clipped = np.clip(values, 0, 255).astype(np.uint8)
+    hist = np.bincount(clipped.ravel(), minlength=256).astype(np.float64)
+    kernel = np.array([1.0, 2.0, 3.0, 2.0, 1.0], dtype=np.float64)
+    kernel /= kernel.sum()
+    hist = np.convolve(hist, kernel, mode="same")
+    return int(np.argmax(hist))
+
+
+def estimate_paper_gray(
+    gray: np.ndarray,
+    box_px: tuple[int, int, int, int] | None = None,
+    min_pixels: int = 256,
+) -> int:
+    """Estimate paper luminance from outside ``box_px`` or the whole image.
+
+    A field box can be almost entirely ink (a filled stamp, a dark sticker, a
+    redaction block).  Estimating paper from inside the box then reports ink
+    as paper and the ink mask finds nothing.  Pixels outside the box are
+    normally untouched paper, even when the page is ink-heavy.
+    """
+    if gray.size == 0:
+        return 255
+    if box_px is not None:
+        x0, y0, x1, y1 = box_px
+        height, width = gray.shape[:2]
+        x0 = max(0, min(width, x0))
+        x1 = max(0, min(width, x1))
+        y0 = max(0, min(height, y0))
+        y1 = max(0, min(height, y1))
+        outside = np.concatenate(
+            [
+                gray[:y0, :].ravel(),
+                gray[y1:, :].ravel(),
+                gray[y0:y1, :x0].ravel(),
+                gray[y0:y1, x1:].ravel(),
+            ]
+        )
+        if outside.size >= min_pixels:
+            return _dominant_gray(outside)
+    return _dominant_gray(gray)
+
+
 def thin_rule_lines(
     coverage: np.ndarray,
     threshold: float,
@@ -65,9 +115,11 @@ def thin_rule_lines(
 
 
 __all__ = [
+    "INK_DELTA",
     "box_has_page_area",
     "box_is_degenerate",
     "display_box_to_text_frame",
+    "estimate_paper_gray",
     "thin_rule_lines",
     "widgets_in_box",
 ]
