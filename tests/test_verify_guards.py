@@ -575,6 +575,8 @@ def test_run_fails_when_field_targets_a_missing_page(tmp_path: Path) -> None:
     assert rows[0]["page"] == 2
     assert record["missing_fields"][0]["name"] == "secret"
     assert record["verify"]["ok"] is False
+    assert record["verify"]["fields_checked"] == 1
+    assert record["verify"]["fields_failed"] == 1
     assert any("target page 2 is not present" in error for error in record["verify"]["errors"])
 
 

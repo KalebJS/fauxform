@@ -334,6 +334,9 @@ class DocumentPipeline:
             report.warnings.extend(messages)
             report.summary["ok"] = False
             report.summary["old_removed"] = False
+            report.summary["fields_checked"] = (
+                int(report.summary.get("fields_checked", 0)) + len(routing_rows)
+            )
             report.summary["fields_failed"] = (
                 int(report.summary.get("fields_failed", 0)) + len(routing_rows)
             )
