@@ -29,10 +29,53 @@ GENERATORS = (
 )
 
 
+def _coerce_bool(key: str, value: Any, default: bool) -> bool:
+    """Accept real booleans and common quoted forms, but never truthiness."""
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)) and value in (0, 1):
+        return bool(value)
+    text = str(value).strip().lower()
+    if text in ("true", "yes", "on", "1"):
+        return True
+    if text in ("false", "no", "off", "0"):
+        return False
+    raise ValueError(f"{key} must be a boolean, got {value!r}")
+
+
 @dataclass
 class AnchorConfig:
     patch: str
     search: list[float] | None = None
+
+    def __post_init__(self) -> None:
+        if not str(self.patch).strip():
+            raise ValueError("anchor.patch must not be empty")
+        if self.search is None:
+            return
+        if len(self.search) != 4:
+            raise ValueError(
+                "anchor.search must have 4 values [x, y, width, height], "
+                f"got {self.search!r}"
+            )
+        try:
+            values = [float(value) for value in self.search]
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                f"anchor.search must contain numeric values, got {self.search!r}"
+            ) from exc
+        if not all(math.isfinite(value) for value in values):
+            raise ValueError(
+                f"anchor.search values must be finite, got {self.search!r}"
+            )
+        if values[2] <= 0 or values[3] <= 0:
+            raise ValueError(
+                "anchor.search width and height must be positive "
+                f"(x, y, width, height), got {self.search!r}"
+            )
+        self.search = values
 
 
 @dataclass
@@ -91,6 +134,19 @@ class FieldConfig:
             )
         if self.source not in ("manual", "auto_pii"):
             raise ValueError(f"source must be manual/auto_pii, got {self.source!r}")
+        self.verify = _coerce_bool(
+            f"field {self.name} verify",
+            self.verify,
+            True,
+        )
+        if self.font_size_pt is not None:
+            size = float(self.font_size_pt)
+            if not math.isfinite(size) or size <= 0:
+                raise ValueError(
+                    f"field {self.name} font_size_pt must be positive and finite, "
+                    f"got {self.font_size_pt!r}"
+                )
+            self.font_size_pt = size
 
 
 @dataclass
@@ -107,6 +163,18 @@ class SequenceEntry:
     page_type: str
     repeat: bool = False
     optional: bool = False
+
+    def __post_init__(self) -> None:
+        self.repeat = _coerce_bool(
+            "recognition.sequence.repeat",
+            self.repeat,
+            False,
+        )
+        self.optional = _coerce_bool(
+            "recognition.sequence.optional",
+            self.optional,
+            False,
+        )
 
 
 OCR_ENGINES = ("auto", "native", "tesseract", "rapidocr")
@@ -144,6 +212,18 @@ class RecognitionConfig:
             raise ValueError(
                 "recognition.ocr_engine cannot be native when recognition.ocr is always"
             )
+        self.layout_fallback = _coerce_bool(
+            "recognition.layout_fallback",
+            self.layout_fallback,
+            True,
+        )
+        threshold = float(self.min_confidence)
+        if not math.isfinite(threshold) or not 0.0 <= threshold <= 1.0:
+            raise ValueError(
+                "recognition.min_confidence must be between 0 and 1, "
+                f"got {self.min_confidence!r}"
+            )
+        self.min_confidence = threshold
         normalized_map: dict[int, str] = {}
         for page, page_type in self.page_map.items():
             page_number = int(page)
@@ -187,6 +267,24 @@ class PreprocessConfig:
                 raise ValueError("preprocess.perspective_quad values must be finite")
             self.perspective_quad = values
 
+        self.auto_rotate = _coerce_bool(
+            "preprocess.auto_rotate",
+            self.auto_rotate,
+            True,
+        )
+        self.perspective = _coerce_bool(
+            "preprocess.perspective",
+            self.perspective,
+            False,
+        )
+        margin = float(self.margin_pt)
+        if not math.isfinite(margin) or margin < 0:
+            raise ValueError(
+                "preprocess.margin_pt must be a non-negative finite number, "
+                f"got {self.margin_pt!r}"
+            )
+        self.margin_pt = margin
+
 
 @dataclass
 class PiiConfig:
@@ -203,6 +301,11 @@ class PiiConfig:
             )
         if not str(self.language).strip():
             raise ValueError("pii.language must not be empty")
+        self.scan_on_run = _coerce_bool(
+            "pii.scan_on_run",
+            self.scan_on_run,
+            False,
+        )
         if self.min_confidence is not None:
             threshold = float(self.min_confidence)
             if not 0.0 <= threshold <= 1.0:
@@ -270,6 +373,19 @@ def _validate_defaults(defaults: dict[str, Any]) -> None:
                 "defaults.min_anchor_score must be between 0 and 1, "
                 f"got {raw_score!r}"
             )
+    raw_radius = defaults.get("search_radius")
+    if raw_radius is not None:
+        try:
+            radius = float(raw_radius)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                f"defaults.search_radius must be numeric, got {raw_radius!r}"
+            ) from exc
+        if not math.isfinite(radius) or radius < 0:
+            raise ValueError(
+                "defaults.search_radius must be a non-negative finite number, "
+                f"got {raw_radius!r}"
+            )
 
 
 def _parse_page_templates(reference: dict[str, Any]) -> list[PageTemplate]:
@@ -292,7 +408,12 @@ def _parse_field(
         a = fd["anchor"]
         search = a.get("search")
         if search is not None:
-            search = [float(x) for x in search]
+            try:
+                search = [float(x) for x in search]
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    f"anchor.search must contain numeric values, got {search!r}"
+                ) from exc
         anchor = AnchorConfig(patch=a["patch"], search=search)
 
     page_type = fd.get("page_type")
@@ -322,7 +443,11 @@ def _parse_field(
         box=[float(x) for x in fd["box"]],
         anchor=anchor,
         generator=generator,
-        verify=bool(fd.get("verify", True)),
+        verify=_coerce_bool(
+            f"field {fd.get('name')!r} verify",
+            fd.get("verify"),
+            True,
+        ),
         font_size_pt=float(fd["font_size_pt"]) if fd.get("font_size_pt") is not None else None,
         erase_graphics=fd.get("erase_graphics", "bands"),
         page_type=page_type,
@@ -366,8 +491,16 @@ def _parse_recognition(
             sequence.append(
                 SequenceEntry(
                     page_type=str(item["page_type"]),
-                    repeat=bool(item.get("repeat", False)),
-                    optional=bool(item.get("optional", False)),
+                    repeat=_coerce_bool(
+                        "recognition.sequence.repeat",
+                        item.get("repeat"),
+                        False,
+                    ),
+                    optional=_coerce_bool(
+                        "recognition.sequence.optional",
+                        item.get("optional"),
+                        False,
+                    ),
                 )
             )
         else:
@@ -394,7 +527,11 @@ def _parse_recognition(
         ocr=str(raw.get("ocr", "auto")),
         rules=rules,
         sequence=sequence,
-        layout_fallback=bool(raw.get("layout_fallback", True)),
+        layout_fallback=_coerce_bool(
+            "recognition.layout_fallback",
+            raw.get("layout_fallback"),
+            True,
+        ),
         min_confidence=float(raw.get("min_confidence", 0.6)),
         page_map=page_map,
         ocr_engine=str(raw.get("ocr_engine", "auto")),
@@ -411,7 +548,11 @@ def _parse_pii(raw: dict[str, Any]) -> PiiConfig:
         language=str(raw.get("language", "en")),
         model=str(model) if model not in (None, "") else None,
         min_confidence=float(min_confidence) if min_confidence is not None else None,
-        scan_on_run=bool(raw.get("scan_on_run", False)),
+        scan_on_run=_coerce_bool(
+            "pii.scan_on_run",
+            raw.get("scan_on_run"),
+            False,
+        ),
     )
 
 
@@ -490,7 +631,11 @@ def _parse_preprocess(
     if deskew_raw is None:
         deskew_raw = defaults.get("deskew")
     return PreprocessConfig(
-        auto_rotate=bool(raw.get("auto_rotate", True)),
+        auto_rotate=_coerce_bool(
+            "preprocess.auto_rotate",
+            raw.get("auto_rotate"),
+            True,
+        ),
         crop=_coerce_choice(
             "preprocess.crop",
             crop_raw,
@@ -505,7 +650,11 @@ def _parse_preprocess(
             _DESKEW_ALIASES,
             "straighten/rotate-back/off",
         ),
-        perspective=bool(raw.get("perspective", False)),
+        perspective=_coerce_bool(
+            "preprocess.perspective",
+            raw.get("perspective"),
+            False,
+        ),
         perspective_quad=perspective_quad,
         margin_pt=float(raw.get("margin_pt", 6.0)),
     )
