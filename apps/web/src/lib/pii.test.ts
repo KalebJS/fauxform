@@ -22,6 +22,15 @@ describe("piiQueueKey", () => {
       piiQueueKey(row, "/tmp/out"),
     );
   });
+
+  it("keeps rows from different runs or configs distinct", () => {
+    expect(piiQueueKey({ ...row, run_id: "run-a" }, "/tmp/out")).not.toBe(
+      piiQueueKey({ ...row, run_id: "run-b" }, "/tmp/out"),
+    );
+    expect(piiQueueKey({ ...row, config: "/tmp/a.yaml" }, "/tmp/out")).not.toBe(
+      piiQueueKey({ ...row, config: "/tmp/b.yaml" }, "/tmp/out"),
+    );
+  });
 });
 
 describe("normalizeConfigPath", () => {

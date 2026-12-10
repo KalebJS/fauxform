@@ -5,6 +5,8 @@ export function piiQueueKey(row: PiiQueueRow, out?: string | null): string {
   const box = piiQueueBox(row);
   return [
     out ?? "",
+    row.run_id ?? "",
+    row.config ?? "",
     row.output ?? "",
     row.input ?? "",
     row.page,
