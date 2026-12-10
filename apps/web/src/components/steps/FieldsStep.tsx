@@ -133,7 +133,6 @@ export function FieldsStep() {
     const field = newField(raw, {
       box: [cx - 40, cy - 10, cx + 40, cy + 10],
       pageType: v2 ? pageType : undefined,
-      page: v2 ? undefined : referencePage,
       existing: config.fields,
     });
     config.addField(field);
@@ -143,7 +142,6 @@ export function FieldsStep() {
     const field = newField(raw, {
       box,
       pageType: v2 ? pageType : undefined,
-      page: v2 ? undefined : referencePage,
       existing: config.fields,
     });
     config.addField(field);

@@ -75,7 +75,17 @@ describe("config helpers", () => {
     expect(field.generator).toEqual({ type: "person_name" });
   });
 
-  it("creates v1 fields with a target page", () => {
+  it("leaves new v1 fields unpinned so they default to page 1", () => {
+    const field = newField(
+      { ...v1, reference: { ...v1.reference, page: 2 } },
+      { box: [10, 20, 30, 40], existing: [] },
+    );
+    expect(field.page).toBeUndefined();
+    expect(field.page_type).toBeUndefined();
+    expect(fieldPage(field)).toBe(1);
+  });
+
+  it("honours an explicit v1 target page", () => {
     const field = newField(v1, { box: [10, 20, 30, 40], page: 3, existing: [] });
     expect(field.page).toBe(3);
     expect(field.page_type).toBeUndefined();

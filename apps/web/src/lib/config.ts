@@ -123,8 +123,11 @@ export function newField(
   };
   if (isV2Config(config)) {
     if (options.pageType) field.page_type = options.pageType;
-  } else {
-    field.page = options.page ?? Number(config.reference?.page ?? 1);
+  } else if (options.page != null) {
+    // v1 boxes are reference-frame; without a page pin the parser defaults the
+    // target to page 1, matching the inline workbench. Never reuse
+    // reference.page here: it is the frame page, not the output page.
+    field.page = options.page;
   }
   return field;
 }
