@@ -74,6 +74,14 @@ const fetchStub = async (url, opts = {}) => {
     events.piiScans.push(JSON.parse(opts.body));
     return { ok: true, json: async () => ({ ok: true, data: { page: 1, candidates: [] }, warnings: [] }) };
   }
+  if (url.startsWith('/api/manifest')) {
+    return { ok: true, json: async () => ([{
+      input: 'a.pdf', input_path: '/tmp/a.pdf', output: 'a.masked.pdf',
+      run_id: 'run-1',
+      fields: [{ name: 'broken', page: 2, status: 'page-not-present',
+        box_ref: [10, 20, 60, 40], box_target: null, box_source: [11, 21, 61, 41] }],
+    }]) };
+  }
   if (url.startsWith('/api/run/')) {
     return { ok: true, json: async () => ({ state: 'needs-review', out: '/tmp/out',
       run_dir: '/tmp/out/run-1', docs: [{ input: 'a.pdf', status: 'error', fields: 0,
@@ -161,6 +169,10 @@ const waitFor = async (fn, label) => {
   `);
   await window.eval('acceptPii()');
 
+  await window.eval('loadReview()');
+  await waitFor(() => window.document.getElementById('reviewtable').textContent.includes('broken'), 'review rows');
+  const reviewHtml = window.document.getElementById('reviewtable').innerHTML;
+
   window.eval('state.job = "job-1"');
   await window.eval('pollRun()');
   const poll = {
@@ -171,7 +183,7 @@ const waitFor = async (fn, label) => {
   };
 
   console.log(JSON.stringify({ payload, accepts: events.accepts, dirtyAccepts, toast, poll,
-    piiScans: events.piiScans, acceptPayloads: events.acceptPayloads,
+    piiScans: events.piiScans, acceptPayloads: events.acceptPayloads, reviewHtml,
     reviewKey: window.eval('reviewKey("out", {input: "a.pdf"}, {page: 2, name: "holder"})') }));
   window.close();
 })().catch((err) => {
@@ -286,6 +298,16 @@ def test_inline_pii_accept_groups_candidates_by_config(tmp_path: Path) -> None:
         "/tmp/a.yaml",
         "/tmp/b.yaml",
     }
+
+
+def test_inline_review_skips_the_target_crop_without_a_target_box(
+    tmp_path: Path,
+) -> None:
+    result = _run_harness(tmp_path)
+    html = result["reviewHtml"]
+
+    assert "no target box" in html
+    assert html.count("<img") == 1
 
 
 def test_inline_poll_stops_on_needs_review(tmp_path: Path) -> None:

@@ -663,16 +663,25 @@ async function loadReview() {
     let html = '<thead><tr><th>ok</th><th>doc</th><th>field</th><th>before</th><th>after</th><th>old → new</th></tr></thead><tbody>';
     reviewRecords.forEach(rec => {
       (rec.fields || []).forEach(f => {
-        const box = (f.box_target || f.box_ref || []).join(',');
-        const sourceBox = (f.box_source || f.box_target || f.box_ref || []).join(',');
-        const before = `/api/crop?pdf=${enc(rec.input_path || '')}&page=${f.page}&box=${sourceBox}&dpi=200&pad=4`;
-        const after = `/api/crop?pdf=${enc(out + '/' + rec.output)}&page=${f.page}&box=${box}&dpi=200&pad=4`;
+        // Never fall back to a reference/source box for the output crop: a
+        // failed field has no target-frame box and the output page may not
+        // even exist. Mirror the SPA's target-only lookup.
+        const targetBox = Array.isArray(f.box_target) && f.box_target.length === 4 ? f.box_target : null;
+        const sourceBox = [f.box_source, f.box_ref, f.box_target, f.box].find(b => Array.isArray(b) && b.length === 4) || null;
+        const before = sourceBox ? `/api/crop?pdf=${enc(rec.input_path || '')}&page=${f.page}&box=${sourceBox.join(',')}&dpi=200&pad=4` : '';
+        const after = targetBox ? `/api/crop?pdf=${enc(out + '/' + rec.output)}&page=${f.page}&box=${targetBox.join(',')}&dpi=200&pad=4` : '';
         const key = reviewKey(out, rec, f);
         const fieldJson = escHtml(JSON.stringify(f));
+        const beforeCell = before
+          ? `<img src="${escHtml(before)}" data-field="${fieldJson}" onclick="showLightbox(this.src,JSON.parse(this.dataset.field))">`
+          : '<span class="hint">no source box</span>';
+        const afterCell = after
+          ? `<img src="${escHtml(after)}" data-field="${fieldJson}" onclick="showLightbox(this.src,JSON.parse(this.dataset.field))">`
+          : '<span class="hint">no target box</span>';
         html += `<tr data-key="${escHtml(key)}"><td><input type="checkbox" ${isReviewed(key)?'checked':''} onchange="setReviewed(this.closest('tr').dataset.key,this.checked)"></td>` +
           `<td>${escHtml(rec.input)}</td><td>${escHtml(f.name)}</td>` +
-          `<td><img src="${escHtml(before)}" data-field="${fieldJson}" onclick="showLightbox(this.src,JSON.parse(this.dataset.field))"></td>` +
-          `<td><img src="${escHtml(after)}" data-field="${fieldJson}" onclick="showLightbox(this.src,JSON.parse(this.dataset.field))"></td>` +
+          `<td>${beforeCell}</td>` +
+          `<td>${afterCell}</td>` +
           `<td>${escHtml(f.old_text || '')} → ${escHtml(f.new_text || '')}</td></tr>`;
       });
     });
