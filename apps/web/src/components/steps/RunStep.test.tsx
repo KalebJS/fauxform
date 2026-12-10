@@ -100,6 +100,9 @@ describe("RunStep", () => {
         inputs: ["/tmp/in.pdf"],
         seed: 1,
         out: "./out",
+        allow_unrecognized: false,
+        require_registration: false,
+        require_page_types: false,
       }),
     );
 
