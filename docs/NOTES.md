@@ -80,6 +80,17 @@ Filled blocks (stickers/stamps) have no glyph structure, so `_FILLED_INK_COVERAG
 the `0.62 × box height` fallback. `tests/test_raster_font_size.py` covers the scan,
 registered/deskewed and direct tick/baseline cases.
 
+**Text pages replace characters, not spans.** A text-page field selects the characters whose
+glyph centres are inside its box, redacts only those glyphs with a tight baseline-anchored rect,
+and re-inserts at the first glyph origin using the majority span's size, font and colour. PyMuPDF's
+`get_textbox` and clip queries are intersection-based, so a label whose descenders touch the value
+box (the I-9 labels do by 0.1–0.5 pt) used to enter `old_text`; the fallback then redacted the
+whole label span and painted the replacement using the `0.62 × box height` estimate, which is
+about 20% too large for a 10 pt line. The character path keeps the label and the original type
+scale, including values split across fonts or comb cells. A genuine fallback now receives the
+original span size and baseline, and width fitting shrinks by at most 10%. Covered by
+`tests/test_text_char_replacement.py`.
+
 ## Preprocessing (measured)
 
 - **Composition order** is rotate → perspective → crop → deskew.

@@ -209,6 +209,7 @@ def _insert_patch_image(
     text: str,
     dpi: int,
     font_size_pt: float | None,
+    baseline_pt: float | None = None,
 ) -> None:
     patch = _raster_box_patch(
         page,
@@ -216,6 +217,7 @@ def _insert_patch_image(
         text,
         dpi=dpi,
         font_size_pt=font_size_pt,
+        baseline_pt=baseline_pt,
     )
     patch = _patch_for_text_frame(page, patch)
     bio = io.BytesIO()
@@ -229,6 +231,7 @@ def _raster_inpaint_and_draw(
     text: str,
     dpi: int = 300,
     font_size_pt: float | None = None,
+    baseline_pt: float | None = None,
 ) -> np.ndarray:
     """Apply ink-mask inpaint and draw replacement text on a full-page RGB image."""
     if page_img is None or page_img.size == 0:
@@ -294,12 +297,25 @@ def _raster_inpaint_and_draw(
             # Helvetica/Arial cap height ≈ 0.72 em.
             font_px = h_ink / 0.72
         font_size = max(8, int(round(font_px)))
+        original_size = font_size
+        max_width_px = pt_to_px(box_pt[2] - box_pt[0], dpi) - 2
         font = _pil_font(font_size)
+        if max_width_px > 0:
+            text_width = draw.textlength(text, font=font)
+            if text_width > max_width_px:
+                fitted = int(round(font_size * max_width_px / text_width))
+                # Keep the original type scale within 10%; an overhang is
+                # preferable to a visibly smaller replacement.
+                font_size = max(6, int(round(0.9 * original_size)), fitted)
+                font = _pil_font(font_size)
         x = pt_to_px(box_pt[0], dpi)
-        # Place the text so its glyph bounding-box bottom sits at the
-        # measured original ink bottom, accounting for descenders.
-        bbox = draw.textbbox((0, 0), text, font=font, anchor="ls")
-        y = ink_bottom_px - bbox[3]
+        if baseline_pt is not None:
+            y = pt_to_px(baseline_pt, dpi)
+        else:
+            # Place the text so its glyph bounding-box bottom sits at the
+            # measured original ink bottom, accounting for descenders.
+            bbox = draw.textbbox((0, 0), text, font=font, anchor="ls")
+            y = ink_bottom_px - bbox[3]
         draw.text((x, y), text, fill=(0, 0, 0), font=font, anchor="ls")
         img = np.array(pil)
 
@@ -373,6 +389,7 @@ def _raster_box_patch(
     text: str,
     dpi: int = 300,
     font_size_pt: float | None = None,
+    baseline_pt: float | None = None,
 ) -> Image.Image:
     """Render only ``box``, erase existing ink, draw ``text``, and return a PIL image."""
     rect = pymupdf.Rect(box) & page.rect
@@ -400,12 +417,14 @@ def _raster_box_patch(
         float(rect.x1 - expanded.x0),
         float(rect.y1 - expanded.y0),
     ]
+    local_baseline = baseline_pt - expanded.y0 if baseline_pt is not None else None
     patch = _raster_inpaint_and_draw(
         patch,
         local_box,
         text,
         dpi=dpi,
         font_size_pt=font_size_pt,
+        baseline_pt=local_baseline,
     )
     cx0 = max(0, int(round(pt_to_px(local_box[0], dpi))))
     cy0 = max(0, int(round(pt_to_px(local_box[1], dpi))))

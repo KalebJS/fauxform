@@ -370,9 +370,9 @@ Getting a template right is iterative:
 - **Local only.** The API is a single-user loopback tool; keep the loopback
   bind and do not expose it.
 - **The SPA needs Vite.** The built bundle is not served by FastAPI.
-- **Text pages are never flattened.** Redaction removes spans with
-  `fill=False` and re-inserts at the original baseline, so form rules survive.
-  Text pages are also not deskewed; that would require rasterization.
+- **Text pages are never flattened.** Redaction removes the selected characters
+  with `fill=False` and re-inserts at the first glyph's baseline, so form rules
+  survive. Text pages are also not deskewed; that would require rasterization.
 - **The output is sanitized.** Metadata/XMP, embedded files, widgets and
   non-link annotations are removed. The result is not an interactive form;
   link annotations and page labels survive.
@@ -383,9 +383,9 @@ Getting a template right is iterative:
 - **Repeated page types share values.** fields on a repeated page type reuse
   one generated value per document; add per-page field definitions when a page
   needs a different value.
-- **PII masking replaces the enclosing text span.** A value embedded in a
-  larger sentence can take surrounding text with it; review the candidate crop
-  before accepting.
+- **PII masking replaces only the characters inside the field box.** A value
+  embedded in a larger sentence leaves the surrounding text; review the
+  candidate crop before accepting.
 - **Out-of-page boxes fail verification** instead of silently doing nothing.
 - **Page policy is strict by default.** Unmatched pages fail when fields are
   configured; absent page types warn unless `--require-page-types` is set,

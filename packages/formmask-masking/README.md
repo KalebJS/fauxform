@@ -2,8 +2,9 @@
 
 The masking engine. It chooses between two paths per page:
 
-- **Text layer**: redact spans with `fill=False`, then re-insert replacement
-  text at the original baseline, size, colour and closest built-in font.
+- **Text layer**: redact the selected characters with `fill=False`, then
+  re-insert replacement text at the first glyph origin using the original
+  baseline, size, colour and closest built-in font.
 - **Image only**: 300 dpi ink-mask inpaint before drawing replacement text.
 
 Region fields use rule-aware banded redaction; optional signatures are
@@ -15,8 +16,8 @@ hybrid pages), plus pixel changes outside field boxes on every page.
 
 Module map: `engine.py` owns the public facade (`mask_page`, `mask_document`,
 `resolve_field_box`), `field_ops.py` owns per-field masking, `text_layer.py`
-owns span lookup/redaction and rule bands, `raster_layer.py` owns raster patch
-rendering, verification lives in `verify.py`, `sanitize.py` owns
+owns character selection/redaction and rule bands, `raster_layer.py` owns
+raster patch rendering, verification lives in `verify.py`, `sanitize.py` owns
 metadata/annotation cleanup and leak checks, `models.py` holds the page/job
 dataclasses, and `geometry.py` holds the small box/text-frame helpers shared by
 masking and verification.

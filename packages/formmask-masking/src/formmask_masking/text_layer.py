@@ -1,14 +1,26 @@
-"""Text-layer masking: span lookup, redaction and rule-aware bands."""
+"""Text-layer masking: character selection, redaction and rule-aware bands."""
 
 from __future__ import annotations
 
 import io
 import math
+from dataclasses import dataclass
 from typing import Any
 
 import pymupdf
 
 from formmask_masking.raster_layer import _patch_for_text_frame, _raster_box_patch
+
+
+@dataclass(frozen=True)
+class ValueChar:
+    """One extracted character and the span style it belongs to."""
+
+    text: str
+    bbox: tuple[float, float, float, float]
+    origin: tuple[float, float]
+    span: dict[str, Any]
+    line_dir: tuple[float, float]
 
 
 def map_font(font_name: str) -> str:
@@ -42,43 +54,86 @@ def rgb_from_int(color: int) -> tuple[float, float, float]:
     return (r, g, b)
 
 
-def _span_matches_box(span: dict[str, Any], box: list[float], pad: float = 5.0) -> bool:
-    """Return ``True`` when a span intersects ``box`` within a loose tolerance."""
-    sx0, sy0, sx1, sy1 = span["bbox"]
-    bx0, by0, bx1, by1 = box
-    return not (
-        sx1 < bx0 - pad
-        or sx0 > bx1 + pad
-        or sy1 < by0 - pad
-        or sy0 > by1 + pad
-    )
+def _chars_in_box(page: pymupdf.Page, box: list[float]) -> list[ValueChar]:
+    """Return characters whose glyph centre lies inside ``box``.
 
-
-def _find_spans(
-    page: pymupdf.Page,
-    text: str,
-    box: list[float] | None = None,
-) -> list[dict[str, Any]]:
-    """Return every span containing ``text``, optionally limited to ``box``.
-
-    The line direction is copied onto each result under ``_line_dir`` so text
-    replacement can preserve rotated writing direction.
+    A field box may graze a label row by a fraction of a point.  PyMuPDF's
+    ``get_textbox`` and clip queries are intersection-based and return the
+    whole intersecting span/word, which pulls label text into the value.  A
+    centre test keeps only the glyphs belonging to the field while still
+    supporting values split across spans, font changes or comb cells.
     """
-    if not text:
+    rect = pymupdf.Rect(box)
+    if rect.is_empty or rect.width <= 0 or rect.height <= 0:
         return []
-    found: list[dict[str, Any]] = []
-    for block in page.get_text("dict")["blocks"]:
+    chars: list[ValueChar] = []
+    for block in page.get_text("rawdict", clip=rect)["blocks"]:
         for line in block.get("lines", []):
-            line_dir = tuple(line.get("dir") or (1.0, 0.0))
+            line_dir = tuple(float(value) for value in (line.get("dir") or (1.0, 0.0)))
             for span in line.get("spans", []):
-                if text not in span.get("text", ""):
-                    continue
-                if box is not None and not _span_matches_box(span, box):
-                    continue
-                candidate = dict(span)
-                candidate["_line_dir"] = line_dir
-                found.append(candidate)
-    return found
+                for char in span.get("chars", []):
+                    text = str(char.get("c") or "")
+                    if not text or text in ("\n", "\r"):
+                        continue
+                    bbox = char.get("bbox")
+                    origin = char.get("origin")
+                    if not bbox or len(bbox) != 4 or not origin or len(origin) != 2:
+                        continue
+                    x0, y0, x1, y1 = (float(value) for value in bbox)
+                    cx = (x0 + x1) / 2.0
+                    cy = (y0 + y1) / 2.0
+                    if not (
+                        rect.x0 - 0.01 <= cx <= rect.x1 + 0.01
+                        and rect.y0 - 0.01 <= cy <= rect.y1 + 0.01
+                    ):
+                        continue
+                    chars.append(
+                        ValueChar(
+                            text=text,
+                            bbox=(x0, y0, x1, y1),
+                            origin=(float(origin[0]), float(origin[1])),
+                            span=span,
+                            line_dir=line_dir,  # type: ignore[arg-type]
+                        )
+                    )
+    return chars
+
+
+def _chars_text(chars: list[ValueChar]) -> str:
+    """Return the selected characters in extraction order."""
+    return "".join(char.text for char in chars)
+
+
+def _primary_span(
+    chars: list[ValueChar],
+) -> tuple[dict[str, Any], tuple[float, float]] | None:
+    """Return the span style shared by the most selected characters."""
+    counts: dict[int, tuple[int, int, dict[str, Any], tuple[float, float]]] = {}
+    for index, char in enumerate(chars):
+        key = id(char.span)
+        if key in counts:
+            count, first, span, line_dir = counts[key]
+            counts[key] = (count + 1, first, span, line_dir)
+        else:
+            counts[key] = (1, index, char.span, char.line_dir)
+    if not counts:
+        return None
+    _, _, span, line_dir = max(counts.values(), key=lambda item: (item[0], -item[1]))
+    return span, line_dir
+
+
+def _span_font_size(chars: list[ValueChar]) -> float | None:
+    """Return the primary span's font size in points, when valid."""
+    primary = _primary_span(chars)
+    if primary is None:
+        return None
+    try:
+        size = float(primary[0].get("size") or 0.0)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(size) or size <= 0.0:
+        return None
+    return size
 
 
 def _redact_spans_in_box(
@@ -131,47 +186,120 @@ def _line_rotation(line_dir: tuple[float, float]) -> tuple[int, float | None]:
     return 0, angle
 
 
-def _mask_text_path(
-    page: pymupdf.Page,
+def _char_redact_rect(char: ValueChar) -> pymupdf.Rect:
+    """Return a redaction rect tight enough not to clip a neighbouring line.
+
+    PyMuPDF's char bbox is the full ascender-to-descender line box, not the
+    glyph ink.  Redacting that box can erase a label whose descenders touch
+    the value's line height.  For horizontal text, keep the glyph's horizontal
+    extent but bound the vertical extent around the baseline.
+    """
+    x0, y0, x1, y1 = char.bbox
+    bbox = pymupdf.Rect(x0, y0, x1, y1)
+    if abs(char.line_dir[1]) > 0.15:
+        return bbox
+    try:
+        size = float(char.span.get("size") or 0.0)
+    except (TypeError, ValueError):
+        return bbox
+    if not math.isfinite(size) or size <= 0.0:
+        return bbox
+    top = max(y0, char.origin[1] - 0.75 * size)
+    bottom = min(y1, char.origin[1] + 0.30 * size)
+    if bottom <= top:
+        return bbox
+    return pymupdf.Rect(x0, top, x1, bottom)
+
+
+def _redact_chars(page: pymupdf.Page, chars: list[ValueChar]) -> bool:
+    """Redact only the selected glyphs; never whole adjacent spans."""
+    found = False
+    for char in chars:
+        if not char.text.strip():
+            continue
+        page.add_redact_annot(_char_redact_rect(char), fill=False)
+        found = True
+    if found:
+        page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_PIXELS)
+    return found
+
+
+def _max_width_for_dir(
     box: list[float],
-    old_text: str,
+    origin: tuple[float, float],
+    line_dir: tuple[float, float],
+) -> float:
+    """Return the usable width from ``origin`` along the text direction."""
+    dx, dy = line_dir
+    if abs(dy) <= 0.15:
+        return max(1.0, float(box[2]) - float(origin[0]))
+    if abs(dx) <= 0.15:
+        return max(1.0, float(box[3]) - float(origin[1]))
+    return max(1.0, max(float(box[2]) - float(box[0]), float(box[3]) - float(box[1])))
+
+
+def _mask_chars(
+    page: pymupdf.Page,
+    chars: list[ValueChar],
     new_text: str,
+    box: list[float],
     render_mode: int = 0,
 ) -> bool:
-    candidates = _find_spans(page, old_text, box)
-    if not candidates:
+    """Redact ``chars`` and insert ``new_text`` at the first glyph origin.
+
+    Style comes from the span covering the most selected characters, so a
+    value split across fonts keeps the majority size/colour.  Text that would
+    overflow the field box is shrunk by at most 10%.
+    """
+    if not chars:
         return False
-    old_stripped = old_text.strip()
-    primary = next(
-        (
-            span
-            for span in candidates
-            if str(span.get("text", "")).strip() == old_stripped
-        ),
-        candidates[0],
-    )
-    for span in candidates:
-        page.add_redact_annot(pymupdf.Rect(span["bbox"]), fill=False)
-    page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_PIXELS)
+    primary = _primary_span(chars)
+    if primary is None:
+        return False
+    span, line_dir = primary
+    _redact_chars(page, chars)
     if not new_text:
         return True
+
+    font_name = map_font(str(span.get("font") or ""))
+    try:
+        font_size = float(span.get("size") or 0.0)
+    except (TypeError, ValueError):
+        font_size = 0.0
+    if not math.isfinite(font_size) or font_size <= 0.0:
+        font_size = 10.0
+
+    origin = chars[0].origin
+    max_width = _max_width_for_dir(box, origin, line_dir)
+    try:
+        length = float(
+            pymupdf.get_text_length(new_text, fontname=font_name, fontsize=font_size)
+        )
+    except Exception:  # noqa: BLE001 - unknown font metrics should not abort masking
+        length = 0.0
+    if length > max_width > 0.0:
+        fitted = font_size * max_width / length
+        # Do not shrink far below the original size; a readable overhang is
+        # better than changing the form's apparent type scale.
+        minimum = min(font_size, max(4.0, 0.9 * font_size))
+        font_size = max(minimum, fitted)
+
     options: dict[str, Any] = {
-        "fontname": map_font(primary["font"]),
-        "fontsize": primary["size"],
-        "color": rgb_from_int(primary["color"]),
+        "fontname": font_name,
+        "fontsize": font_size,
+        "color": rgb_from_int(int(span.get("color") or 0)),
         "render_mode": render_mode,
     }
-    rotate, morph_angle = _line_rotation(
-        tuple(primary.get("_line_dir") or (1.0, 0.0))
-    )
+    rotate, morph_angle = _line_rotation(line_dir)
+    point = pymupdf.Point(origin)
     if morph_angle is None:
         options["rotate"] = rotate
     else:
-        options["morph"] = (
-            pymupdf.Point(primary["origin"]),
-            pymupdf.Matrix(morph_angle),
-        )
-    page.insert_text(primary["origin"], new_text, **options)
+        options["morph"] = (point, pymupdf.Matrix(morph_angle))
+    try:
+        page.insert_text(point, new_text, **options)
+    except Exception:  # noqa: BLE001 - caller falls back to a raster patch
+        return False
     return True
 
 

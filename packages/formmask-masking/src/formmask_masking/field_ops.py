@@ -33,9 +33,12 @@ from formmask_masking.raster_layer import (
     _signature_png,
 )
 from formmask_masking.text_layer import (
-    _mask_text_path,
+    ValueChar,
+    _chars_in_box,
+    _chars_text,
+    _mask_chars,
     _redact_region_bands,
-    _redact_spans_in_box,
+    _span_font_size,
 )
 
 
@@ -70,6 +73,26 @@ def _remove_widgets_in_box(page: pymupdf.Page, box: list[float]) -> list[dict[st
         values.append({"name": name, "value": value})
         page.delete_widget(widget)
     return values
+
+
+def _fallback_font_size(field: FieldConfig, chars: list[ValueChar]) -> float | None:
+    """Use the configured override, else the original span size."""
+    if field.font_size_pt is not None:
+        return float(field.font_size_pt)
+    return _span_font_size(chars)
+
+
+def _display_baseline(page: pymupdf.Page, chars: list[ValueChar]) -> float | None:
+    """Return the first selected glyph's baseline in the displayed frame."""
+    if not chars:
+        return None
+    origin = pymupdf.Point(chars[0].origin) * page.rotation_matrix
+    return float(origin.y)
+
+
+def _fallback_warning(field_name: str, chars: list[ValueChar]) -> str:
+    reason = "no extractable text in box" if not chars else "text insertion failed"
+    return f"field {field_name} fell back to raster patch on text page ({reason})"
 
 
 def process_field(
@@ -107,32 +130,41 @@ def process_field(
         row["status"] = "outside-page"
         return row, page_img
 
-    old_text = page.get_textbox(pymupdf.Rect(box)).strip()
+    text_box = _display_box_to_text_frame(page, box)
+    chars = _chars_in_box(page, text_box) if page_has_text_layer(page) else []
+    old_text = _chars_text(chars).strip()
     value = generate_value(field.name, field.generator, cache, old_text=old_text)
+    font_size_pt = _fallback_font_size(field, chars)
     status = "unknown"
     visible_patch = True
 
     if field.kind == "blank":
-        ok = False
-        if page_has_text_layer(page) and old_text:
-            ok = _mask_text_path(page, box, old_text, "")
-            status = "erased" if ok else "erased-raster"
-        if not ok or not page_has_text_layer(page):
-            page_img = _raster_inpaint_and_draw(page_img, box, "", dpi=dpi, font_size_pt=field.font_size_pt)
+        ok = _mask_chars(page, chars, "", box=text_box)
+        if ok:
+            status = "erased"
+        else:
+            page_img = _raster_inpaint_and_draw(
+                page_img,
+                box,
+                "",
+                dpi=dpi,
+                font_size_pt=font_size_pt,
+            )
             status = "erased-raster"
         new_text = ""
     elif field.kind == "text":
-        if page_has_text_layer(page) and old_text:
-            ok = _mask_text_path(page, box, old_text, value)
-            if ok:
-                status = "replaced"
-                new_text = value
-            else:
-                page_img = _raster_inpaint_and_draw(page_img, box, value, dpi=dpi, font_size_pt=field.font_size_pt)
-                status = "replaced-raster"
-                new_text = value
+        ok = _mask_chars(page, chars, value, box=text_box)
+        if ok:
+            status = "replaced"
+            new_text = value
         else:
-            page_img = _raster_inpaint_and_draw(page_img, box, value, dpi=dpi, font_size_pt=field.font_size_pt)
+            page_img = _raster_inpaint_and_draw(
+                page_img,
+                box,
+                value,
+                dpi=dpi,
+                font_size_pt=font_size_pt,
+            )
             status = "replaced-raster"
             new_text = value
     elif field.kind == "region":
@@ -218,34 +250,34 @@ def process_field_text_layer(
         row["status"] = "outside-page"
         return row
 
-    old_text = page.get_textbox(pymupdf.Rect(text_box)).strip()
+    chars = _chars_in_box(page, text_box)
+    old_text = _chars_text(chars).strip()
     widget_values = _remove_widgets_in_box(page, text_box)
     value = generate_value(field.name, field.generator, cache, old_text=old_text)
+    font_size_pt = _fallback_font_size(field, chars)
+    baseline_pt = _display_baseline(page, chars)
     status = "unknown"
     new_text = ""
     raster_fallback = False
     visible_patch = False
 
     if field.kind == "text":
-        ok = False
-        if old_text:
-            ok = _mask_text_path(
-                page,
-                text_box,
-                old_text,
-                value,
-                render_mode=3 if image_backed else 0,
-            )
+        ok = _mask_chars(
+            page,
+            chars,
+            value,
+            box=text_box,
+            render_mode=3 if image_backed else 0,
+        )
         if image_backed:
-            if old_text and not ok:
-                _redact_spans_in_box(page, text_box)
             _insert_patch_image(
                 page,
                 display_box,
                 text_box,
                 value,
                 dpi=dpi,
-                font_size_pt=field.font_size_pt,
+                font_size_pt=font_size_pt,
+                baseline_pt=baseline_pt,
             )
             status = "replaced-raster"
             new_text = value
@@ -255,27 +287,22 @@ def process_field_text_layer(
             status = "replaced"
             new_text = value
         else:
-            if old_text:
-                _redact_spans_in_box(page, text_box)
             _insert_patch_image(
                 page,
                 display_box,
                 text_box,
                 value,
                 dpi=dpi,
-                font_size_pt=field.font_size_pt,
+                font_size_pt=font_size_pt,
+                baseline_pt=baseline_pt,
             )
             status = "replaced-raster"
             new_text = value
             raster_fallback = True
             visible_patch = True
-            warnings.append(f"field {field.name} fell back to raster patch on text page")
+            warnings.append(_fallback_warning(field.name, chars))
     elif field.kind == "blank":
-        ok = False
-        if old_text:
-            ok = _mask_text_path(page, text_box, old_text, "")
-        if not ok:
-            ok = _redact_spans_in_box(page, text_box)
+        ok = _mask_chars(page, chars, "", box=text_box)
         if image_backed:
             _insert_patch_image(
                 page,
@@ -283,7 +310,8 @@ def process_field_text_layer(
                 text_box,
                 "",
                 dpi=dpi,
-                font_size_pt=field.font_size_pt,
+                font_size_pt=font_size_pt,
+                baseline_pt=baseline_pt,
             )
             status = "erased-raster"
             new_text = ""
@@ -299,13 +327,14 @@ def process_field_text_layer(
                 text_box,
                 "",
                 dpi=dpi,
-                font_size_pt=field.font_size_pt,
+                font_size_pt=font_size_pt,
+                baseline_pt=baseline_pt,
             )
             status = "erased-raster"
             new_text = ""
             raster_fallback = True
             visible_patch = True
-            warnings.append(f"field {field.name} fell back to raster patch on text page")
+            warnings.append(_fallback_warning(field.name, chars))
     elif field.kind == "region":
         _redact_region_bands(
             page,
@@ -329,8 +358,7 @@ def process_field_text_layer(
     elif field.kind == "overlay_image":
         image_path = Path(field.generator.get("image", ""))
         if image_path.exists():
-            if old_text:
-                _redact_spans_in_box(page, text_box)
+            _mask_chars(page, chars, "", box=text_box)
             if image_backed:
                 _insert_patch_image(
                     page,
@@ -338,7 +366,8 @@ def process_field_text_layer(
                     text_box,
                     "",
                     dpi=dpi,
-                    font_size_pt=field.font_size_pt,
+                    font_size_pt=font_size_pt,
+                    baseline_pt=baseline_pt,
                 )
                 visible_patch = True
             page.insert_image(
