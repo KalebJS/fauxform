@@ -353,8 +353,13 @@ export function PageCanvas({
 
   const onPointerCancel = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
+    const drag = dragRef.current;
     if (canvas?.hasPointerCapture(event.pointerId)) {
       canvas.releasePointerCapture(event.pointerId);
+    }
+    if (drag && drag.mode !== "new") {
+      // A move/resize already applied to the field; put it back on cancel.
+      onUpdate(drag.index, [...drag.original] as Box);
     }
     cancelledRef.current = true;
     dragRef.current = null;
