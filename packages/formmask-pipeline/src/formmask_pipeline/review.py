@@ -25,19 +25,27 @@ def _attr(value: Any) -> str:
     return html.escape(str(value), quote=True)
 
 
-def _crop_pdf_page(pdf_path: Path, page_index: int, box: list[float], dpi: int = 200) -> bytes:
+def _crop_pdf_page(
+    pdf_path: Path, page_index: int, box: list[float], dpi: int = 200
+) -> bytes | None:
     doc = pymupdf.open(str(pdf_path))
-    page = doc[page_index]
-    # Increase the crop box slightly for context.
-    x0, y0, x1, y1 = box
-    pad = 8
-    rect = pymupdf.Rect(x0 - pad, y0 - pad, x1 + pad, y1 + pad)
-    clip = rect & page.rect
-    pix = page.get_pixmap(clip=clip, dpi=dpi)
-    bio = io.BytesIO()
-    Image.frombytes("RGB", [pix.width, pix.height], pix.samples).save(bio, format="PNG")
-    doc.close()
-    return bio.getvalue()
+    try:
+        if page_index < 0 or page_index >= doc.page_count:
+            return None
+        page = doc[page_index]
+        # Increase the crop box slightly for context.
+        x0, y0, x1, y1 = box
+        pad = 8
+        rect = pymupdf.Rect(x0 - pad, y0 - pad, x1 + pad, y1 + pad)
+        clip = rect & page.rect
+        pix = page.get_pixmap(clip=clip, dpi=dpi)
+        bio = io.BytesIO()
+        Image.frombytes("RGB", [pix.width, pix.height], pix.samples).save(
+            bio, format="PNG"
+        )
+        return bio.getvalue()
+    finally:
+        doc.close()
 
 
 def generate_review(out_dir: Path, input_dir: Path | None = None) -> Path:
@@ -47,6 +55,7 @@ def generate_review(out_dir: Path, input_dir: Path | None = None) -> Path:
     records = read_manifest(manifest_path)
 
     rows: list[str] = []
+    skipped: list[str] = []
     for rec in records:
         input_name = rec["input"]
         output_name = rec["output"]
@@ -69,7 +78,19 @@ def generate_review(out_dir: Path, input_dir: Path | None = None) -> Path:
             in_pdf = out_pdf
         fields = rec.get("fields", [])
         for fld in fields:
-            page_index = fld.get("page", 1) - 1
+            try:
+                page_number = int(fld.get("page", 1))
+            except (TypeError, ValueError):
+                skipped.append(
+                    f"{fld.get('name', '?')}: invalid field page {fld.get('page')!r}"
+                )
+                continue
+            page_index = page_number - 1
+            if page_index < 0:
+                skipped.append(
+                    f"{fld.get('name', '?')}: field page {page_number} is out of range"
+                )
+                continue
             box_target = fld.get("box_target", fld.get("box_ref", []))
             box_source = fld.get("box_source", box_target)
             if not isinstance(box_target, (list, tuple)) or len(box_target) != 4:
@@ -78,6 +99,12 @@ def generate_review(out_dir: Path, input_dir: Path | None = None) -> Path:
                 box_source = box_target
             before = _crop_pdf_page(in_pdf, page_index, box_source, dpi=200)
             after = _crop_pdf_page(out_pdf, page_index, box_target, dpi=200)
+            if before is None or after is None:
+                skipped.append(
+                    f"{fld.get('name', '?')}: page {page_number} is outside the "
+                    "PDF page range"
+                )
+                continue
             b64_before = base64.b64encode(before).decode("ascii")
             b64_after = base64.b64encode(after).decode("ascii")
             display_fld = dict(fld)
@@ -94,6 +121,14 @@ def generate_review(out_dir: Path, input_dir: Path | None = None) -> Path:
                 <td><details><summary>manifest</summary><pre>{_esc(json.dumps(display_fld, indent=2, ensure_ascii=False))}</pre></details></td>
                 </tr>"""
             )
+
+    skipped_html = ""
+    if skipped:
+        items = "".join(f"<li>{_esc(message)}</li>" for message in skipped)
+        skipped_html = (
+            f'<div id="skipped"><strong>Skipped {len(skipped)} field(s) with '
+            f"invalid page bounds:</strong><ul>{items}</ul></div>"
+        )
 
     html = f"""<!doctype html>
 <html>
@@ -115,6 +150,8 @@ def generate_review(out_dir: Path, input_dir: Path | None = None) -> Path:
   .col-after {{ width: 33%; }}
   .col-manifest {{ width: auto; }}
   th:nth-child(3) {{ width: 140px; }}
+  #skipped {{ margin: 10px 0; padding: 8px 12px; border: 1px solid #c62828;
+             background: #ffebee; color: #8e0000; }}
 </style>
 </head>
 <body>
@@ -123,6 +160,7 @@ def generate_review(out_dir: Path, input_dir: Path | None = None) -> Path:
   <label><input type="checkbox" id="hideTicked"> hide ticked</label>
   <span id="counter"></span>
 </div>
+{skipped_html}
 <table>
 <colgroup>
   <col class="col-ok">
