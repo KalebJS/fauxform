@@ -782,7 +782,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_eval.set_defaults(func=cmd_eval)
 
-    p_serve = sub.add_parser("serve", help="run annotator web UI")
+    p_serve = sub.add_parser("serve", help="run the local API server")
     p_serve.add_argument("--config")
     p_serve.add_argument("--port", type=int, default=8765)
     p_serve.set_defaults(func=cmd_serve)

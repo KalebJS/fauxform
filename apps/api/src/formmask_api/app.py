@@ -160,11 +160,12 @@ def create_app(config_path: Path | None = None) -> FastAPI:
     app.state.config_path = config_path
     app.state.jobs: dict[str, Job] = {}
 
-    # The alpha React dev server runs on Vite's default port. The API still
-    # binds 127.0.0.1 only; these origins are local development conveniences.
+    # The alpha React dev server normally runs on Vite's default port, but it
+    # falls back to 5174+ when 5173 is taken, so allow any loopback port rather
+    # than one fixed origin. The API still binds 127.0.0.1 only.
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+        allow_origin_regex=r"http://(localhost|127\.0\.0\.1):\d+",
         allow_methods=["*"],
         allow_headers=["*"],
     )
@@ -179,7 +180,7 @@ def create_app(config_path: Path | None = None) -> FastAPI:
         return {
             "ok": True,
             "service": "formmask-api",
-            "ui": "run `npm --prefix apps/web run dev` for the alpha SPA",
+            "ui": "run `pnpm --dir apps/web run dev` for the alpha SPA",
         }
 
     @app.get("/api/pdfs")
