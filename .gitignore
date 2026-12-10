@@ -16,6 +16,10 @@ samples/*.pdf
 tmpcheck/
 out/
 
+# Syncthing temp and conflict files
+.syncthing.*.tmp
+*.sync-conflict-*
+
 # Future React app (apps/web)
 node_modules/
 apps/web/dist/
