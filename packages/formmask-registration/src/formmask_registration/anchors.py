@@ -111,6 +111,9 @@ def search_anchor(
     box_target_pt = [px_to_pt(v, dpi) for v in box_target_px]
 
     if max_val < min_anchor_score:
-        return box_target_pt, max_val, f"anchor score {max_val:.2f} below threshold"
+        # A low-confidence match must not be used as if it were located.  Return
+        # no box so callers mark the field anchor-missing and verification fails
+        # instead of silently masking the wrong region.
+        return None, max_val, f"anchor score {max_val:.2f} below threshold"
 
     return box_target_pt, max_val, None

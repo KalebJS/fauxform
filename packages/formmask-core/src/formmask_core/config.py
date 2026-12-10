@@ -249,6 +249,24 @@ class Config:
         return self.defaults.get(key, default)
 
 
+def _validate_defaults(defaults: dict[str, Any]) -> None:
+    if not isinstance(defaults, dict):
+        raise ValueError("defaults must be a mapping")
+    raw_score = defaults.get("min_anchor_score")
+    if raw_score is not None:
+        try:
+            score = float(raw_score)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                f"defaults.min_anchor_score must be numeric, got {raw_score!r}"
+            ) from exc
+        if not math.isfinite(score) or not 0.0 <= score <= 1.0:
+            raise ValueError(
+                "defaults.min_anchor_score must be between 0 and 1, "
+                f"got {raw_score!r}"
+            )
+
+
 def _parse_page_templates(reference: dict[str, Any]) -> list[PageTemplate]:
     pages = reference.get("pages")
     if isinstance(pages, dict) and pages:
@@ -488,6 +506,7 @@ def load_config(path: Path | str) -> Config:
 
     reference = raw.get("reference", {})
     defaults = raw.get("defaults", {})
+    _validate_defaults(defaults)
     version = int(raw.get("version", 1))
     page_templates = _parse_page_templates(reference)
     page_types = {template.page_type: template.reference_page for template in page_templates}
