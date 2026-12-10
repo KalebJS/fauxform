@@ -34,6 +34,9 @@ def test_index_returns_workbench_html() -> None:
         'id="tab-run"',
         'id="tab-review"',
         'id="runbtn"',
+        'id="allowunrecognized"',
+        'id="requireregistration"',
+        'id="requirepagetypes"',
         'id="reviewtable"',
     ):
         assert required in html

@@ -110,6 +110,26 @@ describe("RunStep", () => {
     await waitFor(() => expect(mockedCancel).toHaveBeenCalledWith("job-1"));
   });
 
+  it("forwards the verification policy choices", async () => {
+    mockedRun.mockResolvedValueOnce({ job_id: "job-3", out: "/tmp/out" });
+
+    render(<RunStep />);
+    fireEvent.click(screen.getByLabelText("Allow unrecognized pages"));
+    fireEvent.click(screen.getByLabelText("Require registration"));
+    fireEvent.click(screen.getByLabelText("Require page types"));
+    fireEvent.click(screen.getByRole("button", { name: /Test reference/ }));
+
+    await waitFor(() =>
+      expect(mockedRun).toHaveBeenCalledWith(
+        expect.objectContaining({
+          allow_unrecognized: true,
+          require_registration: true,
+          require_page_types: true,
+        }),
+      ),
+    );
+  });
+
   it("treats needs-review as finished and offers review results", async () => {
     queryState.jobState = "needs-review";
     mockedRun.mockResolvedValueOnce({ job_id: "job-2", out: "/tmp/out" });

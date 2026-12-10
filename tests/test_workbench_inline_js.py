@@ -46,7 +46,7 @@ const { JSDOM } = require('jsdom');
 
 const html = fs.readFileSync(process.argv[2], 'utf8');
 const config = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
-const events = { posts: [], accepts: 0, acceptPayloads: [], piiScans: [] };
+const events = { posts: [], accepts: 0, acceptPayloads: [], piiScans: [], runBodies: [] };
 let resolveSaved;
 const saved = new Promise((resolve) => { resolveSaved = resolve; });
 
@@ -81,6 +81,10 @@ const fetchStub = async (url, opts = {}) => {
       fields: [{ name: 'broken', page: 2, status: 'page-not-present',
         box_ref: [10, 20, 60, 40], box_target: null, box_source: [11, 21, 61, 41] }],
     }]) };
+  }
+  if (url === '/api/run' && method === 'POST') {
+    events.runBodies.push(JSON.parse(opts.body));
+    return { ok: true, json: async () => ({ job_id: 'job-run' }) };
   }
   if (url.startsWith('/api/run/')) {
     return { ok: true, json: async () => ({ state: 'needs-review', out: '/tmp/out',
@@ -135,6 +139,20 @@ const waitFor = async (fn, label) => {
   ]);
   await new Promise((resolve) => setTimeout(resolve, 50));
 
+  // The run form must forward the verification policy flags.
+  window.eval(`
+    const runLabel = document.createElement('label');
+    const runBox = document.createElement('input');
+    runBox.type = 'checkbox'; runBox.className = 'runfile';
+    runBox.value = encodeURIComponent('/tmp/in.pdf'); runBox.checked = true;
+    runLabel.appendChild(runBox);
+    document.getElementById('filelist').appendChild(runLabel);
+    document.getElementById('allowunrecognized').checked = true;
+    document.getElementById('requireregistration').checked = true;
+    document.getElementById('requirepagetypes').checked = true;
+  `);
+  await window.eval('startRun()');
+
   // Accept is refused while the config has unsaved edits.
   window.eval(`
     state.piiCandidates = [{page: 1, text: 'a@b.c', pii_type: 'email',
@@ -183,7 +201,8 @@ const waitFor = async (fn, label) => {
   };
 
   console.log(JSON.stringify({ payload, accepts: events.accepts, dirtyAccepts, toast, poll,
-    piiScans: events.piiScans, acceptPayloads: events.acceptPayloads, reviewHtml,
+    piiScans: events.piiScans, acceptPayloads: events.acceptPayloads,
+    runBodies: events.runBodies, reviewHtml,
     reviewKey: window.eval('reviewKey("out", {input: "a.pdf"}, {page: 2, name: "holder"})') }));
   window.close();
 })().catch((err) => {
@@ -273,6 +292,17 @@ def test_inline_accept_pii_refuses_dirty_config(tmp_path: Path) -> None:
 
     assert result["dirtyAccepts"] == 0
     assert "save or discard config changes before accepting PII" in result["toast"]
+
+
+def test_inline_run_forwards_the_verification_policy_flags(tmp_path: Path) -> None:
+    result = _run_harness(tmp_path)
+
+    assert len(result["runBodies"]) == 1
+    body = result["runBodies"][0]
+    assert body["inputs"] == ["/tmp/in.pdf"]
+    assert body["allow_unrecognized"] is True
+    assert body["require_registration"] is True
+    assert body["require_page_types"] is True
 
 
 def test_inline_pii_scan_uses_the_reference_frame(tmp_path: Path) -> None:
