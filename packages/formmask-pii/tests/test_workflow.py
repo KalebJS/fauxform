@@ -108,6 +108,28 @@ def test_v2_reference_scan_fans_out_by_page_type(tmp_path: Path) -> None:
     assert "page" not in row
 
 
+def test_reference_pages_shape_uses_v2_routing(tmp_path: Path) -> None:
+    path = _write_config(
+        tmp_path,
+        {
+            "version": 1,
+            "name": "mixed",
+            "reference": {
+                "pdf": "statement.pdf",
+                "page": 1,
+                "dpi": 150,
+                "pages": {"summary": 1, "transactions": 2},
+            },
+            "fields": [],
+        },
+    )
+    config = load_config(path)
+    row = candidate_to_field(_candidate(page=3), name="pii_account", config=config)
+
+    assert row["page_type"] == "transactions"
+    assert row["page"] == 3
+
+
 def test_v2_accept_keeps_equal_values_on_different_pages(tmp_path: Path) -> None:
     path = _v2(tmp_path)
     accepted, skipped = accept_candidates(

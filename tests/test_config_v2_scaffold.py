@@ -261,6 +261,29 @@ def test_default_crop_depends_on_config_version(tmp_path: Path) -> None:
     assert v2.preprocess.crop == "content"
 
 
+def test_reference_pages_normalizes_version_to_v2(tmp_path: Path) -> None:
+    config = load_config(
+        _write(
+            tmp_path,
+            {
+                "version": 1,
+                "name": "mixed",
+                "reference": {
+                    "pdf": "statement.pdf",
+                    "page": 1,
+                    "dpi": 150,
+                    "pages": {"summary": 1, "detail": 2},
+                },
+                "fields": [],
+            },
+        )
+    )
+
+    assert config.version == 2
+    assert config.reference_pages == {"summary": 1, "detail": 2}
+    assert config.preprocess.crop == "content"
+
+
 def _preprocess_config(
     tmp_path: Path,
     *,

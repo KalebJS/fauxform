@@ -522,6 +522,11 @@ def load_config(path: Path | str) -> Config:
     defaults = raw.get("defaults", {})
     _validate_defaults(defaults)
     version = int(raw.get("version", 1))
+    pages = reference.get("pages")
+    if isinstance(pages, dict) and pages:
+        # reference.pages is the v2 page-template shape.  Treat the config as
+        # v2 everywhere instead of mixing v2 templates with v1 crop/PII rules.
+        version = max(version, 2)
     page_templates = _parse_page_templates(reference)
     page_types = {template.page_type: template.reference_page for template in page_templates}
 
