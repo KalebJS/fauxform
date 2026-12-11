@@ -1,12 +1,13 @@
 # formmask pipeline architecture
 
-Status: **recognition landed**. `formmask run` executes `DocumentPipeline`:
+Status: **recognition and dynamic `redact_all` landed**. `formmask run` executes `DocumentPipeline`:
 per-page `PageTransform` (orientation, perspective, content crop, raster
 deskew), a
 whole-document recognition pass (page-map override → rules → bookmark/page
 label → sequence alignment → single-template fallback → ORB layout), per-page
 registration against the
-recognized page type's reference page, page-level masking, all-page verification
+recognized page type's reference page, optional dynamic parse policy (runtime
+region bars and fallback pages), page-level masking, all-page verification
 and manifest v2. Native PyMuPDF text is the default; Tesseract and RapidOCR are
 optional OCR adapters. PII candidates map to OCR word boxes using form-label
 and regex detection, with optional Presidio support; explicitly accepted
@@ -190,6 +191,41 @@ fields:
       template: "{full_name}, Authorized Signer"
 ```
 
+Dynamic parsing is additive and optional. A policy is keyed by a page type
+that already exists in `reference.pages`:
+
+```yaml
+parse:
+  pages:
+    notes:
+      mode: dynamic             # the only accepted mode; absence means static
+      action: redact_all        # redact_all | redact_detected
+      redaction_style: bar      # bar | erase
+      region: [36, 90, 576, 740]  # reference-page points
+      # redact_detected only:
+      ocr: always
+      ocr_engine: rapidocr
+      detectors: [forms, regex]
+      types: [person, phone, email, ssn, account, date, address]
+      min_confidence: 0.65
+      min_ocr_confidence: 0.55
+      on_low_ocr: redact_all    # redact_all | review | fail
+  fallback:
+    mode: off                   # off | dynamic
+    action: redact_all
+    redaction_style: bar
+    # region omitted -> whole normalized target page; when set, target points
+```
+
+`redaction_style: bar` is valid only on `region` and `blank` fields. Runtime
+`region` fields are ephemeral (`source: runtime_parse`) and are never written
+to YAML. A configured `region` is mapped through registration and the run
+fails closed when registration has a warning or a static field would sit under
+the bar. A whole-page region (no `region`) needs no registration mapping.
+`parse.fallback.mode: dynamic` handles unrecognized pages; fallback and
+escalated pages set `review_required: true` in the manifest.
+`redact_detected` is accepted by the config schema but is not implemented yet.
+
 `generator.key` is a document-scoped entity key. Keyed first/last/person,
 email, phone, address, company, date and signature generators derive from one
 record per key; unkeyed fields stay independent. Keyed dates share one canonical
@@ -227,6 +263,9 @@ Input PDF
   → register the normalized target page to that reference page
   → resolve field boxes through registration and anchors
        (box_target = normalized; box_source = raw input page)
+  → apply the page-type parse policy:
+       redact_all → one runtime region field through registration
+       unrecognized + parse.fallback: dynamic → whole-page/target region field
   → mask the page with the text-layer or raster engine
        text pages: edit in the raw frame, then apply /Rotate and /CropBox
        raster pages: edit the normalized raster and replace the page
@@ -261,6 +300,7 @@ re-registered without the crop so a blank field is never trimmed away.
   "output": "statement.masked.pdf",
   "seed": 7,
   "page_count": 4,
+  "review_required": false,
   "pages": [
     {
       "page": 1,
@@ -290,6 +330,7 @@ re-registered without the crop so a blank field is never trimmed away.
         "warning": null
       },
       "deskew": null,
+      "parse": null,
       "fields": [],
       "verify": {
         "ok": true,
@@ -326,7 +367,13 @@ re-registered without the crop so a blank field is never trimmed away.
 `pages` is the authoritative per-page record. The top-level `fields`,
 `registration`, `deskew`, `sanitize`, `pii_candidates`, `entities`, `verify` and
 `warnings` keys remain for review and legacy consumers; `fields` is the
-flattened page field list. `entities` is the advisory entity dictionary built
+flattened page field list. A page with a parse policy carries a `parse` object
+(`mode`, `action`, `redaction_style`, `fallback`, `escalated`,
+`escalation_reason`, `detections`, `review_required`); other pages carry
+`parse: null`. Field rows carry `source`, `redaction_style`, `pii_type` and
+`confidence` alongside the existing status and box fields. The top-level
+`review_required` flag is true when any page is a dynamic fallback or an
+escalated page. `entities` is the advisory entity dictionary built
 from the PII scan; candidate rows carry the same `entity_key`/`entity_role`
 annotations and no entity is applied without explicit acceptance. Every page, including unmatched and no-field pages, gets a record and is
 normalized in the output. Field rows also carry `box_source` (the raw input

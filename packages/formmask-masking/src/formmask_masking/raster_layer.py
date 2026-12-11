@@ -400,6 +400,29 @@ def _raster_inpaint_and_draw(
     return img
 
 
+def _fill_black_box_image(
+    image: np.ndarray,
+    box_pt: list[float],
+    dpi: int = 300,
+) -> np.ndarray:
+    """Fill a box with opaque black on an RGB page raster.
+
+    The caller has already inpainted/redacted the underlying pixels; this is
+    only the visible bar.  The box is in PDF points in the raster frame.
+    """
+    if image is None or image.size == 0:
+        return image
+    img = image.copy()
+    height, width = img.shape[:2]
+    x0 = int(max(0, round(pt_to_px(float(box_pt[0]), dpi))))
+    y0 = int(max(0, round(pt_to_px(float(box_pt[1]), dpi))))
+    x1 = int(min(width, round(pt_to_px(float(box_pt[2]), dpi))))
+    y1 = int(min(height, round(pt_to_px(float(box_pt[3]), dpi))))
+    if x1 > x0 and y1 > y0:
+        img[y0:y1, x0:x1] = 0
+    return img
+
+
 def _paste_overlay_image(
     page_img: np.ndarray,
     box_pt: list[float],

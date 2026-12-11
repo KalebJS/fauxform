@@ -129,6 +129,7 @@ class FieldConfig:
     verify: bool = True
     font_size_pt: float | None = None
     erase_graphics: Literal["bands", "touched", "none"] = "bands"
+    redaction_style: Literal["erase", "bar"] = "erase"
     source: str = "manual"
     pii_type: str | None = None
     confidence: float | None = None
@@ -216,8 +217,20 @@ class FieldConfig:
             raise ValueError(
                 f"erase_graphics must be bands/touched/none, got {self.erase_graphics!r}"
             )
-        if self.source not in ("manual", "auto_pii"):
-            raise ValueError(f"source must be manual/auto_pii, got {self.source!r}")
+        if self.redaction_style not in ("erase", "bar"):
+            raise ValueError(
+                f"redaction_style must be erase/bar, got {self.redaction_style!r}"
+            )
+        if self.redaction_style == "bar" and self.kind in ("text", "overlay_image"):
+            raise ValueError(
+                f"field {self.name}: redaction_style 'bar' is only supported for "
+                "kind region/blank"
+            )
+        if self.source not in ("manual", "auto_pii", "runtime_parse", "runtime_pii"):
+            raise ValueError(
+                "source must be manual/auto_pii/runtime_parse/runtime_pii, "
+                f"got {self.source!r}"
+            )
         self.verify = _coerce_bool(
             f"field {self.name} verify",
             self.verify,
@@ -263,6 +276,169 @@ class SequenceEntry:
 
 OCR_ENGINES = ("auto", "native", "tesseract", "rapidocr")
 PII_DETECTORS = ("regex", "forms", "presidio")
+PARSE_ACTIONS = ("redact_all", "redact_detected")
+REDACTION_STYLES = ("erase", "bar")
+ON_LOW_OCR_ACTIONS = ("redact_all", "review", "fail")
+
+
+def _parse_region(value: Any, key: str) -> list[float] | None:
+    """Validate an optional ``[x0, y0, x1, y1]`` region in PDF points."""
+    if value is None:
+        return None
+    if not isinstance(value, (list, tuple)):
+        raise ValueError(f"{key} must be a list of 4 numbers, got {value!r}")
+    if len(value) != 4:
+        raise ValueError(f"{key} must have 4 values [x0, y0, x1, y1], got {value!r}")
+    try:
+        coords = [float(item) for item in value]
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            f"{key} must contain numeric values, got {value!r}"
+        ) from exc
+    if not all(math.isfinite(item) for item in coords):
+        raise ValueError(f"{key} values must be finite, got {value!r}")
+    if coords[2] <= coords[0] or coords[3] <= coords[1]:
+        raise ValueError(
+            f"{key} must have positive width and height, got {value!r}"
+        )
+    return coords
+
+
+@dataclass
+class ParsePolicy:
+    """Runtime parse policy for one dynamic page type."""
+
+    page_type: str
+    mode: str = "dynamic"
+    action: str = "redact_all"
+    redaction_style: str = "bar"
+    region: list[float] | None = None
+    ocr: str = "auto"
+    ocr_engine: str | None = None
+    detectors: list[str] = field(default_factory=lambda: ["forms", "regex"])
+    types: list[str] | None = None
+    min_confidence: float | None = None
+    min_ocr_confidence: float | None = None
+    on_low_ocr: str = "redact_all"
+
+    def __post_init__(self) -> None:
+        if not str(self.page_type).strip():
+            raise ValueError("parse.pages page type must not be empty")
+        self.mode = str(self.mode).strip().lower()
+        self.action = str(self.action).strip().lower()
+        self.redaction_style = str(self.redaction_style).strip().lower()
+        self.ocr = str(self.ocr).strip().lower()
+        self.on_low_ocr = str(self.on_low_ocr).strip().lower()
+        if self.mode != "dynamic":
+            raise ValueError(
+                "parse.pages[].mode must be 'dynamic'; absence of a policy "
+                f"means static, got {self.mode!r}"
+            )
+        if self.action not in PARSE_ACTIONS:
+            raise ValueError(
+                f"parse.pages[].action must be {'/'.join(PARSE_ACTIONS)}, "
+                f"got {self.action!r}"
+            )
+        if self.redaction_style not in REDACTION_STYLES:
+            raise ValueError(
+                "parse.pages[].redaction_style must be "
+                f"{'/'.join(REDACTION_STYLES)}, got {self.redaction_style!r}"
+            )
+        self.region = _parse_region(
+            self.region,
+            f"parse.pages[{self.page_type!r}].region",
+        )
+        if self.ocr not in ("auto", "never", "always"):
+            raise ValueError(
+                f"parse.pages[].ocr must be auto/never/always, got {self.ocr!r}"
+            )
+        if self.ocr_engine is not None:
+            engine = str(self.ocr_engine).strip().lower()
+            if engine not in OCR_ENGINES:
+                raise ValueError(
+                    "parse.pages[].ocr_engine must be "
+                    f"{'/'.join(OCR_ENGINES)}, got {self.ocr_engine!r}"
+                )
+            self.ocr_engine = engine
+        if self.ocr == "always" and self.ocr_engine == "native":
+            raise ValueError(
+                "parse.pages[].ocr_engine cannot be native when ocr is always"
+            )
+        if not isinstance(self.detectors, (list, tuple)) or not self.detectors:
+            raise ValueError("parse.pages[].detectors must be a non-empty list")
+        normalized_detectors: list[str] = []
+        for detector in self.detectors:
+            name = str(detector).strip().lower()
+            if name not in PII_DETECTORS:
+                raise ValueError(
+                    "parse.pages[].detectors must be "
+                    f"{'/'.join(PII_DETECTORS)}, got {detector!r}"
+                )
+            if name not in normalized_detectors:
+                normalized_detectors.append(name)
+        self.detectors = normalized_detectors
+        if self.types is not None:
+            if not isinstance(self.types, (list, tuple)) or not self.types:
+                raise ValueError(
+                    "parse.pages[].types must be a non-empty list when set"
+                )
+            normalized_types: list[str] = []
+            for pii_type in self.types:
+                name = str(pii_type).strip()
+                if not name:
+                    raise ValueError(
+                        "parse.pages[].types entries must be non-empty strings"
+                    )
+                if name not in normalized_types:
+                    normalized_types.append(name)
+            self.types = normalized_types
+        for attr in ("min_confidence", "min_ocr_confidence"):
+            value = getattr(self, attr)
+            if value is None:
+                continue
+            threshold = float(value)
+            if not math.isfinite(threshold) or not 0.0 <= threshold <= 1.0:
+                raise ValueError(
+                    f"parse.pages[].{attr} must be between 0 and 1, got {value!r}"
+                )
+            setattr(self, attr, threshold)
+        if self.on_low_ocr not in ON_LOW_OCR_ACTIONS:
+            raise ValueError(
+                "parse.pages[].on_low_ocr must be "
+                f"{'/'.join(ON_LOW_OCR_ACTIONS)}, got {self.on_low_ocr!r}"
+            )
+
+
+@dataclass
+class ParseFallback:
+    """Global fallback policy for unrecognized pages."""
+
+    mode: str = "off"
+    action: str = "redact_all"
+    redaction_style: str = "bar"
+    region: list[float] | None = None
+
+    def __post_init__(self) -> None:
+        if isinstance(self.mode, bool):
+            self.mode = "dynamic" if self.mode else "off"
+        self.mode = str(self.mode).strip().lower()
+        self.action = str(self.action).strip().lower()
+        self.redaction_style = str(self.redaction_style).strip().lower()
+        if self.mode not in ("off", "dynamic"):
+            raise ValueError(
+                f"parse.fallback.mode must be off/dynamic, got {self.mode!r}"
+            )
+        if self.action != "redact_all":
+            raise ValueError(
+                "parse.fallback.action must be redact_all; detection on "
+                f"fallback pages is not supported yet, got {self.action!r}"
+            )
+        if self.redaction_style not in REDACTION_STYLES:
+            raise ValueError(
+                "parse.fallback.redaction_style must be "
+                f"{'/'.join(REDACTION_STYLES)}, got {self.redaction_style!r}"
+            )
+        self.region = _parse_region(self.region, "parse.fallback.region")
 
 
 @dataclass
@@ -419,6 +595,8 @@ class Config:
     recognition: RecognitionConfig = field(default_factory=RecognitionConfig)
     preprocess: PreprocessConfig = field(default_factory=PreprocessConfig)
     pii: PiiConfig = field(default_factory=PiiConfig)
+    parse_policies: dict[str, ParsePolicy] = field(default_factory=dict)
+    parse_fallback: ParseFallback = field(default_factory=ParseFallback)
 
     @property
     def reference_pdf(self) -> Path:
@@ -450,6 +628,9 @@ class Config:
 
     def fields_for_page_type(self, page_type: str) -> list[FieldConfig]:
         return [field for field in self.fields if field.page_type == page_type]
+
+    def parse_policy(self, page_type: str | None) -> ParsePolicy | None:
+        return self.parse_policies.get(page_type or "")
 
     def get_default(self, key: str, default: Any = None) -> Any:
         return self.defaults.get(key, default)
@@ -513,6 +694,10 @@ def _parse_page_templates(reference: dict[str, Any]) -> list[PageTemplate]:
     for page_type, page_number in pages.items():
         if not str(page_type).strip():
             raise ValueError("reference.pages keys must name a page type")
+        if str(page_type) == "_fallback":
+            raise ValueError(
+                "reference.pages cannot use the reserved page type '_fallback'"
+            )
         templates.append(
             PageTemplate(
                 str(page_type),
@@ -607,6 +792,7 @@ def _parse_field(
         ),
         font_size_pt=float(fd["font_size_pt"]) if fd.get("font_size_pt") is not None else None,
         erase_graphics=fd.get("erase_graphics", "bands"),
+        redaction_style=fd.get("redaction_style", "erase"),
         page_type=page_type,
         page_explicit="page" in fd,
         source=fd.get("source", "manual"),
@@ -720,6 +906,92 @@ def _parse_recognition(
         ocr_min_chars=int(raw.get("ocr_min_chars", 20)),
         ocr_language=str(raw.get("ocr_language", "eng")),
     )
+
+
+def _parse_parse(
+    raw: dict[str, Any],
+    page_types: dict[str, int],
+) -> tuple[dict[str, ParsePolicy], ParseFallback]:
+    """Parse the optional top-level ``parse`` block."""
+    pages_raw = raw.get("pages", {})
+    if not isinstance(pages_raw, dict):
+        raise ValueError(
+            f"parse.pages must be a mapping, got {type(pages_raw).__name__}"
+        )
+    policies: dict[str, ParsePolicy] = {}
+    for key, entry in pages_raw.items():
+        page_type = str(key)
+        if page_type == "_fallback":
+            raise ValueError(
+                "parse.pages cannot use the reserved page type '_fallback'"
+            )
+        if page_type not in page_types:
+            raise ValueError(
+                f"parse.pages refers to unknown page type {page_type!r}"
+            )
+        if not isinstance(entry, dict):
+            raise ValueError(
+                f"parse.pages[{page_type!r}] must be a mapping, "
+                f"got {type(entry).__name__}"
+            )
+        if "fallback" in entry:
+            raise ValueError(
+                f"parse.pages[{page_type!r}].fallback is not allowed; "
+                "fallback is global"
+            )
+        detectors = entry.get("detectors")
+        if detectors is None:
+            detectors = ["forms", "regex"]
+        mode_value = entry.get("mode", "dynamic")
+        if isinstance(mode_value, bool):
+            mode_value = "dynamic" if mode_value else "static"
+        policies[page_type] = ParsePolicy(
+            page_type=page_type,
+            mode=str(mode_value),
+            action=str(entry.get("action", "redact_all")),
+            redaction_style=str(entry.get("redaction_style", "bar")),
+            region=entry.get("region"),
+            ocr=str(entry.get("ocr", "auto")),
+            ocr_engine=(
+                str(entry["ocr_engine"])
+                if entry.get("ocr_engine") is not None
+                else None
+            ),
+            detectors=detectors,
+            types=entry.get("types"),
+            min_confidence=(
+                float(entry["min_confidence"])
+                if entry.get("min_confidence") is not None
+                else None
+            ),
+            min_ocr_confidence=(
+                float(entry["min_ocr_confidence"])
+                if entry.get("min_ocr_confidence") is not None
+                else None
+            ),
+            on_low_ocr=str(entry.get("on_low_ocr", "redact_all")),
+        )
+
+    fallback_raw = raw.get("fallback", {})
+    if not isinstance(fallback_raw, dict):
+        raise ValueError(
+            "parse.fallback must be a mapping, "
+            f"got {type(fallback_raw).__name__}"
+        )
+    fallback = ParseFallback(
+        mode=str(_fallback_mode(fallback_raw.get("mode", "off"))),
+        action=str(fallback_raw.get("action", "redact_all")),
+        redaction_style=str(fallback_raw.get("redaction_style", "bar")),
+        region=fallback_raw.get("region"),
+    )
+    return policies, fallback
+
+
+def _fallback_mode(value: Any) -> str:
+    """Coerce YAML 1.1 booleans so unquoted ``off`` still means off."""
+    if isinstance(value, bool):
+        return "dynamic" if value else "off"
+    return str(value)
 
 
 def _parse_pii(raw: dict[str, Any]) -> PiiConfig:
@@ -903,6 +1175,10 @@ def load_config(path: Path | str) -> Config:
         _mapping_section(raw, "preprocess"), defaults
     )
     pii = _parse_pii(_mapping_section(raw, "pii"))
+    parse_policies, parse_fallback = _parse_parse(
+        _mapping_section(raw, "parse"),
+        page_types,
+    )
 
     return Config(
         version=version,
@@ -915,6 +1191,8 @@ def load_config(path: Path | str) -> Config:
         recognition=recognition,
         preprocess=preprocess,
         pii=pii,
+        parse_policies=parse_policies,
+        parse_fallback=parse_fallback,
     )
 
 

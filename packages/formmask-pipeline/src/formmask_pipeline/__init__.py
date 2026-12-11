@@ -10,6 +10,12 @@ from formmask_pipeline.document import (
     PageOutcome,
 )
 from formmask_pipeline.document_stages import mask_page_stage, verify_stage
+from formmask_pipeline.dynamic import (
+    FALLBACK_PAGE_TYPE,
+    ParsePlan,
+    apply_dynamic_parse,
+    plan_for_page,
+)
 from formmask_pipeline.eval import aggregate_manifests, aggregate_stage_reports
 from formmask_pipeline.observe import (
     ObservedPage,
@@ -33,14 +39,17 @@ __all__ = [
     "STAGES",
     "DocumentPipeline",
     "DocumentResult",
+    "FALLBACK_PAGE_TYPE",
     "ObservedPage",
     "PageOutcome",
+    "ParsePlan",
     "PipelineContext",
     "PreparedPage",
     "StageResult",
     "accept_candidates",
     "aggregate_manifests",
     "aggregate_stage_reports",
+    "apply_dynamic_parse",
     "build_context",
     "build_layout_scorer",
     "candidate_to_field",
@@ -51,6 +60,7 @@ __all__ = [
     "observe_page",
     "open_reference",
     "page_templates",
+    "plan_for_page",
     "prepare_page",
     "recognize_path",
     "reference_page_for",

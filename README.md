@@ -232,6 +232,38 @@ the local patch still masks the field visually. It preserves PDF structure, not
 visible graphics, and is not a way to remove vector data; use `bands` or
 `touched` when the old art must be deleted.
 
+### Freeform notes page
+
+A page type can opt into runtime parsing with a `parse` block:
+
+```yaml
+reference:
+  pages: {summary: 1, notes: 2}
+parse:
+  pages:
+    notes:
+      mode: dynamic
+      action: redact_all          # redact_all | redact_detected
+      redaction_style: bar        # bar | erase
+      region: [36, 90, 576, 740]  # reference-page points
+  fallback:
+    mode: off                     # off | dynamic
+    action: redact_all
+    redaction_style: bar
+```
+
+`redact_all` adds one ephemeral region field per policy page and erases the
+region before drawing a black bar. Configure `region` outside any static
+fields; the run fails closed if a static field intersects it on the reference
+page or after registration. Omit `region` only when the page type has no
+static fields; that redacts the whole normalized page. Runtime fields are not
+written to YAML.
+
+`parse.fallback.mode: dynamic` redacts pages that recognition cannot match
+(whole page by default, or `parse.fallback.region` in normalized target
+points). Fallback and escalation pages set `review_required` in the manifest.
+`redact_detected` is accepted by the config schema but is not implemented yet.
+
 ### Multi-page config
 
 ```yaml

@@ -22,6 +22,7 @@ from formmask_masking import (
     verify_document,
 )
 from formmask_pages import RecognitionOutcome, recognize_document
+from formmask_pipeline.dynamic import apply_dynamic_parse
 from formmask_pipeline.mask_pages import mask_prepared_pages
 from formmask_pipeline.observe import (
     build_layout_scorer,
@@ -110,6 +111,12 @@ def mask_page_stage(context: PipelineContext, page_type: str | None = None) -> S
                     else None
                 ),
             )
+            apply_dynamic_parse(
+                config,
+                [prepared],
+                target_doc=input_doc,
+                reference_doc=reference_doc,
+            )
         finally:
             input_doc.close()
     finally:
@@ -127,7 +134,9 @@ def mask_page_stage(context: PipelineContext, page_type: str | None = None) -> S
             error="page type could not be determined",
         )
 
-    if prepared.registration is None:
+    if prepared.registration is None and not any(
+        item.field.source == "runtime_parse" for item in prepared.fields
+    ):
         raise StageError(f"page {page_number} has fields but no registration")
 
     output_path = context.out_dir / f"{context.input_path.stem}.page{page_number}.masked.pdf"
@@ -172,6 +181,7 @@ def mask_page_stage(context: PipelineContext, page_type: str | None = None) -> S
             "page_type": prepared.match.page_type,
             "reference_page": prepared.reference_page,
             "registration": _registration_dict(prepared.registration),
+            "parse": prepared.parse.to_dict() if prepared.parse is not None else None,
             "fields": masked.fields,
             "deskew": masked.deskew,
             "sanitize": masked.sanitize,

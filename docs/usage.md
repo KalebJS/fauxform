@@ -138,6 +138,50 @@ Legacy version 1 configs are rejected. Convert `reference.page: N` to
 `reference.pages: {page_1: N}` and give every field `page_type: page_1`; keep
 explicit `page` pins where the field should apply to one target page only.
 
+### Freeform notes pages
+
+A handwritten notes page can be masked without drawing every field. Give its
+page type a parse policy:
+
+```yaml
+parse:
+  pages:
+    notes:
+      mode: dynamic
+      action: redact_all
+      redaction_style: bar
+      region: [36, 90, 576, 740]  # reference-page points, below the header
+  fallback:
+    mode: off
+```
+
+`redact_all` redacts the whole region, then draws a visible black bar. Static
+fields outside the region (for example a printed date and signature on the
+first notes page) still mask normally. A continuation notes page needs no
+static fields; sequence repeat routes the `notes` page type to every repeated
+page and each one gets its own bar.
+
+Set `region` outside all static fields. The run fails closed if a static field
+intersects the region on the reference page, or after registration on a target
+page, or if a configured region cannot be mapped because registration quality
+is poor. Omit `region` only when the page type has no static fields; that
+redacts the whole normalized page.
+
+`parse.fallback.mode: dynamic` handles pages that recognition cannot match by
+redacting the whole page (or `parse.fallback.region` in normalized target
+points). Fallback pages are marked `review_required` in the manifest and do
+not trigger the normal unmatched-page failure. `redact_detected` is accepted
+by the schema but not implemented yet; keep `redact_all` for handwriting.
+
+Runnable fixtures and configs are under `examples/notes/`; see its README for
+the base, long, header and fallback variants. From the repo root:
+
+```bash
+python samples/make_samples.py
+formmask run --config examples/notes/notes.yaml \
+  --input samples/generated/notes_long.pdf --out /tmp/fm_notes --seed 7 --review
+```
+
 ## 3. Template — routing and preprocessing
 
 For a one-page form this is mostly a review. For multi-page documents it is

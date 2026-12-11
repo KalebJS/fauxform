@@ -25,6 +25,7 @@ from formmask_masking.geometry import (
 )
 from formmask_masking.raster_layer import (
     _composite_png,
+    _fill_black_box_image,
     _image_file_for_text_frame,
     _insert_patch_image,
     _paste_overlay_image,
@@ -108,6 +109,20 @@ def _raster_font_size(
     return None
 
 
+def _draw_black_bar_text(page: pymupdf.Page, text_box: list[float]) -> bool:
+    """Draw the visible bar on a text-layer page in its unrotated text frame.
+
+    The caller has already rejected degenerate or off-page display boxes.
+    PyMuPDF clips drawing to the page, so intersecting with ``page.rect`` here
+    would be wrong on a rotated page (its width/height are swapped).
+    """
+    rect = pymupdf.Rect(text_box)
+    if rect.width <= 0.01 or rect.height <= 0.01:
+        return False
+    page.draw_rect(rect, color=None, fill=(0, 0, 0), overlay=True)
+    return True
+
+
 def process_field(
     field: FieldConfig,
     box: list[float],
@@ -131,6 +146,10 @@ def process_field(
             "generator": field.generator.get("type", "blank"),
             "status": "unknown",
             "verify": field.verify,
+            "redaction_style": field.redaction_style,
+            "source": field.source,
+            "pii_type": field.pii_type,
+            "confidence": field.confidence,
             "image_backed": True,
             "visible_patch": False,
             "old_widget_values": [],
@@ -187,7 +206,11 @@ def process_field(
             new_text = value
     elif field.kind == "region":
         page_img = _raster_inpaint_and_draw(page_img, box, "", dpi=dpi)
-        png = _signature_png(field, cache, box, dpi=dpi)
+        png = (
+            None
+            if field.redaction_style == "bar"
+            else _signature_png(field, cache, box, dpi=dpi)
+        )
         if png:
             replacement_ink_fraction = _png_ink_fraction(png, box, dpi=dpi)
             page_img = _composite_png(page_img, box, png, dpi=dpi)
@@ -205,6 +228,11 @@ def process_field(
             status = "overlay-missing"
             new_text = value
             visible_patch = False
+
+    if field.redaction_style == "bar" and field.kind in ("region", "blank"):
+        page_img = _fill_black_box_image(page_img, box, dpi)
+        visible_patch = True
+        replacement_ink_fraction = None
 
     row = base_row()
     row.update(
@@ -258,6 +286,10 @@ def process_field_text_layer(
             "status": "unknown",
             "raster_fallback": False,
             "verify": field.verify,
+            "redaction_style": field.redaction_style,
+            "source": field.source,
+            "pii_type": field.pii_type,
+            "confidence": field.confidence,
             "image_backed": image_backed,
             "visible_patch": False,
             "old_widget_values": [],
@@ -374,7 +406,11 @@ def process_field_text_layer(
             font_size_pt=field.font_size_pt,
             render_box=display_box,
         )
-        png = _signature_png(field, cache, display_box, dpi=dpi)
+        png = (
+            None
+            if field.redaction_style == "bar"
+            else _signature_png(field, cache, display_box, dpi=dpi)
+        )
         if png:
             replacement_ink_fraction = _png_ink_fraction(png, display_box, dpi=dpi)
             page.insert_image(
@@ -414,6 +450,11 @@ def process_field_text_layer(
                 f"field {field.name} overlay image is missing: "
                 f"{field.generator.get('image', '')}"
             )
+
+    if field.redaction_style == "bar" and field.kind in ("region", "blank"):
+        if _draw_black_bar_text(page, text_box):
+            visible_patch = True
+        replacement_ink_fraction = None
 
     row = base_row()
     row.update(

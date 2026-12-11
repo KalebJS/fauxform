@@ -27,6 +27,7 @@ from formmask_masking import (
     verify_document,
 )
 from formmask_pages import recognize_document
+from formmask_pipeline.dynamic import ParsePlan, apply_dynamic_parse
 from formmask_pipeline.mask_pages import mask_prepared_pages
 from formmask_pipeline.observe import (
     build_layout_scorer,
@@ -60,6 +61,7 @@ class PageOutcome:
     fields: list[dict[str, Any]] = field(default_factory=list)
     pii_candidates: list[dict[str, Any]] = field(default_factory=list)
     deskew: dict[str, Any] | None = None
+    parse: ParsePlan | None = None
     text_excerpt: str = ""
     verify: dict[str, Any] = field(
         default_factory=lambda: {
@@ -150,6 +152,10 @@ def _unrouted_row(
         "generator": field.generator.get("type", "blank"),
         "status": status,
         "verify": field.verify,
+        "redaction_style": field.redaction_style,
+        "source": field.source,
+        "pii_type": field.pii_type,
+        "confidence": field.confidence,
         "image_backed": False,
         "visible_patch": False,
         "old_widget_values": [],
@@ -228,6 +234,12 @@ class DocumentPipeline:
                             match=recognition.matches[observed.page],
                         )
                     )
+                apply_dynamic_parse(
+                    config,
+                    prepared_pages,
+                    target_doc=input_doc,
+                    reference_doc=reference_doc,
+                )
                 if config.pii.scan_on_run:
                     observed_by_page = {item.page: item for item in observed_pages}
                     for prepared in prepared_pages:
@@ -526,6 +538,7 @@ class DocumentPipeline:
                     fields=fields,
                     pii_candidates=pii_by_page.get(prepared.page, []),
                     deskew=deskew,
+                    parse=prepared.parse,
                     text_excerpt=prepared.text_excerpt,
                     verify=report.pages.get(
                         prepared.page,
@@ -551,6 +564,11 @@ class DocumentPipeline:
             for outcome in outcomes
             for candidate in outcome.pii_candidates
         ]
+        review_required = any(
+            outcome.parse is not None
+            and (outcome.parse.fallback or outcome.parse.review_required)
+            for outcome in outcomes
+        )
         all_deskew = [outcome.deskew for outcome in outcomes if outcome.deskew is not None]
         first_registration = next(
             (outcome.registration for outcome in outcomes if outcome.registration is not None),
@@ -575,6 +593,7 @@ class DocumentPipeline:
             "sha256_in": sha_in,
             "sha256_out": sha_out,
             "pages": page_records,
+            "review_required": review_required,
             "registration": _registration_dict(first_registration)
             or {
                 "inliers": 0.0,
@@ -608,6 +627,7 @@ class DocumentPipeline:
             "reference_page": outcome.reference_page,
             "registration": _registration_dict(outcome.registration),
             "deskew": outcome.deskew,
+            "parse": outcome.parse.to_dict() if outcome.parse is not None else None,
             "fields": outcome.fields,
             "pii_candidates": outcome.pii_candidates,
             "verify": outcome.verify,

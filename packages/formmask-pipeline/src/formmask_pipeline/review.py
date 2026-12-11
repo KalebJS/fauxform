@@ -123,11 +123,13 @@ def generate_review(out_dir: Path, input_dir: Path | None = None) -> Path:
             if display_fld.get("anchor_score") is None:
                 display_fld["anchor_score"] = "—"
             gen_type = display_fld.get("generator", "")
+            source = display_fld.get("source") or "manual"
+            style = display_fld.get("redaction_style") or "erase"
             rows.append(
                 f"""<tr data-field="{_attr(fld['name'])}">
                 <td><input type="checkbox" data-field="{_attr(fld['name'])}"></td>
                 <td>{_esc(input_name)}</td>
-                <td>{_esc(fld['name'])} · {_esc(gen_type)}</td>
+                <td>{_esc(fld['name'])} · {_esc(gen_type)} · {_esc(source)}/{_esc(style)}</td>
                 <td><img class="crop" src="data:image/png;base64,{b64_before}" alt="before"></td>
                 <td><img class="crop" src="data:image/png;base64,{b64_after}" alt="after"></td>
                 <td><details><summary>manifest</summary><pre>{_esc(json.dumps(display_fld, indent=2, ensure_ascii=False))}</pre></details></td>

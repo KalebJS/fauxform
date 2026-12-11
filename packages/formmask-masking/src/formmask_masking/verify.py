@@ -217,8 +217,19 @@ def _residual_old_ink_fraction(
     return float((out_ink & residual).sum()) / float(residual.sum())
 
 
-def _box_ink_fraction(img: np.ndarray, box: list[float], dpi: int) -> float | None:
-    """Return the visible ink fraction inside ``box``."""
+def _box_ink_fraction(
+    img: np.ndarray,
+    box: list[float],
+    dpi: int,
+    *,
+    paper_image: np.ndarray | None = None,
+) -> float | None:
+    """Return the visible ink fraction inside ``box``.
+
+    ``paper_image`` optionally supplies the frame used to estimate the paper
+    level.  Verification passes the input page so a large black bar elsewhere
+    on the output page cannot make white paper look like ink.
+    """
     height, width = img.shape[:2]
     clip = _clip_box_px(box, width, height, dpi)
     if clip is None:
@@ -227,7 +238,10 @@ def _box_ink_fraction(img: np.ndarray, box: list[float], dpi: int) -> float | No
     roi = img[y0:y1, x0:x1]
     if roi.size == 0:
         return None
-    full_gray = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
+    source = img if paper_image is None else paper_image
+    if source.shape != img.shape:
+        source = img
+    full_gray = cv2.cvtColor(source, cv2.COLOR_RGB2GRAY)
     paper = estimate_paper_gray(full_gray, (x0, y0, x1, y1))
     gray = cv2.cvtColor(roi, cv2.COLOR_RGB2GRAY)
     ink = np.abs(gray.astype(np.int16) - int(paper)) > INK_DELTA
@@ -582,6 +596,7 @@ def verify_document(
                                     page_pair[1],
                                     box,
                                     dpi,
+                                    paper_image=page_pair[0],
                                 )
                                 if (
                                     actual is not None

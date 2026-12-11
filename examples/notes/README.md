@@ -5,10 +5,9 @@ authorization and attachment. The base notes body is a raster image, so the
 printed header and the printed date/signature stay in the text layer while the
 handwritten body has no extractable text.
 
-The config declares a `parse` policy for the `notes` page type. Phase 0 ships
-the fixture and the recognition baseline; the parser and black-bar rendering
-land in Phase 1. Until then `parse` is an additive block the loader preserves
-but does not act on.
+The `notes` page type has a `parse` policy with `redact_all`: each notes page
+gets one runtime redaction region and a visible black bar. Static date/signature
+fields stay pinned to the first notes page and are outside the region.
 
 ## Generate the fixtures
 
@@ -33,8 +32,8 @@ the base fixture; do not hand-edit the measured boxes:
 | `notes_long.pdf` | 7 | Two extra handwritten notes pages (`Notes` headers) |
 | `notes_headers.pdf` | 7 | First notes page `Additional information`, continuations `Notes (continued)` |
 | `notes_fallback.pdf` | 6 | Base packet plus one unrecognized page |
-| `notes_typed.pdf` | 5 | Printed notes rasterized into the image (RapidOCR fixture) |
-| `notes_text.pdf` | 5 | Printed notes in the text layer (Phase 1 text-layer bar test) |
+| `notes_typed.pdf` | 5 | Printed notes rasterized into the image (RapidOCR/detection fixture) |
+| `notes_text.pdf` | 5 | Printed notes in the text layer (text-layer bar test) |
 
 ## Run
 
@@ -46,16 +45,21 @@ the base fixture; do not hand-edit the measured boxes:
 
 .venv/bin/formmask run --config examples/notes/notes.yaml \
   --input samples/generated/notes_long.pdf --out /tmp/fm_notes_long --seed 7 --review
-
-.venv/bin/formmask run --config examples/notes/notes.yaml \
-  --input samples/generated/notes_fallback.pdf --out /tmp/fm_notes_fb \
-  --seed 7 --allow-unrecognized
 ```
 
 `notes_long` and `notes_headers` exercise sequence repeat: the `notes` entry
 repeats, so the signature and attachment pages shift to 6 and 7. Static
 `notes_date`/`notes_signature` fields stay pinned to page 3; the unpinned
-`notes_prepared_by` field follows every continuation page.
+`notes_prepared_by` field follows every continuation page. Every notes page
+gets `notes_redaction_p<N>` with `source: runtime_parse` and
+`redaction_style: bar`; the page record carries a `parse` object.
 
-The fallback fixture needs `--allow-unrecognized` in Phase 0. Phase 1 adds
-`parse.fallback` so the extra page can be redacted instead of skipped.
+The fallback fixture needs `parse.fallback.mode: dynamic` to redact its extra
+page. With the shipped config (`fallback.mode: off`), pass
+`--allow-unrecognized` to leave that page untouched:
+
+```bash
+.venv/bin/formmask run --config examples/notes/notes.yaml \
+  --input samples/generated/notes_fallback.pdf --out /tmp/fm_notes_fb \
+  --seed 7 --allow-unrecognized
+```

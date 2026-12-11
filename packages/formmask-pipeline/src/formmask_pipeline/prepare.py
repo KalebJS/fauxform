@@ -20,6 +20,7 @@ from formmask_core import (
 )
 from formmask_masking import ResolvedField, resolve_field_box
 from formmask_pages import recognize_page
+from formmask_pipeline.dynamic import ParsePlan, plan_for_page
 from formmask_pipeline.observe import (
     ObservedPage,
     normalized_target_image,
@@ -44,6 +45,7 @@ class PreparedPage:
     warnings: list[str] = field(default_factory=list)
     text_excerpt: str = ""
     deskew: dict[str, Any] | None = None
+    parse: ParsePlan | None = None
 
 
 def _registration_dict(registration: Registration | None) -> dict[str, Any] | None:
@@ -305,6 +307,11 @@ def prepare_page(
         text_excerpt=observed.text.strip()[:240],
         deskew=preprocess.deskew.to_manifest(page_number) if preprocess.raster else None,
     )
+
+    prepared.parse = plan_for_page(config, prepared)
+    if prepared.parse is not None and prepared.parse.fallback:
+        prepared.status = "dynamic-fallback"
+        return prepared
 
     if match.page_type is None:
         prepared.status = "unrecognized"
