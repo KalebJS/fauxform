@@ -13,7 +13,6 @@ from PIL import Image, ImageDraw, ImageFont
 from formmask_core.render import pixmap_to_numpy, pt_to_px
 from formmask_generators import make_signature_image
 from formmask_masking.geometry import INK_DELTA, estimate_paper_gray
-from formmask_masking.geometry import thin_rule_lines as _thin_rule_lines
 
 _FILLED_INK_COVERAGE = 0.85
 """Ink fraction above which a field is a filled block, not text."""
@@ -68,50 +67,95 @@ def _pil_font(size: float) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     return ImageFont.load_default()
 
 
-def _expand_runs(mask: np.ndarray, radius: int) -> np.ndarray:
-    """Return ``mask`` dilated by ``radius`` samples on each side."""
-    if radius <= 0 or not np.any(mask):
-        return mask
-    kernel = np.ones(2 * radius + 1, dtype=np.int64)
-    return np.convolve(mask.astype(np.int64), kernel, mode="same") > 0
+_RULE_THICKNESS_PT = 3.0
+"""Rules and border ticks are at most this thick in PDF points."""
+
+
+def _long_rule_mask(
+    ink: np.ndarray,
+    dpi: int,
+    *,
+    span_ratio: float = 0.7,
+) -> np.ndarray:
+    """Return pixels that belong to long, thin rule components.
+
+    The old coverage-only heuristic also matched dense glyph rows and stems.
+    Components avoid that: a rule is thin in one dimension, long in the other
+    and mostly solid inside its bounding box.  A row of text is many separate
+    components, so it is not mistaken for a rule.  A vertical tick that spans a
+    field cell (roughly 0.9 of the box height) is longer than any glyph stem
+    (roughly 0.5 of the line box).
+    """
+    height, width = ink.shape[:2]
+    if height == 0 or width == 0 or not np.any(ink):
+        return np.zeros_like(ink, dtype=bool)
+    max_thick = max(2, int(round(_RULE_THICKNESS_PT * dpi / 72.0)))
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(
+        ink.astype(np.uint8),
+        connectivity=8,
+    )
+    rules = np.zeros_like(ink, dtype=bool)
+    for index in range(1, count):
+        x, y, box_w, box_h, area = (int(value) for value in stats[index])
+        if area <= 0 or box_w <= 0 or box_h <= 0:
+            continue
+        if area < 0.45 * box_w * box_h:
+            continue
+        vertical = box_w <= max_thick and box_h >= span_ratio * height
+        horizontal = box_h <= max_thick and box_w >= span_ratio * width
+        if vertical or horizontal:
+            component = labels[y : y + box_h, x : x + box_w] == index
+            rules[y : y + box_h, x : x + box_w] |= component
+    return rules
 
 
 def _clean_rule_ink(ink: np.ndarray, dpi: int) -> np.ndarray:
-    """Return ``ink`` with thin high-coverage rows and columns removed.
+    """Return measurement ink with long thin rules and stems removed."""
+    return ink & ~_long_rule_mask(ink, dpi, span_ratio=0.4)
 
-    Form rules and border ticks are thin in one dimension but can span most of
-    the field box.  They must not count as glyph ink when the replacement font
-    size or baseline is measured.  The detected runs are widened slightly to
-    include antialiased edges.
-    """
-    max_rule_px = max(2, int(round(3.0 * dpi / 72.0)))
-    rule_rows = _expand_runs(_thin_rule_lines(ink.mean(axis=1), 0.55, max_rule_px), 2)
-    rule_columns = _expand_runs(_thin_rule_lines(ink.mean(axis=0), 0.55, max_rule_px), 1)
-    cleaned = ink.copy()
-    cleaned[rule_rows, :] = False
-    cleaned[:, rule_columns] = False
-    return cleaned
+
+def _row_bands(ink: np.ndarray, gap: int = 2) -> list[tuple[int, int]]:
+    """Return contiguous row bands, merging gaps no wider than ``gap``."""
+    rows = np.where(np.any(ink, axis=1))[0]
+    if rows.size == 0:
+        return []
+    bands: list[tuple[int, int]] = []
+    start = previous = int(rows[0])
+    for value in rows[1:]:
+        row = int(value)
+        if row - previous > gap:
+            bands.append((start, previous))
+            start = row
+        previous = row
+    bands.append((start, previous))
+    return bands
 
 
 def _glyph_row_bounds(ink: np.ndarray, dpi: int) -> tuple[int, int] | None:
-    """Return the first and last rows that contain glyph-like ink.
+    """Return the dominant text-line row band, ignoring rules and label slivers.
 
-    Thin rules are removed first.  Antialiased edges of a border tick can
-    survive as low-coverage columns, so leading and trailing rows that are far
-    sparser than the densest row are trimmed as well.  If rule cleanup removes
-    every pixel (for example a single narrow glyph), the raw mask is used.
+    A field box can touch the label above it, and a border tick can span the
+    whole box.  Rule-like components are removed first, then the band with the
+    most ink is selected: a label sliver is a separate, far smaller band.  If
+    cleanup removes every pixel (for example a single narrow glyph), the raw
+    mask is used.
     """
     cleaned = _clean_rule_ink(ink, dpi)
     if not np.any(cleaned):
         cleaned = ink
-    row_has_ink = np.any(cleaned, axis=1)
-    if not np.any(row_has_ink):
+    bands = _row_bands(cleaned)
+    if not bands:
         return None
+    top, bottom = max(
+        bands,
+        key=lambda band: (
+            int(cleaned[band[0] : band[1] + 1].sum()),
+            band[1] - band[0],
+        ),
+    )
     coverage = cleaned.mean(axis=1)
-    peak = float(coverage.max())
+    peak = float(coverage[top : bottom + 1].max())
     floor = 0.1 * peak if peak > 0.0 else 0.0
-    rows = np.where(row_has_ink)[0]
-    top, bottom = int(rows[0]), int(rows[-1])
     while top <= bottom and coverage[top] < floor:
         top += 1
     while bottom >= top and coverage[bottom] < floor:
@@ -210,6 +254,7 @@ def _insert_patch_image(
     dpi: int,
     font_size_pt: float | None,
     baseline_pt: float | None = None,
+    style_out: dict[str, float] | None = None,
 ) -> None:
     patch = _raster_box_patch(
         page,
@@ -218,11 +263,18 @@ def _insert_patch_image(
         dpi=dpi,
         font_size_pt=font_size_pt,
         baseline_pt=baseline_pt,
+        style_out=style_out,
     )
     patch = _patch_for_text_frame(page, patch)
     bio = io.BytesIO()
     patch.save(bio, format="PNG")
     page.insert_image(pymupdf.Rect(text_box), stream=bio.getvalue())
+
+
+_TEXT_OVERHANG = 0.15
+"""Replacement text may extend this far past its field box before it is shrunk."""
+_MIN_FONT_SIZE_PT = 6.0
+"""Never shrink replacement text below this point size."""
 
 
 def _raster_inpaint_and_draw(
@@ -232,8 +284,15 @@ def _raster_inpaint_and_draw(
     dpi: int = 300,
     font_size_pt: float | None = None,
     baseline_pt: float | None = None,
+    style_out: dict[str, float] | None = None,
+    max_overhang: float = _TEXT_OVERHANG,
 ) -> np.ndarray:
-    """Apply ink-mask inpaint and draw replacement text on a full-page RGB image."""
+    """Apply ink-mask inpaint and draw replacement text on a full-page RGB image.
+
+    ``style_out``, when given, receives the final ``font_size_pt``,
+    ``baseline_pt`` and ``draw_x_pt`` actually used.  Verification re-renders
+    the replacement text from those values to check that old ink is gone.
+    """
     if page_img is None or page_img.size == 0:
         return page_img
     img = page_img.copy()
@@ -257,30 +316,44 @@ def _raster_inpaint_and_draw(
     paper = estimate_paper_gray(gray, (x0, y0, x1, y1))
     ink = np.abs(roi.astype(np.int16) - int(paper)) > INK_DELTA
 
-    # Drop thin high-coverage rows and columns (rules), but keep filled
-    # signature/stamp blocks so they are inpainted rather than silently
-    # surviving.  A full-page background image otherwise makes the patch erase
-    # column borders that pass through the field.
-    ink_clean = _clean_rule_ink(ink, dpi)
+    # Erase every glyph pixel.  Only real form rules are kept: long, thin
+    # components that span the box.  Using the measurement cleanup here dropped
+    # dense glyph rows and left ghost text behind.
+    rules = _long_rule_mask(ink, dpi, span_ratio=0.7)
+    kernel = np.ones((3, 3), np.uint8)
+    rule_guard = cv2.dilate(rules.astype(np.uint8), kernel, iterations=1) > 0
+    erase_ink = ink & ~rule_guard
 
-    # Measure the original ink baseline before erasing.  Use the same rule
-    # cleanup so a border tick cannot drag the baseline down.
-    ink_bottom_px = _ink_bottom_px(gray, [x0, y0, x1, y1], paper=paper, dpi=dpi)
+    # Measure the original ink baseline before erasing.  Use the exact field
+    # box, not the padded erase ROI: the pad can include the label above, which
+    # inflates the measured glyph height.  Rule cleanup still ignores border
+    # ticks without dropping glyph rows.
+    measure_x0 = int(max(0, round(pt_to_px(box_pt[0], dpi))))
+    measure_y0 = int(max(0, round(pt_to_px(box_pt[1], dpi))))
+    measure_x1 = int(min(W, round(pt_to_px(box_pt[2], dpi))))
+    measure_y1 = int(min(H, round(pt_to_px(box_pt[3], dpi))))
+    if measure_x1 <= measure_x0 or measure_y1 <= measure_y0:
+        measure_x0, measure_y0, measure_x1, measure_y1 = x0, y0, x1, y1
+    measure_box = [measure_x0, measure_y0, measure_x1, measure_y1]
+    ink_bottom_px = _ink_bottom_px(gray, measure_box, paper=paper, dpi=dpi)
     box_h_px = pt_to_px(box_pt[3] - box_pt[1], dpi)
     if ink_bottom_px is None:
         ink_bottom_px = int(pt_to_px(box_pt[3], dpi) - 0.18 * box_h_px)
 
-    kernel = np.ones((3, 3), np.uint8)
-    mask = cv2.dilate(ink_clean.astype(np.uint8) * 255, kernel, iterations=1)
+    mask = cv2.dilate(erase_ink.astype(np.uint8) * 255, kernel, iterations=1)
 
+    original_roi = img[y0:y1, x0:x1].copy()
     roi_color = img[y0:y1, x0:x1]
-    if float(ink_clean.mean()) >= _FILLED_INK_COVERAGE:
+    if float(ink.mean()) >= _FILLED_INK_COVERAGE:
         # Inpainting needs known pixels.  A box that is almost entirely ink
         # (a solid sticker or filled block) is replaced with page paper.
         roi_color[:] = _paper_rgb(img, gray, (x0, y0, x1, y1), paper)
     else:
         inpainted = cv2.inpaint(roi_color, mask, 3, cv2.INPAINT_TELEA)
         img[y0:y1, x0:x1] = inpainted
+    if np.any(rules):
+        # Keep column borders and ticks pixel-exact.
+        img[y0:y1, x0:x1][rules] = original_roi[rules]
 
     # Draw replacement text.
     if text:
@@ -289,24 +362,25 @@ def _raster_inpaint_and_draw(
         if font_size_pt is not None:
             font_px = font_size_pt * dpi / 72.0
         else:
-            h_ink = _measure_ink_height(gray, [x0, y0, x1, y1], paper=paper, dpi=dpi)
+            h_ink = _measure_ink_height(gray, measure_box, paper=paper, dpi=dpi)
             # Clamp the measured ink height to survive a bad measurement.
             lo = 0.6 * box_h_px * 0.62
             hi = 1.4 * box_h_px * 0.62
             h_ink = max(lo, min(hi, h_ink))
             # Helvetica/Arial cap height ≈ 0.72 em.
             font_px = h_ink / 0.72
-        font_size = max(8, int(round(font_px)))
-        original_size = font_size
-        max_width_px = pt_to_px(box_pt[2] - box_pt[0], dpi) - 2
+        min_font_px = max(1, int(round(_MIN_FONT_SIZE_PT * dpi / 72.0)))
+        font_size = max(min_font_px, int(round(font_px)))
+        max_width_px = (
+            int(round(pt_to_px((box_pt[2] - box_pt[0]) * (1.0 + max_overhang), dpi)))
+            - 2
+        )
         font = _pil_font(font_size)
         if max_width_px > 0:
             text_width = draw.textlength(text, font=font)
             if text_width > max_width_px:
                 fitted = int(round(font_size * max_width_px / text_width))
-                # Keep the original type scale within 10%; an overhang is
-                # preferable to a visibly smaller replacement.
-                font_size = max(6, int(round(0.9 * original_size)), fitted)
+                font_size = max(min_font_px, fitted)
                 font = _pil_font(font_size)
         x = pt_to_px(box_pt[0], dpi)
         if baseline_pt is not None:
@@ -318,6 +392,10 @@ def _raster_inpaint_and_draw(
             y = ink_bottom_px - bbox[3]
         draw.text((x, y), text, fill=(0, 0, 0), font=font, anchor="ls")
         img = np.array(pil)
+        if style_out is not None:
+            style_out["font_size_pt"] = float(font_size) * 72.0 / dpi
+            style_out["baseline_pt"] = float(y) * 72.0 / dpi
+            style_out["draw_x_pt"] = float(box_pt[0])
 
     return img
 
@@ -347,6 +425,16 @@ def _paste_overlay_image(
     pil = Image.fromarray(img)
     pil.paste(overlay, (paste_x, paste_y), overlay)
     return np.array(pil.convert("RGB"))
+
+
+def _png_ink_fraction(png: bytes, box: list[float], dpi: int = 300) -> float:
+    """Return the alpha coverage of a replacement PNG scaled into ``box``."""
+    with Image.open(io.BytesIO(png)) as image:
+        alpha = image.convert("RGBA").getchannel("A")
+        width = max(1, int(round(pt_to_px(box[2] - box[0], dpi))))
+        height = max(1, int(round(pt_to_px(box[3] - box[1], dpi))))
+        alpha = alpha.resize((width, height), Image.Resampling.LANCZOS)
+        return float(np.asarray(alpha, dtype=np.float32).mean()) / 255.0
 
 
 def _signature_png(field, cache, box: list[float], dpi: int = 300) -> bytes | None:
@@ -396,6 +484,7 @@ def _raster_box_patch(
     dpi: int = 300,
     font_size_pt: float | None = None,
     baseline_pt: float | None = None,
+    style_out: dict[str, float] | None = None,
 ) -> Image.Image:
     """Render only ``box``, erase existing ink, draw ``text``, and return a PIL image."""
     rect = pymupdf.Rect(box) & page.rect
@@ -424,6 +513,7 @@ def _raster_box_patch(
         float(rect.y1 - expanded.y0),
     ]
     local_baseline = baseline_pt - expanded.y0 if baseline_pt is not None else None
+    local_style: dict[str, float] | None = {} if style_out is not None else None
     patch = _raster_inpaint_and_draw(
         patch,
         local_box,
@@ -431,7 +521,13 @@ def _raster_box_patch(
         dpi=dpi,
         font_size_pt=font_size_pt,
         baseline_pt=local_baseline,
+        style_out=local_style,
+        max_overhang=0.0,
     )
+    if style_out is not None and local_style:
+        style_out["font_size_pt"] = local_style["font_size_pt"]
+        style_out["baseline_pt"] = local_style["baseline_pt"] + float(expanded.y0)
+        style_out["draw_x_pt"] = local_style["draw_x_pt"] + float(expanded.x0)
     cx0 = max(0, int(round(pt_to_px(local_box[0], dpi))))
     cy0 = max(0, int(round(pt_to_px(local_box[1], dpi))))
     cx1 = min(patch.shape[1], int(round(pt_to_px(local_box[2], dpi))))

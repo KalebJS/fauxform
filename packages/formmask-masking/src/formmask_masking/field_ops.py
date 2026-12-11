@@ -29,6 +29,7 @@ from formmask_masking.raster_layer import (
     _insert_patch_image,
     _paste_overlay_image,
     _png_bytes_for_text_frame,
+    _png_ink_fraction,
     _raster_inpaint_and_draw,
     _signature_png,
 )
@@ -95,6 +96,18 @@ def _fallback_warning(field_name: str, chars: list[ValueChar]) -> str:
     return f"field {field_name} fell back to raster patch on text page ({reason})"
 
 
+def _raster_font_size(
+    field: FieldConfig,
+    reference_font_size_pt: float | None,
+) -> float | None:
+    """Return the raster replacement size, preferring an explicit override."""
+    if field.font_size_pt is not None:
+        return float(field.font_size_pt)
+    if reference_font_size_pt is not None:
+        return float(reference_font_size_pt)
+    return None
+
+
 def process_field(
     field: FieldConfig,
     box: list[float],
@@ -102,6 +115,8 @@ def process_field(
     page_img: np.ndarray | None,
     page: pymupdf.Page,
     dpi: int = 300,
+    reference_font_size_pt: float | None = None,
+    reference_baseline_pt: float | None = None,
 ) -> dict[str, Any]:
     """Apply masking for one field; return field manifest row."""
     def base_row() -> dict[str, Any]:
@@ -119,6 +134,10 @@ def process_field(
             "image_backed": True,
             "visible_patch": False,
             "old_widget_values": [],
+            "font_size_pt": None,
+            "baseline_pt": None,
+            "draw_x_pt": None,
+            "replacement_ink_fraction": None,
         }
 
     if _box_is_degenerate(box):
@@ -134,7 +153,10 @@ def process_field(
     chars = _chars_in_box(page, text_box) if page_has_text_layer(page) else []
     old_text = _chars_text(chars).strip()
     value = generate_value(field.name, field.generator, cache, old_text=old_text)
-    font_size_pt = _fallback_font_size(field, chars)
+    font_size_pt = _raster_font_size(field, reference_font_size_pt)
+    baseline_pt = reference_baseline_pt
+    style: dict[str, float] = {}
+    replacement_ink_fraction: float | None = None
     status = "unknown"
     visible_patch = True
 
@@ -143,13 +165,7 @@ def process_field(
         if ok:
             status = "erased"
         else:
-            page_img = _raster_inpaint_and_draw(
-                page_img,
-                box,
-                "",
-                dpi=dpi,
-                font_size_pt=font_size_pt,
-            )
+            page_img = _raster_inpaint_and_draw(page_img, box, "", dpi=dpi)
             status = "erased-raster"
         new_text = ""
     elif field.kind == "text":
@@ -164,15 +180,16 @@ def process_field(
                 value,
                 dpi=dpi,
                 font_size_pt=font_size_pt,
+                baseline_pt=baseline_pt,
+                style_out=style,
             )
             status = "replaced-raster"
             new_text = value
     elif field.kind == "region":
-        page_img = _raster_inpaint_and_draw(
-            page_img, box, "", dpi=dpi, font_size_pt=field.font_size_pt
-        )
+        page_img = _raster_inpaint_and_draw(page_img, box, "", dpi=dpi)
         png = _signature_png(field, cache, box, dpi=dpi)
         if png:
+            replacement_ink_fraction = _png_ink_fraction(png, box, dpi=dpi)
             page_img = _composite_png(page_img, box, png, dpi=dpi)
             status = "replaced-signature"
         else:
@@ -196,8 +213,13 @@ def process_field(
             "new_text": new_text,
             "status": status,
             "visible_patch": visible_patch,
+            "replacement_ink_fraction": replacement_ink_fraction,
         }
     )
+    if style:
+        row["font_size_pt"] = style.get("font_size_pt")
+        row["baseline_pt"] = style.get("baseline_pt")
+        row["draw_x_pt"] = style.get("draw_x_pt")
     return row, page_img
 
 
@@ -239,6 +261,10 @@ def process_field_text_layer(
             "image_backed": image_backed,
             "visible_patch": False,
             "old_widget_values": [],
+            "font_size_pt": None,
+            "baseline_pt": None,
+            "draw_x_pt": None,
+            "replacement_ink_fraction": None,
         }
 
     if _box_is_degenerate(display_box):
@@ -260,6 +286,8 @@ def process_field_text_layer(
     new_text = ""
     raster_fallback = False
     visible_patch = False
+    style: dict[str, float] = {}
+    replacement_ink_fraction: float | None = None
 
     if field.kind == "text":
         ok = _mask_chars(
@@ -278,6 +306,7 @@ def process_field_text_layer(
                 dpi=dpi,
                 font_size_pt=font_size_pt,
                 baseline_pt=baseline_pt,
+                style_out=style,
             )
             status = "replaced-raster"
             new_text = value
@@ -295,6 +324,7 @@ def process_field_text_layer(
                 dpi=dpi,
                 font_size_pt=font_size_pt,
                 baseline_pt=baseline_pt,
+                style_out=style,
             )
             status = "replaced-raster"
             new_text = value
@@ -346,6 +376,7 @@ def process_field_text_layer(
         )
         png = _signature_png(field, cache, display_box, dpi=dpi)
         if png:
+            replacement_ink_fraction = _png_ink_fraction(png, display_box, dpi=dpi)
             page.insert_image(
                 pymupdf.Rect(text_box),
                 stream=_png_bytes_for_text_frame(page, png),
@@ -393,6 +424,11 @@ def process_field_text_layer(
             "raster_fallback": raster_fallback,
             "visible_patch": visible_patch,
             "old_widget_values": widget_values,
+            "replacement_ink_fraction": replacement_ink_fraction,
         }
     )
+    if style:
+        row["font_size_pt"] = style.get("font_size_pt")
+        row["baseline_pt"] = style.get("baseline_pt")
+        row["draw_x_pt"] = style.get("draw_x_pt")
     return row

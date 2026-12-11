@@ -71,14 +71,27 @@ axis-aligned bounds inflates it (a 202×18 pt field at 3° becomes ~202×29), wh
 font size into the raster text measurement. That path kept the rotated centre but reset the box to
 `reference size × scale`.
 
-**Raster font size with rule ticks.** The raster estimator measures glyph height from the ink
-inside the field box plus a 4 px pad. Thin rule rows and columns are removed first, including their
-antialiased edges, and leading/trailing rows that are far sparser than the densest row are trimmed.
-Without the column step, the vertical tick at the holder-name box edge in the 4471-C sample
-extended the measured band from ~32 px to ~53 px and selected ~16.7 pt instead of ~10.7 pt.
-Filled blocks (stickers/stamps) have no glyph structure, so `_FILLED_INK_COVERAGE` (0.85) keeps
-the `0.62 × box height` fallback. `tests/test_raster_font_size.py` covers the scan,
-registered/deskewed and direct tick/baseline cases.
+**Raster erase mask and measurement are separate.** The erase mask is the raw ink minus only
+long, thin components (rules and border ticks). The previous coverage-only cleanup also removed
+dense glyph rows: on the I-9 scan it erased 3.6% of the last-name box against 24.4% raw ink (and
+1.4% against 25.4% for the email), leaving readable ghost text under the replacement. Erasing now
+uses the components themselves and restores their pixels after inpainting, so 4471-C border ticks
+and full-cell rules survive.
+
+**Raster font size and baseline.** Measurement now runs on the exact field box, not the 4 px erase
+pad: the pad includes the label above a tight value box and inflated a 10 pt email to ~16.5 pt.
+Long thin components are removed for measurement, then the contiguous row band with the most ink
+is selected, so a label sliver or a border tick cannot extend the glyph band. When the reference
+page has a text layer, its span size and baseline win outright: the size is scaled by the
+registration and the baseline is mapped into the normalized target frame. Filled blocks
+(stickers/stamps) have no glyph structure, so `_FILLED_INK_COVERAGE` (0.85) keeps the
+`0.62 × box height` fallback. `tests/test_raster_font_size.py` and
+`tests/test_i9_scan_quality.py` cover the scan, registered/deskewed, dense-text and I-9 cases.
+
+**Replacement text fit.** A raster value may overhang its field box by at most 15%; beyond that it
+is shrunk (floor 6 pt) so a long value cannot run into the neighbouring cell. Verification
+re-renders the replacement text from the recorded size/baseline and fails when old ink survives
+outside it. `rotate-back` pages skip that re-render because their replacement text is tilted.
 
 **Text pages replace characters, not spans.** A text-page field selects the characters whose
 glyph centres are inside its box, redacts only those glyphs with a tight baseline-anchored rect,

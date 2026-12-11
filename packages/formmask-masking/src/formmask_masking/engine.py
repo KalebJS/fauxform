@@ -158,6 +158,20 @@ def resolve_field_box(
     )
 
 
+def _rotate_point(
+    x: float,
+    y: float,
+    angle_deg: float,
+    cx: float,
+    cy: float,
+) -> tuple[float, float]:
+    """Rotate a point about (cx, cy)."""
+    m = cv2.getRotationMatrix2D((cx, cy), angle_deg, 1.0)
+    point = np.array([[[x, y]]], np.float32)
+    mapped = cv2.transform(point, m).reshape(-1, 2)[0]
+    return float(mapped[0]), float(mapped[1])
+
+
 def _rotate_box(box: list[float], angle_deg: float, cx: float, cy: float) -> list[float]:
     """Rotate a box about (cx, cy) and return its axis-aligned bounds."""
     m = cv2.getRotationMatrix2D((cx, cy), angle_deg, 1.0)
@@ -399,6 +413,10 @@ def mask_page(
         (item.field, item.box, item.anchor_score, item.box_source)
         for item in located_fields
     ]
+    reference_style = {
+        item.field.name: (item.font_size_pt, item.baseline_pt)
+        for item in located_fields
+    }
 
     if legacy and mode in ("straighten", "rotate-back") and registration is not None:
         # Rotating the mapped box and taking its bounds inflates the box, which
@@ -422,7 +440,20 @@ def mask_page(
         field_boxes = resized
 
     for field, box, score, source_box in field_boxes:
-        row, page_img = process_field(field, box, cache, page_img, page, dpi=dpi)
+        reference_font, reference_baseline = reference_style.get(
+            field.name,
+            (None, None),
+        )
+        row, page_img = process_field(
+            field,
+            box,
+            cache,
+            page_img,
+            page,
+            dpi=dpi,
+            reference_font_size_pt=reference_font,
+            reference_baseline_pt=reference_baseline,
+        )
         row["page"] = page_index + 1
         row["page_type"] = page_type
         row["reference_page"] = reference_page
@@ -446,6 +477,16 @@ def mask_page(
         for row in result.fields:
             if row.get("box_target"):
                 row["box_target"] = _rotate_box(row["box_target"], -applied, cx, cy)
+            baseline = row.get("baseline_pt")
+            draw_x = row.get("draw_x_pt")
+            if baseline is not None and draw_x is not None:
+                row["draw_x_pt"], row["baseline_pt"] = _rotate_point(
+                    float(draw_x),
+                    float(baseline),
+                    -applied,
+                    cx,
+                    cy,
+                )
 
     _append_missing_expected_rows(
         result,

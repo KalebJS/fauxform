@@ -8,6 +8,7 @@ from typing import Any
 import cv2
 import numpy as np
 import pymupdf
+from PIL import Image, ImageDraw
 
 from formmask_core import DESKEW_MIN_DEG, PageTransform
 from formmask_core.render import (
@@ -28,6 +29,7 @@ from .geometry import (
     widgets_in_box,
 )
 from .models import MaskedDocument, VerifyReport
+from .raster_layer import _long_rule_mask, _pil_font
 from .sanitize import document_leaks
 
 
@@ -132,6 +134,104 @@ def _old_ink_changed_fraction(
     diff = np.abs(in_clip.astype(np.int16) - out_clip.astype(np.int16)).max(axis=2)
     changed = diff > 12
     return float(changed[ink].mean())
+
+
+def _replacement_text_mask(
+    box: list[float],
+    text: str,
+    font_size_pt: float | None,
+    baseline_pt: float | None,
+    draw_x_pt: float | None,
+    width: int,
+    height: int,
+    dpi: int,
+) -> np.ndarray | None:
+    """Render the replacement text into a page-sized mask."""
+    if (
+        not text
+        or font_size_pt is None
+        or baseline_pt is None
+        or font_size_pt <= 0.0
+    ):
+        return None
+    image = Image.new("L", (width, height), 0)
+    draw = ImageDraw.Draw(image)
+    font = _pil_font(max(1, int(round(float(font_size_pt) * dpi / 72.0))))
+    x = pt_to_px(float(draw_x_pt if draw_x_pt is not None else box[0]), dpi)
+    y = pt_to_px(float(baseline_pt), dpi)
+    draw.text((x, y), text, fill=255, font=font, anchor="ls")
+    mask = np.array(image) > 0
+    return cv2.dilate(mask.astype(np.uint8), np.ones((3, 3), np.uint8), iterations=1) > 0
+
+
+def _residual_old_ink_fraction(
+    in_img: np.ndarray,
+    out_img: np.ndarray,
+    box: list[float],
+    dpi: int,
+    text: str,
+    font_size_pt: float | None,
+    baseline_pt: float | None,
+    draw_x_pt: float | None = None,
+) -> float | None:
+    """Return the fraction of old-ink pixels still inked outside the new text.
+
+    The old ink is what the field held before masking.  The replacement text
+    mask is re-rendered from the style recorded while masking, so pixels the
+    new value legitimately covers are ignored.  Any meaningful residue means
+    the inpaint missed glyph rows and the old value is still visible.
+    """
+    height, width = in_img.shape[:2]
+    clip = _clip_box_px(box, width, height, dpi)
+    if clip is None:
+        return None
+    x0, y0, x1, y1 = clip
+    in_clip = in_img[y0:y1, x0:x1]
+    out_clip = out_img[y0:y1, x0:x1]
+    if in_clip.size == 0 or out_clip.shape != in_clip.shape:
+        return None
+    full_gray = cv2.cvtColor(in_img, cv2.COLOR_RGB2GRAY)
+    paper = estimate_paper_gray(full_gray, (x0, y0, x1, y1))
+    gray = cv2.cvtColor(in_clip, cv2.COLOR_RGB2GRAY)
+    old_ink = np.abs(gray.astype(np.int16) - int(paper)) > INK_DELTA
+    if float(old_ink.mean()) < 0.002:
+        return None
+    rules = _long_rule_mask(old_ink, dpi, span_ratio=0.7)
+    mask = _replacement_text_mask(
+        box,
+        text,
+        font_size_pt,
+        baseline_pt,
+        draw_x_pt,
+        width,
+        height,
+        dpi,
+    )
+    if mask is None:
+        return None
+    residual = old_ink & ~rules & ~mask[y0:y1, x0:x1]
+    if int(residual.sum()) < 8:
+        return 0.0
+    out_gray = cv2.cvtColor(out_clip, cv2.COLOR_RGB2GRAY)
+    out_ink = np.abs(out_gray.astype(np.int16) - int(paper)) > INK_DELTA
+    return float((out_ink & residual).sum()) / float(residual.sum())
+
+
+def _box_ink_fraction(img: np.ndarray, box: list[float], dpi: int) -> float | None:
+    """Return the visible ink fraction inside ``box``."""
+    height, width = img.shape[:2]
+    clip = _clip_box_px(box, width, height, dpi)
+    if clip is None:
+        return None
+    x0, y0, x1, y1 = clip
+    roi = img[y0:y1, x0:x1]
+    if roi.size == 0:
+        return None
+    full_gray = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
+    paper = estimate_paper_gray(full_gray, (x0, y0, x1, y1))
+    gray = cv2.cvtColor(roi, cv2.COLOR_RGB2GRAY)
+    ink = np.abs(gray.astype(np.int16) - int(paper)) > INK_DELTA
+    return float(ink.mean())
 
 
 def _region_box_changed_fraction(
@@ -315,6 +415,7 @@ def verify_document(
             fields = list(page_result.fields) if page_result is not None else []
             deskew = page_result.deskew if page_result is not None else None
             transform = page_result.transform if page_result is not None else None
+            rotate_back = bool(deskew and deskew.get("mode") == "rotate-back")
             old_removed = True
             fields_checked = 0
             fields_failed = 0
@@ -445,6 +546,50 @@ def verify_document(
                                 failures.append(
                                     "visible ink in the field box was not removed"
                                 )
+                            if (
+                                page_pair is not None
+                                and box
+                                and not rotate_back
+                                and row.get("kind") == "text"
+                                and row.get("new_text")
+                                and row.get("font_size_pt") is not None
+                                and row.get("baseline_pt") is not None
+                            ):
+                                # A rotate-back page tilts the replacement text;
+                                # a horizontal re-render would not line up with it.
+                                residual = _residual_old_ink_fraction(
+                                    page_pair[0],
+                                    page_pair[1],
+                                    box,
+                                    dpi,
+                                    str(row["new_text"]),
+                                    float(row["font_size_pt"]),
+                                    float(row["baseline_pt"]),
+                                    row.get("draw_x_pt"),
+                                )
+                                if residual is not None and residual > 0.35:
+                                    failures.append(
+                                        "old ink remains outside the replacement text"
+                                    )
+                            expected = row.get("replacement_ink_fraction")
+                            if (
+                                page_pair is not None
+                                and box
+                                and row.get("kind") == "region"
+                                and expected is not None
+                            ):
+                                actual = _box_ink_fraction(
+                                    page_pair[1],
+                                    box,
+                                    dpi,
+                                )
+                                if (
+                                    actual is not None
+                                    and actual > float(expected) + 0.15
+                                ):
+                                    failures.append(
+                                        "old ink remains in the signature region"
+                                    )
 
                 if failures:
                     old_removed = False

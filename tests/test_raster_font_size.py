@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw
 
 from formmask_cli import main as cli_main
 from formmask_core import load_config, pt_to_px
-from formmask_masking.geometry import thin_rule_lines
+from formmask_masking.geometry import estimate_paper_gray
 from formmask_masking.raster_layer import (
     _ink_bottom_px,
     _measure_ink_height,
@@ -59,17 +59,8 @@ def _font_size_config(samples: Path, tmp_path: Path) -> Path:
     return path
 
 
-def _expand_runs(mask: np.ndarray, radius: int) -> np.ndarray:
-    """Widen a 1-D rule mask to include antialiased edges."""
-    expanded = mask.copy()
-    for shift in range(1, radius + 1):
-        expanded[shift:] |= mask[:-shift]
-        expanded[:-shift] |= mask[shift:]
-    return expanded
-
-
 def _glyph_height(img: np.ndarray, box: list[float], dpi: int) -> float:
-    """Measure glyph-only ink height, ignoring rules and sparse rule edges."""
+    """Measure glyph-only ink height with the production measurement."""
     x0 = max(0, min(img.shape[1], int(pt_to_px(box[0], dpi))))
     y0 = max(0, min(img.shape[0], int(pt_to_px(box[1], dpi))))
     x1 = max(0, min(img.shape[1], int(pt_to_px(box[2], dpi))))
@@ -77,32 +68,8 @@ def _glyph_height(img: np.ndarray, box: list[float], dpi: int) -> float:
     if x1 <= x0 or y1 <= y0:
         return 0.0
     gray = np.dot(img[..., :3], [0.299, 0.587, 0.114]).astype(np.uint8)
-    roi = gray[y0:y1, x0:x1]
-    paper = int(np.median(roi))
-    ink = np.abs(roi.astype(np.int16) - paper) > 45
-    max_rule = max(2, int(round(3.0 * dpi / 72.0)))
-    rule_rows = _expand_runs(thin_rule_lines(ink.mean(axis=1), 0.55, max_rule), 2)
-    rule_cols = _expand_runs(thin_rule_lines(ink.mean(axis=0), 0.55, max_rule), 1)
-    clean = ink.copy()
-    clean[rule_rows, :] = False
-    clean[:, rule_cols] = False
-    if not np.any(clean):
-        clean = ink
-
-    coverage = clean.mean(axis=1)
-    peak = float(coverage.max())
-    floor = 0.1 * peak
-    rows = np.where(np.any(clean, axis=1))[0]
-    if not rows.size:
-        return 0.0
-    top, bottom = int(rows[0]), int(rows[-1])
-    while top <= bottom and coverage[top] < floor:
-        top += 1
-    while bottom >= top and coverage[bottom] < floor:
-        bottom -= 1
-    if top > bottom:
-        return 0.0
-    return float(bottom - top + 1)
+    paper = estimate_paper_gray(gray, (x0, y0, x1, y1))
+    return _measure_ink_height(gray, [x0, y0, x1, y1], paper=paper, dpi=dpi)
 
 
 @pytest.mark.parametrize(

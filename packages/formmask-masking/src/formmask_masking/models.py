@@ -30,6 +30,12 @@ class ResolvedField:
     reference_page: int | None = None
     box_source: list[float] | None = None
     status: str | None = None
+    font_size_pt: float | None = None
+    """Replacement font size in normalized-target points, from the reference text layer."""
+    baseline_pt: float | None = None
+    """Replacement baseline in normalized-target points, from the reference text layer."""
+    text_source: str | None = None
+    """Where ``font_size_pt``/``baseline_pt`` came from (``reference`` or ``ink``)."""
 
 
 @dataclass
