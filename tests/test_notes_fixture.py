@@ -100,6 +100,10 @@ def test_notes_example_config_declares_dynamic_notes() -> None:
         entry for entry in config.recognition.sequence if entry.page_type == "notes"
     )
     assert notes_entry.repeat is True
+    assert config.recognition.labels["notes"] == [
+        "Notes",
+        "Additional information",
+    ]
 
 
 @pytest.mark.parametrize(

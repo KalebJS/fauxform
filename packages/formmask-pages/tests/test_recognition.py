@@ -12,6 +12,7 @@ from formmask_pages import (
     LayoutRecognizer,
     PageObservation,
     recognize_document,
+    recognize_page,
 )
 
 
@@ -341,3 +342,163 @@ def test_bookmark_overrides_a_conflicting_sequence_assignment() -> None:
     assert outcome.matches[1].method == "bookmark"
     assert any("overrides sequence" in warning for warning in outcome.matches[1].warnings)
     assert outcome.matches[2].page_type == "summary"
+
+
+def _heading_templates() -> list[PageTemplate]:
+    return [
+        PageTemplate("summary", 1),
+        PageTemplate("notes", 3),
+        PageTemplate("signature", 4),
+    ]
+
+
+def test_heading_aliases_match_exact_and_continued_headers() -> None:
+    recognition = RecognitionConfig(
+        labels={"notes": ["Notes", "Additional information"]},
+        layout_fallback=False,
+    )
+
+    exact = recognize_document(
+        [
+            PageObservation(
+                page=1,
+                text="",
+                heading="FORM NP-1\nAdditional information\nPrepared by:",
+            )
+        ],
+        _heading_templates(),
+        recognition,
+    )
+    assert exact.matches[1].page_type == "notes"
+    assert exact.matches[1].method == "heading"
+    assert exact.matches[1].confidence == 0.85
+
+    continued = recognize_document(
+        [
+            PageObservation(
+                page=1,
+                text="",
+                heading="FORM NP-1\nNotes (continued)\nPrepared by:",
+            )
+        ],
+        _heading_templates(),
+        recognition,
+    )
+    assert continued.matches[1].page_type == "notes"
+    assert continued.matches[1].method == "heading"
+    assert continued.matches[1].confidence == 0.8
+
+
+def test_heading_overrides_a_conflicting_sequence_assignment() -> None:
+    recognition = RecognitionConfig(
+        labels={"notes": ["Notes"]},
+        sequence=[SequenceEntry("summary"), SequenceEntry("notes")],
+        layout_fallback=False,
+    )
+    outcome = recognize_document(
+        [
+            PageObservation(page=1, text="", heading="Notes (continued)"),
+            PageObservation(page=2, text="", heading="Notes"),
+        ],
+        _heading_templates(),
+        recognition,
+    )
+
+    assert outcome.matches[1].page_type == "notes"
+    assert outcome.matches[1].method == "heading"
+    assert any(
+        "overrides sequence assignment 'summary'" in warning
+        for warning in outcome.matches[1].warnings
+    )
+
+
+def test_heading_does_not_scan_body_text() -> None:
+    recognition = RecognitionConfig(
+        labels={"notes": ["Notes"]},
+        layout_fallback=False,
+    )
+    outcome = recognize_document(
+        [PageObservation(page=1, text="Follow-up notes are attached", heading=None)],
+        _heading_templates(),
+        recognition,
+    )
+
+    assert outcome.matches[1].page_type is None
+    assert outcome.matches[1].method == "unmatched"
+
+
+def test_sequence_wins_when_no_heading_is_visible() -> None:
+    recognition = RecognitionConfig(
+        labels={"notes": ["Notes"]},
+        sequence=[SequenceEntry("summary"), SequenceEntry("notes", repeat=True)],
+        layout_fallback=False,
+    )
+    outcome = recognize_document(
+        [PageObservation(page=page, text="") for page in range(1, 4)],
+        [PageTemplate("summary", 1), PageTemplate("notes", 3)],
+        recognition,
+    )
+
+    assert [outcome.matches[page].method for page in range(1, 4)] == [
+        "sequence",
+        "sequence",
+        "sequence",
+    ]
+
+
+def test_bookmark_wins_over_a_conflicting_heading() -> None:
+    recognition = RecognitionConfig(
+        labels={"notes": ["Notes"]},
+        layout_fallback=False,
+    )
+    outcome = recognize_document(
+        [PageObservation(page=1, text="", heading="Notes", bookmark="Summary")],
+        _heading_templates(),
+        recognition,
+    )
+
+    assert outcome.matches[1].page_type == "summary"
+    assert outcome.matches[1].method == "bookmark"
+
+
+def test_confident_rule_wins_over_a_conflicting_heading() -> None:
+    recognition = RecognitionConfig(
+        rules=[RecognitionRule(page_type="summary", text_any=["Account summary"])],
+        labels={"notes": ["Notes"]},
+        layout_fallback=False,
+    )
+    outcome = recognize_document(
+        [PageObservation(page=1, text="Account summary", heading="Notes")],
+        _heading_templates(),
+        recognition,
+    )
+
+    assert outcome.matches[1].page_type == "summary"
+    assert outcome.matches[1].method == "rule"
+
+
+def test_long_page_labels_allow_a_continuation_prefix() -> None:
+    templates = [PageTemplate("summary", 1), PageTemplate("notes", 3)]
+    outcome = recognize_document(
+        [PageObservation(page=1, text="", label="notes continued")],
+        templates,
+        RecognitionConfig(layout_fallback=False),
+    )
+
+    assert outcome.matches[1].page_type == "notes"
+    assert outcome.matches[1].method == "label"
+    assert outcome.matches[1].confidence == 0.8
+
+
+def test_recognize_page_matches_a_heading_without_document_context() -> None:
+    match = recognize_page(
+        1,
+        "",
+        _heading_templates(),
+        RecognitionConfig(labels={"notes": ["Notes"]}, layout_fallback=False),
+        heading="Notes (continued)",
+    )
+
+    assert match.page_type == "notes"
+    assert match.method == "heading"
+    assert match.confidence == 0.8

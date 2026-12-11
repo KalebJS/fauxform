@@ -5,7 +5,8 @@ Status: **recognition, dynamic `redact_all` and `redact_detected` landed**.
 per-page `PageTransform` (orientation, perspective, content crop, raster
 deskew), a
 whole-document recognition pass (page-map override → rules → bookmark/page
-label → sequence alignment → single-template fallback → ORB layout), per-page
+label → visible heading → sequence alignment → single-template fallback → ORB
+layout), per-page
 registration against the
 recognized page type's reference page, optional dynamic parse policy (runtime
 region bars, detected PII spans and fallback pages), page-level masking,
@@ -78,7 +79,7 @@ The registry lives in `formmask_pipeline.registry`:
 | `inspect` | working | page count, sizes, labels, text preview |
 | `preprocess` | working | orientation, auto/manual perspective, content crop, raster deskew, `PageTransform` |
 | `ocr` | working | native text/words; Tesseract/RapidOCR when configured |
-| `recognize` | working | page-map override, rules, PDF bookmarks/page labels, document sequence alignment, single-template fallback, ORB layout fallback |
+| `recognize` | working | page-map override, rules, PDF bookmarks/page labels, visible heading aliases, document sequence alignment, single-template fallback, ORB layout fallback |
 | `register` | working | ORB registration against the chosen reference page |
 | `locate` | working | field boxes through registration and anchors |
 | `pii` | working | PII candidates with raw/normalized/reference boxes; forms (labels + regex), regex, or optional Presidio |
@@ -145,6 +146,9 @@ recognition:
   ocr_engine: auto       # auto | native | tesseract | rapidocr
   ocr_min_chars: 20
   ocr_language: eng      # Tesseract language code
+  labels:                # visible top-band heading aliases per page type
+    summary: ["Account summary"]
+    transactions: ["Transactions", "Transaction detail"]
   rules:
     - page_type: summary
       text_any: ["Account summary"]
@@ -192,6 +196,22 @@ fields:
       key: holder
       template: "{full_name}, Authorized Signer"
 ```
+
+Recognition runs the deterministic cascade in the document flow below.
+`recognition.labels` maps a page type to visible top-band headings; matching is
+case/punctuation-insensitive and accepts a `continued`/`cont.` suffix. Heading
+matching runs after rules and bookmarks/page labels but before sequence
+inference, so a printed continuation header can route a repeated page. Only the
+top band (the first few lines or top ~20% of the page) is inspected, so body
+text cannot trigger it. Page labels require an exact match for page types
+shorter than four characters; longer names allow a `continued` prefix.
+
+The order is deliberate: authored rules are the strongest signal, bookmarks and
+page labels are author-provided document metadata, a visible heading is direct
+on-page evidence but can be boilerplate, and sequence placement is structural
+inference. Single-template and layout are last-resort fallbacks. A heading that
+conflicts with a sequence assignment wins and records a warning, so the
+manifest shows both decisions.
 
 Dynamic parsing is additive and optional. A policy is keyed by a page type
 that already exists in `reference.pages`:
@@ -274,7 +294,7 @@ Input PDF
   → preprocess each page: orientation → perspective → content crop → raster deskew
   → OCR when native text is missing/short, always, or never (config)
   → recognize the whole document:
-       page_map → rules → bookmark/label → sequence → single-template → ORB layout
+       page_map → rules → bookmark/label → heading → sequence → single-template → ORB layout
   → resolve the matched reference page template
   → select fields by page_type (explicit page pins narrow to one target page)
   → register the normalized target page to that reference page
@@ -467,8 +487,9 @@ never adds fields or writes a config by itself.
 2. **Preprocessing** — ✅ done: orientation, crop, raster deskew, transform
    mapping, normalized-target registration, box_source/box_target previews.
 3. **Recognition + registration** — ✅ done: page-map overrides, rules,
-   bookmark/page-label routing, whole-document sequence alignment, ORB layout
-   fallback, per-page registration against the matched reference page.
+   bookmark/page-label routing, visible heading aliases, whole-document sequence
+   alignment, ORB layout fallback, per-page registration against the matched
+   reference page.
 4. **Multi-page orchestration** — ✅ done: page-level masking, safe raster page
    replacement order, all-page verification, manifest v2, working `mask` and
    `verify` stages, per-page `doctor`/`anchors`.
@@ -489,13 +510,15 @@ Recognition intentionally stops at the deterministic cascade above. A trained
 NLP page classifier would need per-form training data and a bundled model,
 would drift when forms change, and still cannot separate pages that differ only
 by layout (the ORB fallback already covers that case). Rules, bookmarks/page
-labels, sequence alignment and layout are explainable and fully offline.
+labels, visible headings, sequence alignment and layout are explainable and
+fully offline.
 `formmask eval` reports run health, but labeled page-type feedback is deferred
 until real fixtures exist. Revisit a classifier only when labeled runs show
 unmatched pages with enough text that rules cannot distinguish; extend rules,
-sequence, bookmarks or `page_map` first. Unmatched pages fail verification when
-the config has fields unless the caller passes `--allow-unrecognized`; add
-rules, a sequence, bookmarks or `page_map` instead of accepting them blindly.
+sequence, headings, bookmarks or `page_map` first. Unmatched pages fail
+verification when the config has fields unless the caller passes
+`--allow-unrecognized`; add rules, a sequence, headings, bookmarks or `page_map`
+instead of accepting them blindly.
 Unpinned fields whose page type is absent from the document are warning-only by
 default; `--require-page-types` turns that into a verification failure.
 

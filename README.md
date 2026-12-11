@@ -117,16 +117,21 @@ geometry must be preserved; orientation and raster deskew still apply.
    form is one `page_1` type.
 2. **Page recognition** — a whole-document cascade:
    `recognition.page_map` overrides → text rules → PDF bookmark/page label →
-   sequence alignment (repeats anywhere, optional entries) → single-template
-   fallback → ORB layout fallback. Bookmark titles match page types
-   case- and punctuation-insensitively (`Summary - account` → `summary`); page
-   labels must match exactly. OCR runs when the native text layer is
-   missing/short (`recognition.ocr: auto`), always, or never. Pages that cannot
-   be matched are recorded in the manifest and still normalized like every
-   other page, but no fields are masked on them. When the config defines fields,
-   an unmatched page fails verification; pass `--allow-unrecognized` to accept
-   it. Identity-registration fallbacks fail under `--require-registration`, and
-   absent configured page types fail under `--require-page-types`.
+   visible heading → sequence alignment (repeats anywhere, optional entries) →
+   single-template fallback → ORB layout fallback. Bookmark titles match page
+   types case- and punctuation-insensitively (`Summary - account` → `summary`);
+   page labels require an exact match for short page types and allow a
+   `continued` prefix for names of four or more characters. `recognition.labels`
+   maps a page type to printed top-band headings (`Notes`,
+   `Additional information`); `Notes (continued)` and `cont.` match `Notes`.
+   Body text is never scanned for headings. OCR runs when the native text layer
+   is missing/short (`recognition.ocr: auto`), always, or never. Pages that
+   cannot be matched are recorded in the manifest and still normalized like
+   every other page, but no fields are masked on them. When the config defines
+   fields, an unmatched page fails verification; pass `--allow-unrecognized` to
+   accept it. Identity-registration fallbacks fail under
+   `--require-registration`, and absent configured page types fail under
+   `--require-page-types`.
 3. **Preprocessing** — each page gets a `PageTransform`:
    clockwise quarter-turn orientation (native text direction, or optional
    Tesseract OSD for image-only pages), opt-in perspective correction
@@ -285,6 +290,10 @@ recognition:
   ocr_engine: auto       # auto | native | tesseract | rapidocr
   ocr_min_chars: 20      # auto uses OCR below this many native characters
   ocr_language: eng      # Tesseract language code
+  labels:                # visible top-band headings per page type
+    summary: ["Account summary"]
+    transactions: ["Transactions"]
+    signature: ["Authorized signer"]
   rules:
     - page_type: summary
       text_any: ["Account summary"]
@@ -674,13 +683,14 @@ See `docs/NOTES.md`. The ones that matter in practice:
   as a low inlier ratio and a warning.
 - Raster replacement type on *deskewed* scans can come out larger than the
   original; the straight-page case is guarded by a test.
-- Page recognition uses rules, a whole-document sequence alignment and an ORB
-  layout fallback. OCR requires the optional `tesseract` or `rapidocr` extra;
-  without one, `ocr: auto` falls back to native text with a manifest warning.
-  Layout fallback compares a normalized page raster with each reference page and
-  is only used for pages rules and sequence leave unresolved. There is no
-  trained NLP classifier: recognition stays deterministic and offline, so
-  ambiguous forms need rules, bookmarks/page labels, a sequence or `page_map`.
+- Page recognition uses rules, bookmarks/page labels, visible heading aliases, a
+  whole-document sequence alignment and an ORB layout fallback. OCR requires the
+  optional `tesseract` or `rapidocr` extra; without one, `ocr: auto` falls back
+  to native text with a manifest warning. Layout fallback compares a normalized
+  page raster with each reference page and is only used for pages that rules,
+  headings and sequence leave unresolved. There is no trained NLP classifier:
+  recognition stays deterministic and offline, so ambiguous forms need rules,
+  bookmarks/page labels, headings, a sequence or `page_map`.
 - Text-layer pages are never deskewed; applying it would require rasterization.
   Their boxes already follow registration. Image-only orientation uses the
   optional Tesseract OSD extra in `formmask-preprocess`; without it those pages

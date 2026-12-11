@@ -295,6 +295,7 @@ def prepare_page(
                 config.recognition,
                 label=observed.label,
                 bookmark=observed.bookmark,
+                heading=observed.heading,
             )
     else:
         match.page = page_number

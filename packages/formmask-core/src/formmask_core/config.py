@@ -475,6 +475,7 @@ class RecognitionConfig:
     ocr: str = "auto"
     rules: list[RecognitionRule] = field(default_factory=list)
     sequence: list[SequenceEntry] = field(default_factory=list)
+    labels: dict[str, list[str]] = field(default_factory=dict)
     layout_fallback: bool = True
     min_confidence: float = 0.6
     page_map: dict[int, str] = field(default_factory=dict)
@@ -490,6 +491,32 @@ class RecognitionConfig:
                 "recognition.ocr_engine must be "
                 f"{'/'.join(OCR_ENGINES)}, got {self.ocr_engine!r}"
             )
+        if not isinstance(self.labels, dict):
+            raise ValueError(
+                "recognition.labels must be a mapping of page type to headings"
+            )
+        normalized_labels: dict[str, list[str]] = {}
+        for page_type, aliases in self.labels.items():
+            key = str(page_type).strip()
+            if not key:
+                raise ValueError(
+                    "recognition.labels keys must be non-empty page types"
+                )
+            if not isinstance(aliases, (list, tuple)) or not aliases:
+                raise ValueError(
+                    f"recognition.labels[{key!r}] must be a non-empty list of headings"
+                )
+            normalized_aliases: list[str] = []
+            for alias in aliases:
+                text = str(alias).strip()
+                if not text:
+                    raise ValueError(
+                        f"recognition.labels[{key!r}] entries must be non-empty strings"
+                    )
+                if text not in normalized_aliases:
+                    normalized_aliases.append(text)
+            normalized_labels[key] = normalized_aliases
+        self.labels = normalized_labels
         if int(self.ocr_min_chars) != self.ocr_min_chars or self.ocr_min_chars < 0:
             raise ValueError(
                 f"recognition.ocr_min_chars must be a non-negative integer, "
@@ -920,10 +947,35 @@ def _parse_recognition(
             )
         page_map[page] = page_type
 
+    labels_raw = raw.get("labels") or {}
+    if not isinstance(labels_raw, dict):
+        raise ValueError(
+            "recognition.labels must be a mapping of page type to heading aliases"
+        )
+    labels: dict[str, list[str]] = {}
+    for key, aliases in labels_raw.items():
+        page_type = require_page_type(str(key), "recognition.labels")
+        if not isinstance(aliases, (list, tuple)) or not aliases:
+            raise ValueError(
+                f"recognition.labels[{page_type!r}] must be a non-empty list of headings"
+            )
+        cleaned: list[str] = []
+        for alias in aliases:
+            text = str(alias).strip()
+            if not text:
+                raise ValueError(
+                    f"recognition.labels[{page_type!r}] entries must be "
+                    "non-empty strings"
+                )
+            if text not in cleaned:
+                cleaned.append(text)
+        labels[page_type] = cleaned
+
     return RecognitionConfig(
         ocr=str(raw.get("ocr", "auto")),
         rules=rules,
         sequence=sequence,
+        labels=labels,
         layout_fallback=_coerce_bool(
             "recognition.layout_fallback",
             raw.get("layout_fallback"),

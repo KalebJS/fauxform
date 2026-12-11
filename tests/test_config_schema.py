@@ -44,6 +44,10 @@ def test_config_parses_page_templates_recognition_and_preprocess(tmp_path: Path)
                     {"page_type": "transactions", "repeat": True},
                     {"page_type": "signature", "optional": True},
                 ],
+                "labels": {
+                    "summary": ["Account summary"],
+                    "transactions": ["Transactions", "Transaction detail"],
+                },
                 "page_map": {2: "transactions", 3: "transactions"},
                 "layout_fallback": False,
                 "min_confidence": 0.7,
@@ -103,6 +107,10 @@ def test_config_parses_page_templates_recognition_and_preprocess(tmp_path: Path)
     assert config.recognition.layout_fallback is False
     assert config.recognition.min_confidence == 0.7
     assert config.recognition.page_map == {2: "transactions", 3: "transactions"}
+    assert config.recognition.labels == {
+        "summary": ["Account summary"],
+        "transactions": ["Transactions", "Transaction detail"],
+    }
     assert config.recognition.rules[0].text_none == ["Transactions"]
     assert [entry.page_type for entry in config.recognition.sequence] == [
         "summary",
@@ -187,6 +195,50 @@ def test_sequence_page_types_must_be_configured(tmp_path: Path) -> None:
     )
 
     with pytest.raises(ValueError, match="recognition.sequence.*unknown page type"):
+        load_config(path)
+
+
+def test_label_page_types_must_be_configured(tmp_path: Path) -> None:
+    path = _write(
+        tmp_path,
+        {
+            "version": 2,
+            "name": "statement",
+            "reference": {"pdf": "statement.pdf", "pages": {"summary": 1}},
+            "recognition": {"labels": {"transactions": ["Transactions"]}},
+            "fields": [],
+        },
+    )
+
+    with pytest.raises(ValueError, match="recognition.labels.*unknown page type"):
+        load_config(path)
+
+
+@pytest.mark.parametrize(
+    ("labels", "message"),
+    [
+        ({"summary": []}, "non-empty list"),
+        ({"summary": "Account summary"}, "non-empty list"),
+        ({"summary": ["Summary", "  "]}, "non-empty strings"),
+    ],
+)
+def test_recognition_labels_require_non_empty_heading_lists(
+    tmp_path: Path,
+    labels: dict,
+    message: str,
+) -> None:
+    path = _write(
+        tmp_path,
+        {
+            "version": 2,
+            "name": "statement",
+            "reference": {"pdf": "statement.pdf", "pages": {"summary": 1}},
+            "recognition": {"labels": labels},
+            "fields": [],
+        },
+    )
+
+    with pytest.raises(ValueError, match=message):
         load_config(path)
 
 

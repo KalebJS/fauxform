@@ -1,11 +1,14 @@
 """Cascade page recognition across a whole document.
 
-Priority: page-map override → text rules → PDF bookmark/page label → sequence
-alignment → single-template fallback → ORB layout fallback → unmatched.  A rule
-match below ``recognition.min_confidence`` is never accepted, but a matching
-bookmark can still route the page.  Bookmark and label matches are
+Priority: page-map override → text rules → PDF bookmark/page label → visible
+heading → sequence alignment → single-template fallback → ORB layout fallback →
+unmatched.  A rule match below ``recognition.min_confidence`` is never accepted,
+but a matching bookmark can still route the page.  Bookmark and label matches are
 case/punctuation-insensitive; bookmark titles may extend the page type
-(``Summary - account``), while labels must match exactly.
+(``Summary - account``), while labels require an exact match unless the page type
+is at least four characters long.  Visible headings are matched from the top
+band only, so body text cannot route a page; aliases are configured with
+``recognition.labels`` and may carry a ``continued``/``cont.`` suffix.
 """
 
 from __future__ import annotations
@@ -37,6 +40,7 @@ class PageObservation:
     ocr_engine: str | None = None
     label: str | None = None
     bookmark: str | None = None
+    heading: str | None = None
 
 
 @dataclass
@@ -71,8 +75,9 @@ def _metadata_match(
     """Match a PDF bookmark title or page label to a page type.
 
     Bookmark titles are author-provided outlines (``Summary - account``);
-    labels are usually short identifiers (``A-1``) and require an exact match
-    so a single-letter page type cannot match every label.
+    labels are usually short identifiers (``A-1``).  A label may extend a page
+    type (``notes continued``) only when that page type is at least four
+    characters long, so short codes still require an exact match.
     """
     sources: list[tuple[str, str, float, bool]] = []
     if bookmark:
@@ -89,9 +94,12 @@ def _metadata_match(
             target = _normalize_metadata(template.page_type)
             if not target:
                 continue
+            prefix_allowed = allow_prefix or (
+                method == "label" and len(target) >= 4
+            )
             if normalized == target:
                 score = confidence
-            elif allow_prefix and normalized.startswith(f"{target} "):
+            elif prefix_allowed and normalized.startswith(f"{target} "):
                 score = confidence - 0.1
             else:
                 continue
@@ -113,6 +121,68 @@ def _metadata_match(
                 ],
             )
     return None
+
+
+_CONTINUED_SUFFIXES = {"continued", "cont"}
+
+
+def _heading_match(
+    page: int,
+    templates: list[PageTemplate],
+    labels: dict[str, list[str]],
+    heading: str | None,
+) -> PageMatch | None:
+    """Match a top-band heading against configured visible aliases.
+
+    ``PageObservation.heading`` contains only the top band (a few lines or the
+    top ~20% of the page), so a body-text mention cannot route the page.  A
+    heading may extend an alias with ``(continued)``, ``continued`` or
+    ``cont.``; generic prefixes score lower than exact aliases.
+    """
+    if not heading or not labels:
+        return None
+    lines = [
+        normalized
+        for normalized in (_normalize_metadata(line) for line in heading.splitlines())
+        if normalized
+    ]
+    if not lines:
+        return None
+
+    best: tuple[str, float] | None = None
+    for template in templates:
+        for alias_value in labels.get(template.page_type, []):
+            alias = _normalize_metadata(alias_value)
+            if not alias:
+                continue
+            for line in lines:
+                if line == alias:
+                    score = 0.85
+                elif line.startswith(f"{alias} "):
+                    remainder = line[len(alias) + 1 :].strip()
+                    token = remainder.split(" ", 1)[0]
+                    score = 0.8 if token in _CONTINUED_SUFFIXES else 0.75
+                else:
+                    continue
+                if best is None or score > best[1]:
+                    best = (template.page_type, score)
+    if best is None:
+        return None
+
+    page_type, score = best
+    return PageMatch(
+        page=page,
+        page_type=page_type,
+        confidence=round(score, 2),
+        method="heading",
+        candidates=[
+            {
+                "page_type": page_type,
+                "confidence": round(score, 2),
+                "method": "heading",
+            }
+        ],
+    )
 
 
 def _rule_scores(match: PageMatch) -> dict[str, float]:
@@ -209,6 +279,7 @@ def recognize_document(
     )
     rule_matches: dict[int, PageMatch] = {}
     metadata_matches: dict[int, PageMatch] = {}
+    heading_matches: dict[int, PageMatch] = {}
     for observation in observations:
         if observation.page in overridden:
             continue
@@ -224,6 +295,14 @@ def recognize_document(
         )
         if metadata is not None:
             metadata_matches[observation.page] = metadata
+        heading = _heading_match(
+            observation.page,
+            templates,
+            recognition.labels,
+            observation.heading,
+        )
+        if heading is not None:
+            heading_matches[observation.page] = heading
 
     # 3. Sequence alignment for non-overridden pages.  Rule confidence is used
     # as boundary evidence, but a confident rule still wins per page below.
@@ -289,6 +368,19 @@ def recognize_document(
                     )
             metadata.candidates = _merge_candidates(metadata.candidates, match.candidates)
             outcome.matches[observation.page] = _with_source(metadata, observation)
+            continue
+
+        heading = heading_matches.get(observation.page)
+        if heading is not None:
+            if sequence_alignment is not None:
+                assigned, _ = sequence_alignment.assignment(observation.page)
+                if assigned is not None and assigned != heading.page_type:
+                    heading.warnings.append(
+                        f"heading {heading.page_type!r} overrides "
+                        f"sequence assignment {assigned!r}"
+                    )
+            heading.candidates = _merge_candidates(heading.candidates, match.candidates)
+            outcome.matches[observation.page] = _with_source(heading, observation)
             continue
 
         if sequence_alignment is not None:
@@ -401,6 +493,7 @@ def recognize_page(
     *,
     label: str | None = None,
     bookmark: str | None = None,
+    heading: str | None = None,
 ) -> PageMatch:
     """Recognize one page without document context.
 
@@ -441,6 +534,19 @@ def recognize_page(
             rule_match.candidates,
         )
         return metadata_match
+
+    heading_match = _heading_match(
+        page,
+        templates,
+        recognition.labels,
+        heading,
+    )
+    if heading_match is not None:
+        heading_match.candidates = _merge_candidates(
+            heading_match.candidates,
+            rule_match.candidates,
+        )
+        return heading_match
 
     sequence_candidates: list[dict[str, Any]] = []
     sequence_warnings: list[str] = []

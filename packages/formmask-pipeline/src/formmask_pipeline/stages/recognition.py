@@ -8,7 +8,7 @@ from formmask_core import PageMatch, PipelineContext, StageError, StageResult
 from formmask_core.config import RecognitionConfig
 from formmask_ocr import NativeTextEngine
 from formmask_pages import recognize_page
-from formmask_pipeline.observe import recognize_pages
+from formmask_pipeline.observe import page_heading, recognize_pages
 from formmask_pipeline.routing import page_templates
 from formmask_pipeline.stages._common import _open_page
 from formmask_pipeline.util import dedupe
@@ -21,8 +21,16 @@ def stage_recognize(context: PipelineContext, **options: Any) -> StageResult:
 
     if config is None:
         with _open_page(context.input_path, page_number) as (_doc, page):
-            text = NativeTextEngine().extract(page).text
-        match = recognize_page(page_number, text, [], RecognitionConfig())
+            native = NativeTextEngine().extract(page)
+            text = native.text
+            heading = page_heading(native)
+        match = recognize_page(
+            page_number,
+            text,
+            [],
+            RecognitionConfig(),
+            heading=heading,
+        )
         data = match.to_dict()
         data["text_excerpt"] = text.strip()[:240]
         return StageResult(
@@ -58,11 +66,20 @@ def stage_recognize(context: PipelineContext, **options: Any) -> StageResult:
         warnings.extend(outcome.warnings)
         match = outcome.matches.get(page_number)
         if match is None:
+            observed_heading = next(
+                (
+                    observed.heading
+                    for observed in observed_pages
+                    if observed.page == page_number
+                ),
+                None,
+            )
             match = recognize_page(
                 page_number,
                 "",
                 templates,
                 config.recognition,
+                heading=observed_heading,
             )
 
         override = options.get("page_type")

@@ -40,6 +40,45 @@ def _preprocess_result(
     )
 
 
+_HEADING_TOP_FRACTION = 0.20
+_HEADING_MAX_LINES = 3
+
+
+def page_heading(ocr: OcrPage) -> str | None:
+    """Return top-band text for visible-heading recognition.
+
+    Native extraction and both OCR adapters populate ``lines`` with boxes in
+    PDF points, so a top band is comparable across engines.  Only the top
+    ~20% (up to a few lines) is returned; body text must never feed the
+    heading matcher.  Engines that provide text without line boxes fall back
+    to the first few lines.
+    """
+    if ocr.lines:
+        limit = max(0.0, float(ocr.height) * _HEADING_TOP_FRACTION)
+        lines: list[tuple[float, float, str]] = []
+        for line in ocr.lines:
+            text = " ".join(str(line.text).split())
+            if not text or len(line.box) < 4:
+                continue
+            y0 = float(line.box[1])
+            if y0 > limit:
+                continue
+            lines.append((y0, float(line.box[0]), text))
+        if not lines:
+            return None
+        lines.sort(key=lambda item: (item[0], item[1]))
+        return "\n".join(text for _y0, _x0, text in lines[:_HEADING_MAX_LINES])
+
+    text_lines = [
+        " ".join(line.split())
+        for line in str(ocr.text).splitlines()
+        if line.strip()
+    ]
+    if not text_lines:
+        return None
+    return "\n".join(text_lines[:_HEADING_MAX_LINES])
+
+
 def normalized_target_image(
     target_page: pymupdf.Page,
     preprocess: PreprocessResult,
@@ -73,6 +112,10 @@ class ObservedPage:
     def ocr_engine(self) -> str | None:
         return self.ocr.engine if self.ocr.engine != "native" else None
 
+    @property
+    def heading(self) -> str | None:
+        return page_heading(self.ocr)
+
     def recognition_observation(self) -> RecognitionObservation:
         return RecognitionObservation(
             page=self.page,
@@ -81,6 +124,7 @@ class ObservedPage:
             ocr_engine=self.ocr_engine,
             label=self.label,
             bookmark=self.bookmark,
+            heading=self.heading,
         )
 
 

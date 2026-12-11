@@ -61,7 +61,10 @@ repeats, so the signature and attachment pages shift to 6 and 7. Static
 `notes_date`/`notes_signature` fields stay pinned to page 3; the unpinned
 `notes_prepared_by` field follows every continuation page. Every notes page
 gets `notes_redaction_p<N>` with `source: runtime_parse` and
-`redaction_style: bar`; the page record carries a `parse` object.
+`redaction_style: bar`; the page record carries a `parse` object. The example
+also declares `recognition.labels`, so the `Additional information` and
+`Notes (continued)` headers route those pages before sequence inference even
+without the text rules.
 
 The fallback fixture needs `parse.fallback.mode: dynamic` to redact its extra
 page. With the shipped config (`fallback.mode: off`), pass

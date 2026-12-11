@@ -159,7 +159,17 @@ parse:
 fields outside the region (for example a printed date and signature on the
 first notes page) still mask normally. A continuation notes page needs no
 static fields; sequence repeat routes the `notes` page type to every repeated
-page and each one gets its own bar.
+page and each one gets its own bar. Printed continuation headers can also route
+pages before sequence inference:
+
+```yaml
+recognition:
+  labels:
+    notes: ["Notes", "Additional information"]
+```
+
+`Notes (continued)`, `Notes cont.` and `Additional information` all match the
+`notes` page type; body text is never inspected.
 
 Set `region` outside all static fields. The run fails closed if a static field
 intersects the region on the reference page, or after registration on a target
@@ -224,9 +234,10 @@ where recognition is configured:
 - **Page types** and their reference pages, with field counts. Add a page type
   for any as-yet-unlabeled reference page; rename one to re-key its fields and
   recognition references; remove one to drop its fields and routing entries.
-- **Recognition**: text rules (`text_any` / `text_none`), document sequence
-  (including `repeat` and `optional`), page-map overrides, OCR policy, and the
-  ORB layout fallback.
+- **Recognition**: text rules (`text_any` / `text_none`), visible heading aliases
+  (`labels`, for example `notes: ["Notes", "Additional information"]`), document
+  sequence (including `repeat` and `optional`), page-map overrides, OCR policy,
+  and the ORB layout fallback.
 - **Preprocessing**: orientation, opt-in perspective correction, content crop,
   raster deskew, margin.
 - **PII policy**: detector, language/model, confidence threshold,
@@ -234,10 +245,18 @@ where recognition is configured:
 - **Defaults** are shown for reference.
 
 Recognition is deterministic and offline. The cascade is: `page_map` overrides
-→ text rules → PDF bookmarks/page labels → whole-document sequence alignment →
-single-template fallback → ORB layout fallback. Pages that cannot be matched
-are normalized but get no fields; with fields configured, an unmatched page
-fails verification unless `--allow-unrecognized` is passed.
+→ text rules → PDF bookmarks/page labels → visible headings (`labels`) →
+whole-document sequence alignment → single-template fallback → ORB layout
+fallback. Pages that cannot be matched are normalized but get no fields; with
+fields configured, an unmatched page fails verification unless
+`--allow-unrecognized` is passed.
+
+`recognition.labels` maps each page type to printed top-band headings. Matching
+ignores case and punctuation, accepts `Notes (continued)` / `Notes cont.` as a
+continuation of `Notes`, and only looks at the first few lines (top ~20%) of the
+page, so body text cannot route a page. Page labels follow the same idea: short
+types such as `A-1` require an exact match, while names of four or more
+characters allow a `continued` prefix.
 
 Save writes the whole raw config, replacing only the sections the UI edits, so
 `reference.pages`, anchors, defaults, PII settings and unknown keys survive.

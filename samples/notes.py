@@ -522,6 +522,13 @@ def _config_dict(boxes: dict[str, list[float]]) -> dict[str, Any]:
             "ocr": "auto",
             "ocr_engine": "rapidocr",
             "ocr_min_chars": 20,
+            "labels": {
+                "summary": ["Account summary"],
+                "transactions": ["Transactions"],
+                "notes": ["Notes", "Additional information"],
+                "signature": ["Authorization"],
+                "attachment": ["Attachment"],
+            },
             "rules": rules,
             "sequence": [
                 {"page_type": "summary"},

@@ -22,6 +22,7 @@ from formmask_pipeline.observe import (
     ObservedPage,
     build_layout_scorer,
     observe_page,
+    page_heading,
     recognize_path,
     reobserve_with_policy,
 )
@@ -68,6 +69,7 @@ __all__ = [
     "mask_page_stage",
     "observe_page",
     "open_reference",
+    "page_heading",
     "page_templates",
     "plan_for_page",
     "prepare_page",
