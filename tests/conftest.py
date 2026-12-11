@@ -71,6 +71,36 @@ def w9_scan_pdf(samples: Path) -> Path:
     return samples / "generated" / "w9_scan.pdf"
 
 
+@pytest.fixture(scope="session")
+def notes_base_pdf(samples: Path) -> Path:
+    return samples / "generated" / "notes_base.pdf"
+
+
+@pytest.fixture(scope="session")
+def notes_long_pdf(samples: Path) -> Path:
+    return samples / "generated" / "notes_long.pdf"
+
+
+@pytest.fixture(scope="session")
+def notes_headers_pdf(samples: Path) -> Path:
+    return samples / "generated" / "notes_headers.pdf"
+
+
+@pytest.fixture(scope="session")
+def notes_fallback_pdf(samples: Path) -> Path:
+    return samples / "generated" / "notes_fallback.pdf"
+
+
+@pytest.fixture(scope="session")
+def notes_typed_pdf(samples: Path) -> Path:
+    return samples / "generated" / "notes_typed.pdf"
+
+
+@pytest.fixture(scope="session")
+def notes_text_pdf(samples: Path) -> Path:
+    return samples / "generated" / "notes_text.pdf"
+
+
 @pytest.fixture
 def tmp_out(tmp_path: Path) -> Path:
     d = tmp_path / "out"

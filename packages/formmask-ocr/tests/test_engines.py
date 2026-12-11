@@ -66,6 +66,14 @@ def _has_tesseract() -> bool:
     return True
 
 
+def _has_rapidocr() -> bool:
+    try:
+        import rapidocr_onnxruntime  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
 def test_available_engines_always_includes_native() -> None:
     assert "native" in available_engines()
 
@@ -174,3 +182,29 @@ def test_explicit_tesseract_engine_returns_lines_and_words(tmp_path: Path) -> No
     assert result.lines
     assert result.words
     assert result.width > 0 and result.height > 0
+
+
+@pytest.mark.skipif(not _has_rapidocr(), reason="rapidocr is not installed")
+def test_always_runs_rapidocr_on_an_image_only_page(tmp_path: Path) -> None:
+    pdf = tmp_path / "scan.pdf"
+    _image_only_pdf(pdf)
+    doc = pymupdf.open(str(pdf))
+    try:
+        page = doc[0]
+        result = extract_text(
+            page,
+            mode="always",
+            engine="rapidocr",
+            image=page_to_numpy(page, dpi=200),
+            dpi=200,
+        )
+    finally:
+        doc.close()
+    assert result.ocr.engine == "rapidocr"
+    assert result.used_ocr is True
+    assert "Alice" in result.ocr.text
+    assert result.ocr.words
+    assert all(len(word.box) == 4 for word in result.ocr.words)
+    x0, y0, x1, y1 = result.ocr.words[0].box
+    assert x0 < x1 and y0 < y1
+    assert 0 <= result.ocr.words[0].confidence <= 1

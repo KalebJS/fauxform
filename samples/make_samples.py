@@ -249,6 +249,11 @@ def main() -> None:
     except ImportError:
         from real_forms import make_realistic_samples
     make_realistic_samples()
+    try:
+        from .notes import make_notes_samples
+    except ImportError:
+        from notes import make_notes_samples
+    make_notes_samples()
     print("samples generated")
 
 

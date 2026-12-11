@@ -7,12 +7,38 @@ the default; OCR engines are optional extras so the base install stays light.
 - `tesseract` extra — external Tesseract binary via `pytesseract`
 - `rapidocr` extra — local ONNX OCR models
 
-> **Dependency note:** `rapidocr-onnxruntime` pulls `opencv-python` (the GUI
-> wheel) while the base packages use `opencv-python-headless`. Both provide a
-> `cv2` module, so installing them into one environment is unsupported and the
-> import may resolve to either build. Keep the `rapidocr` extra in a dedicated
-> environment, or vendor a headless-compatible RapidOCR build, if the
-> duplicate OpenCV install matters.
+> **OpenCV note:** `rapidocr-onnxruntime` declares `opencv-python` (the GUI
+> wheel) while the base packages use `opencv-python-headless`. Installing both
+> puts two `cv2` packages in one environment and may resolve to either build.
+> The workspace root `pyproject.toml` adds a scoped `tool.uv` override and
+> exclusion so RapidOCR resolves against `opencv-python-headless` instead.
+>
+> Verified command (installs every workspace package and the dev group too):
+>
+> ```bash
+> uv sync --all-packages --extra rapidocr
+> ```
+>
+> Result on 2026-12-10: RapidOCR 1.4.4, onnxruntime 1.32.0, headless OpenCV
+> 5.1.0, one `cv2` directory. `get_engine("rapidocr")` reads a rendered page,
+> `available_engines()` includes `rapidocr`, and the W-9/I-9 raster masking
+> smoke runs plus the full pytest suite pass.
+>
+> For an already-synced venv, the equivalent pip-interface install is:
+>
+> ```bash
+> uv pip install --no-deps 'rapidocr-onnxruntime>=1.3'
+> uv pip install pyclipper shapely six tqdm
+> ```
+>
+> `onnxruntime`, `numpy`, `Pillow` and `PyYAML` are already workspace
+> dependencies. Never install the GUI `opencv-python` wheel beside the headless
+> one. `uv pip check` still reports a false-positive missing `opencv-python`
+> because RapidOCR's metadata names the GUI wheel; imports and masking are
+> unaffected. A plain `uv sync` removes the extra again, which is expected.
+>
+> Tests that need real RapidOCR skip when `rapidocr_onnxruntime` is absent.
+> Unit tests use the fake-engine pattern in `tests/test_engines.py`.
 
 `extract_text` owns the `auto | never | always` policy. `auto` keeps the native
 text layer when it has at least `ocr_min_chars` characters, otherwise it tries

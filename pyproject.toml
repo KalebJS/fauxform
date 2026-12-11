@@ -1,6 +1,17 @@
 [tool.uv.workspace]
 members = ["packages/*", "apps/api"]
 
+# rapidocr-onnxruntime declares the GUI `opencv-python` wheel, while the rest
+# of the workspace uses `opencv-python-headless`.  Replace the dependency so
+# both wheels never share one `cv2` directory.  See packages/formmask-ocr/README.md.
+[tool.uv]
+override-dependencies = [
+  { package = { name = "rapidocr-onnxruntime" }, dependencies = ["opencv-python-headless>=4.5.1.48"] },
+]
+exclude-dependencies = [
+  { package = { name = "rapidocr-onnxruntime" }, dependencies = ["opencv-python"] },
+]
+
 [tool.uv.sources]
 formmask = { workspace = true }
 formmask-api = { workspace = true }
