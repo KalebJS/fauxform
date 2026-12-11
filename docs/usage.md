@@ -186,10 +186,11 @@ This is the main authoring screen.
      `signature_scribble`.
    - **entity key** — fields sharing one key keep first/last/full names, email,
      phone, address components, company and dates consistent. Keyed
-     `signature_scribble` regions share one signature. The picker lists keys
-     already accepted in the config and offers **New entity key…**; choosing
-     **Independent** clears the key so the field generates its own values.
-     Dates keep one canonical value but render in each field's own format.
+     `signature_scribble` regions share one signature. The key field filters
+     keys already accepted in the config as you type. Leave a different key in
+     place to create a new entity, or clear the key so the field generates its
+     own values. Dates keep one canonical value but render in each field's own
+     format.
      `template` composes entity attributes, for example `{last}, {first}` or
      `{full_name}, HR Manager`; `{date:%m/%d/%Y}` formats the shared date.
    - font size, verification toggle, and `erase_graphics` for region fields.
@@ -220,14 +221,13 @@ The `forms` detector also records the label behind each value. The scan uses
 those labels, page blocks and matching original values across pages to suggest
 an entity dictionary: for example one `employee` spanning an employee page and
 a rehire page, a separate `preparer`, one `employer_rep`, an organization, and
-grouped dates. Suggestions appear as review cards with a key picker: choose an
-accepted key to merge the candidates into that entity, or create a new one.
-Each card shows confidence and reasons; accepting it appends its field-ready
-members with that shared `generator.key`. Cross-page names and organizations
-use normalized edit-distance matching, controlled by
-`pii.entity_match_threshold` (default `0.8`); lower it to tolerate more OCR
-noise, raise it to avoid false merges. Nothing is linked or applied until
-accepted.
+grouped dates. Suggestions appear as review cards with a key field that
+filters accepted keys as you type. Type a new key (the card marks it as new)
+and press Enter to use it; accepting the card appends its field-ready members
+with that shared `generator.key`. Cross-page names and organizations use
+normalized edit-distance matching, controlled by `pii.entity_match_threshold`
+(default `0.8`); lower it to tolerate more OCR noise, raise it to avoid false
+merges. Nothing is linked or applied until accepted.
 
 ### Anchors
 

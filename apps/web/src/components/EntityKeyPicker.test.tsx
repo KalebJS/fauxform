@@ -1,7 +1,37 @@
+import { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { EntityKeyPicker } from "./EntityKeyPicker";
+
+type HarnessProps = {
+  initial: string;
+  existingKeys?: string[];
+  allowEmpty?: boolean;
+  onValueChange?: (value: string) => void;
+};
+
+function Harness({
+  initial,
+  existingKeys = ["customer", "employee"],
+  allowEmpty = false,
+  onValueChange,
+}: HarnessProps) {
+  const [value, setValue] = useState(initial);
+  return (
+    <EntityKeyPicker
+      ariaLabel="Entity key"
+      existingKeys={existingKeys}
+      value={value}
+      allowEmpty={allowEmpty}
+      emptyHint="Empty key generates independently."
+      onChange={(next) => {
+        setValue(next);
+        onValueChange?.(next);
+      }}
+    />
+  );
+}
 
 describe("EntityKeyPicker", () => {
   it("stays a plain input when the config has no accepted keys", () => {
@@ -23,83 +53,87 @@ describe("EntityKeyPicker", () => {
     expect(onChange).toHaveBeenCalledWith("person");
   });
 
-  it("selects an accepted key from the dropdown", () => {
-    const onChange = vi.fn();
-    render(
-      <EntityKeyPicker
-        ariaLabel="Entity key"
-        existingKeys={["customer", "employee"]}
-        value="employee"
-        onChange={onChange}
-      />,
-    );
+  it("filters accepted keys as the user types", () => {
+    render(<Harness initial="employee" />);
+    const input = screen.getByRole("combobox", { name: "Entity key" });
 
-    const select = screen.getByRole("combobox", { name: "Entity key" });
-    expect(select).toHaveValue("employee");
-    expect(screen.queryByLabelText("New entity key")).not.toBeInTheDocument();
+    fireEvent.focus(input);
+    expect(screen.getByRole("option", { name: "customer" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "employee" })).toBeInTheDocument();
 
-    fireEvent.change(select, { target: { value: "customer" } });
-    expect(onChange).toHaveBeenCalledWith("customer");
+    fireEvent.change(input, { target: { value: "cust" } });
+    expect(screen.getByRole("option", { name: "customer" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("option", { name: "employee" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/New entity/i);
   });
 
-  it("reveals a text input for a new key", () => {
-    const onChange = vi.fn();
-    render(
-      <EntityKeyPicker
-        ariaLabel="Entity key"
-        newAriaLabel="New entity key"
-        existingKeys={["employee"]}
-        value="employee"
-        onChange={onChange}
-      />,
-    );
+  it("keeps the typed key when Enter has no highlighted suggestion", () => {
+    const onValueChange = vi.fn();
+    render(<Harness initial="employee" onValueChange={onValueChange} />);
+    const input = screen.getByRole("combobox", { name: "Entity key" });
 
-    const select = screen.getByRole("combobox", { name: "Entity key" });
-    const option = screen.getByRole("option", { name: "New entity key…" });
-    fireEvent.change(select, {
-      target: { value: (option as HTMLOptionElement).value },
-    });
-    expect(onChange).toHaveBeenCalledWith("");
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "vendor" } });
+    expect(screen.getByRole("status")).toHaveTextContent(/No match/i);
 
-    fireEvent.change(screen.getByLabelText("New entity key"), {
-      target: { value: "vendor" },
-    });
-    expect(onChange).toHaveBeenCalledWith("vendor");
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(input).toHaveValue("vendor");
+    expect(onValueChange).toHaveBeenLastCalledWith("vendor");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 
-  it("defaults to the new-key input when the value is not accepted yet", () => {
-    render(
-      <EntityKeyPicker
-        ariaLabel="Entity key"
-        newAriaLabel="New entity key"
-        existingKeys={["employee"]}
-        value="vendor"
-        onChange={vi.fn()}
-      />,
+  it("selects a highlighted suggestion with the keyboard", () => {
+    const onValueChange = vi.fn();
+    render(<Harness initial="employee" onValueChange={onValueChange} />);
+    const input = screen.getByRole("combobox", { name: "Entity key" });
+
+    fireEvent.focus(input);
+    expect(screen.getByRole("option", { name: "employee" })).toHaveAttribute(
+      "aria-selected",
+      "true",
     );
 
-    expect(screen.getByRole("combobox", { name: "Entity key" })).toBeInTheDocument();
-    expect(screen.getByLabelText("New entity key")).toHaveValue("vendor");
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(screen.getByRole("status")).toHaveTextContent(/Use accepted key/i);
+    expect(screen.getByRole("status")).toHaveTextContent(/customer/);
+
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(input).toHaveValue("customer");
+    expect(onValueChange).toHaveBeenLastCalledWith("customer");
   });
 
-  it("offers an independent option when blank keys are allowed", () => {
-    const onChange = vi.fn();
-    render(
-      <EntityKeyPicker
-        ariaLabel="Entity key"
-        existingKeys={["employee"]}
-        value="employee"
-        allowEmpty
-        onChange={onChange}
-      />,
-    );
+  it("selects an option with the pointer", () => {
+    render(<Harness initial="employee" />);
+    const input = screen.getByRole("combobox", { name: "Entity key" });
 
-    const option = screen.getByRole("option", {
-      name: "Independent (no shared entity)",
-    });
-    fireEvent.change(screen.getByRole("combobox", { name: "Entity key" }), {
-      target: { value: option.getAttribute("value") ?? "" },
-    });
-    expect(onChange).toHaveBeenCalledWith("");
+    fireEvent.focus(input);
+    fireEvent.mouseDown(screen.getByRole("option", { name: "customer" }));
+
+    expect(input).toHaveValue("customer");
+  });
+
+  it("trims a typed key when leaving the field", () => {
+    const onValueChange = vi.fn();
+    render(<Harness initial="employee" onValueChange={onValueChange} />);
+    const input = screen.getByRole("combobox", { name: "Entity key" });
+
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: " vendor " } });
+    fireEvent.blur(input);
+
+    expect(input).toHaveValue("vendor");
+    expect(onValueChange).toHaveBeenLastCalledWith("vendor");
+  });
+
+  it("explains that an empty key is independent when allowed", () => {
+    render(<Harness initial="" allowEmpty />);
+    const input = screen.getByRole("combobox", { name: "Entity key" });
+
+    fireEvent.focus(input);
+    expect(screen.getByRole("status")).toHaveTextContent(/generates independently/i);
   });
 });

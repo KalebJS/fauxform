@@ -256,11 +256,9 @@ export function FieldEditor({
             <EntityKeyPicker
               key={fieldKey}
               ariaLabel="Entity key"
-              newAriaLabel="New entity key"
               value={String(generator.key ?? "")}
               existingKeys={entityKeyOptions}
               allowEmpty
-              className="flex-col items-stretch"
               placeholder="optional, e.g. employee"
               onChange={(next) => updateGenerator({ key: next || undefined })}
             />

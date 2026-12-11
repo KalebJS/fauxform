@@ -142,10 +142,8 @@ export function EntitySuggestions({
               </span>
               <EntityKeyPicker
                 ariaLabel={`Entity key for ${entity.label}`}
-                newAriaLabel={`New entity key for ${entity.label}`}
                 value={key}
                 existingKeys={entityKeys}
-                selectClassName="h-7 w-40"
                 inputClassName="h-7 w-40"
                 placeholder="new entity key"
                 onChange={(next) =>
@@ -156,7 +154,7 @@ export function EntitySuggestions({
                 size="xs"
                 variant="primary"
                 loading={accepting === index}
-                disabled={!configPath || dirty || chosen.size === 0}
+                disabled={!configPath || dirty || chosen.size === 0 || !key.trim()}
                 onClick={() => void accept(index)}
               >
                 <ShieldCheck className="h-3 w-3" />
@@ -165,7 +163,7 @@ export function EntitySuggestions({
             </div>
             {entityKeys.length ? (
               <p className="mt-1 text-[10px] leading-4 text-muted">
-                Pick an accepted key to merge these candidates into that entity.
+                Pick an accepted key to merge, or type a new key.
               </p>
             ) : null}
             <ul className="mt-2 grid gap-1">

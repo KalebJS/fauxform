@@ -89,16 +89,16 @@ describe("FieldEditor entity key", () => {
       />,
     );
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Entity key" }), {
-      target: { value: "customer" },
-    });
+    const input = screen.getByRole("combobox", { name: "Entity key" });
+    fireEvent.focus(input);
+    fireEvent.mouseDown(screen.getByRole("option", { name: "customer" }));
 
     expect(onChange).toHaveBeenCalledWith({
       generator: { type: "email", key: "customer" },
     });
   });
 
-  it("creates a new key from the picker", () => {
+  it("applies a typed new key", () => {
     const onChange = vi.fn();
     render(
       <FieldEditor
@@ -110,16 +110,10 @@ describe("FieldEditor entity key", () => {
       />,
     );
 
-    const option = screen.getByRole("option", { name: "New entity key…" });
-    fireEvent.change(screen.getByRole("combobox", { name: "Entity key" }), {
-      target: { value: option.getAttribute("value") ?? "" },
-    });
-    onChange.mockClear();
-    fireEvent.change(screen.getByLabelText("New entity key"), {
-      target: { value: "vendor" },
-    });
+    const input = screen.getByRole("combobox", { name: "Entity key" });
+    fireEvent.change(input, { target: { value: "vendor" } });
 
-    expect(onChange).toHaveBeenCalledWith({
+    expect(onChange).toHaveBeenLastCalledWith({
       generator: { type: "email", key: "vendor" },
     });
   });
@@ -136,12 +130,8 @@ describe("FieldEditor entity key", () => {
       />,
     );
 
-    const option = screen.getByRole("option", {
-      name: "Independent (no shared entity)",
-    });
-    fireEvent.change(screen.getByRole("combobox", { name: "Entity key" }), {
-      target: { value: option.getAttribute("value") ?? "" },
-    });
+    const input = screen.getByRole("combobox", { name: "Entity key" });
+    fireEvent.change(input, { target: { value: "" } });
 
     expect(onChange).toHaveBeenCalledWith({
       generator: { type: "email", key: undefined },
