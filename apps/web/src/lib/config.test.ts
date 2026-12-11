@@ -15,10 +15,14 @@ import {
   nextPageTypePage,
   pageTypeFor,
   pageTypes,
+  parsePolicyFor,
+  parseRegionProblem,
   referencePageFor,
   removeConfigPageType,
   renameConfigPageType,
   setConfigPageTypePage,
+  setConfigParseFallback,
+  setConfigParsePolicy,
 } from "@/lib/config";
 
 const config: ConfigRaw = {
@@ -251,6 +255,110 @@ describe("config helpers", () => {
   });
 });
 
+describe("parse policy", () => {
+  const withNotes: ConfigRaw = {
+    ...config,
+    reference: {
+      ...config.reference,
+      pages: { summary: 1, notes: 2 },
+    },
+    fields: [
+      ...config.fields,
+      {
+        name: "notes_signature",
+        page_type: "notes",
+        kind: "region",
+        box: [10, 700, 100, 720],
+      },
+    ],
+  };
+
+  it("adds, patches and removes a page type policy", () => {
+    const added = setConfigParsePolicy(withNotes, "notes", {
+      mode: "dynamic",
+      action: "redact_all",
+      region: [36, 90, 576, 650],
+    });
+    expect(parsePolicyFor(added, "notes")).toMatchObject({
+      action: "redact_all",
+      region: [36, 90, 576, 650],
+    });
+
+    const patched = setConfigParsePolicy(added, "notes", {
+      action: "redact_detected",
+      detectors: ["forms", "regex"],
+    });
+    expect(parsePolicyFor(patched, "notes")).toMatchObject({
+      action: "redact_detected",
+      region: [36, 90, 576, 650],
+      detectors: ["forms", "regex"],
+    });
+
+    const removed = setConfigParsePolicy(patched, "notes", null);
+    expect(parsePolicyFor(removed, "notes")).toBeUndefined();
+    expect(removed.parse).toBeUndefined();
+    expect(withNotes.parse).toBeUndefined();
+  });
+
+  it("ignores unknown page types", () => {
+    const next = setConfigParsePolicy(withNotes, "missing", { action: "redact_all" });
+    expect(next).toBe(withNotes);
+  });
+
+  it("toggles the global fallback policy", () => {
+    const on = setConfigParseFallback(withNotes, {
+      mode: "dynamic",
+      action: "redact_all",
+      redaction_style: "bar",
+    });
+    expect(on.parse?.fallback).toMatchObject({
+      mode: "dynamic",
+      action: "redact_all",
+      redaction_style: "bar",
+    });
+
+    const off = setConfigParseFallback(on, { mode: "off" });
+    expect(off.parse?.fallback?.mode).toBe("off");
+  });
+
+  it("re-keys and removes policies with the page type", () => {
+    const parsed = setConfigParsePolicy(withNotes, "summary", {
+      action: "redact_all",
+    });
+    const renamed = renameConfigPageType(parsed, "summary", "cover");
+    expect(parsePolicyFor(renamed, "cover")).toMatchObject({
+      action: "redact_all",
+    });
+    expect(parsePolicyFor(renamed, "summary")).toBeUndefined();
+
+    const removed = removeConfigPageType(renamed, "cover");
+    expect(parsePolicyFor(removed, "cover")).toBeUndefined();
+    expect(removed.parse).toBeUndefined();
+  });
+
+  it("warns when the whole page or configured region covers static fields", () => {
+    const whole = setConfigParsePolicy(withNotes, "notes", {
+      action: "redact_all",
+    });
+    expect(parseRegionProblem(whole, "notes")).toContain("whole page");
+
+    const clear = setConfigParsePolicy(withNotes, "notes", {
+      region: [36, 90, 576, 650],
+    });
+    expect(parseRegionProblem(clear, "notes")).toBeNull();
+
+    const overlapping = setConfigParsePolicy(withNotes, "notes", {
+      region: [0, 690, 200, 740],
+    });
+    expect(parseRegionProblem(overlapping, "notes")).toContain("notes_signature");
+
+    const invalid = setConfigParsePolicy(withNotes, "notes", {
+      region: [10, 10, 10, 20],
+    });
+    expect(parseRegionProblem(invalid, "notes")).toContain("positive width");
+  });
+});
+
 describe("save payload", () => {
   it("preserves config keys and unknown top-level keys", () => {
     const payload = buildSavePayload(config, config.fields);
@@ -260,6 +368,29 @@ describe("save payload", () => {
     expect(payload.preprocess).toEqual(config.preprocess);
     expect(payload.custom).toEqual({ keep: true });
     expect(payload.fields).toHaveLength(1);
+  });
+
+  it("round-trips the parse block and unknown policy keys", () => {
+    const raw: ConfigRaw = {
+      ...config,
+      parse: {
+        pages: {
+          summary: {
+            mode: "dynamic",
+            action: "redact_all",
+            redaction_style: "bar",
+            region: [36, 90, 576, 740],
+            future_key: "keep",
+          },
+        },
+        fallback: { mode: "off", action: "redact_all", redaction_style: "bar" },
+    },
+    };
+    const payload = buildSavePayload(raw, raw.fields);
+    expect(payload.parse).toEqual(raw.parse);
+    expect(
+      (payload.parse?.pages?.summary as Record<string, unknown>).future_key,
+    ).toBe("keep");
   });
 
   it("does not mutate the raw config and drops response-only keys", () => {

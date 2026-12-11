@@ -11,7 +11,9 @@ import {
   statusTone,
 } from "@/lib/format";
 import {
+  pageNeedsReview,
   pageOverlayItems,
+  pageParseLabel,
   pageRecords,
   pageSize,
   pageTypeLabel,
@@ -38,11 +40,17 @@ export function ReviewPages({ records, out, docIndex, onDocChange }: ReviewPages
   const [highlight, setHighlight] = useState(-1);
   const [showBoxes, setShowBoxes] = useState(true);
   const [showLabels, setShowLabels] = useState(false);
+  const [onlyReview, setOnlyReview] = useState(false);
+
+  const shownPages = useMemo(
+    () => (onlyReview ? pages.filter(pageNeedsReview) : pages),
+    [onlyReview, pages],
+  );
 
   useEffect(() => {
-    setPageIndex(firstPageIndex(pages));
+    setPageIndex(firstPageIndex(shownPages));
     setHighlight(-1);
-  }, [pages, record]);
+  }, [shownPages, record]);
 
   if (!record || !pages.length) {
     return (
@@ -54,7 +62,26 @@ export function ReviewPages({ records, out, docIndex, onDocChange }: ReviewPages
     );
   }
 
-  const page = pages[Math.min(pageIndex, pages.length - 1)];
+  if (!shownPages.length) {
+    return (
+      <EmptyState
+        icon={<FileSearch className="h-6 w-6" />}
+        title="No pages need review"
+        description="No page in this document has a fallback, escalation or dynamic detection flag. Turn off the review filter to inspect every page."
+        action={
+          <button
+            type="button"
+            className="rounded-md border border-line bg-panel px-2.5 py-1 text-xs font-medium"
+            onClick={() => setOnlyReview(false)}
+          >
+            Show all pages
+          </button>
+        }
+      />
+    );
+  }
+
+  const page = shownPages[Math.min(pageIndex, shownPages.length - 1)];
   const beforePdf = record.input_path || record.input;
   const afterPdf = record.output ? joinPath(out, record.output) : "";
   const beforeSrc = beforePdf ? pageUrl(beforePdf, page.page, 150) : "";
@@ -101,9 +128,19 @@ export function ReviewPages({ records, out, docIndex, onDocChange }: ReviewPages
         </Card>
 
         <Card>
-          <CardHeader title="Pages" />
+          <CardHeader
+            title="Pages"
+            actions={
+              <Checkbox
+                label="Needs review"
+                ariaLabel="Only pages needing review"
+                checked={onlyReview}
+                onChange={setOnlyReview}
+              />
+            }
+          />
           <div className="flex flex-col gap-1 p-2">
-            {pages.map((item, index) => (
+            {shownPages.map((item, index) => (
               <button
                 key={item.page}
                 type="button"
@@ -122,9 +159,12 @@ export function ReviewPages({ records, out, docIndex, onDocChange }: ReviewPages
                   <span className="min-w-0 flex-1 truncate">{pageTypeLabel(item)}</span>
                   <Badge tone={statusTone(item.status)}>{item.status ?? "—"}</Badge>
                 </div>
-                <div className="mt-0.5 text-[10px] text-muted">
+                <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] text-muted">
                   {(item.fields?.length ?? 0)} field(s)
                   {item.verify?.status ? ` · verify ${item.verify.status}` : ""}
+                  {item.parse ? <Badge tone="warn">{item.parse.action ?? "dynamic"}</Badge> : null}
+                  {item.parse?.fallback ? <Badge tone="bad">fallback</Badge> : null}
+                  {item.parse?.escalated ? <Badge tone="warn">escalated</Badge> : null}
                 </div>
               </button>
             ))}
@@ -142,6 +182,12 @@ export function ReviewPages({ records, out, docIndex, onDocChange }: ReviewPages
                 </h2>
                 <Badge tone={statusTone(page.status)}>{page.status ?? "—"}</Badge>
                 {verify?.status ? <Badge tone={statusTone(verify.status)}>verify {verify.status}</Badge> : null}
+                {page.parse ? (
+                  <Badge tone="warn">{page.parse.action ?? "dynamic"}</Badge>
+                ) : null}
+                {page.parse?.fallback ? <Badge tone="bad">fallback</Badge> : null}
+                {page.parse?.escalated ? <Badge tone="warn">escalated</Badge> : null}
+                {page.parse?.review_required ? <Badge tone="warn">review</Badge> : null}
               </div>
               <div className="mt-0.5 truncate text-[11px] text-muted">
                 {record.input} · {record.fields?.length ?? 0} flattened field(s)
@@ -183,7 +229,37 @@ export function ReviewPages({ records, out, docIndex, onDocChange }: ReviewPages
                   : "—"
               }
             />
+            <Stat
+              label="Parse"
+              value={
+                page.parse
+                  ? `${pageParseLabel(page)}${page.parse.review_required ? " · review" : ""}`
+                  : "static fields only"
+              }
+            />
           </div>
+
+          {page.parse?.fallback ? (
+            <div className="mx-4 mb-3 rounded-md border border-bad/30 bg-bad-soft px-3 py-2 text-[11px] leading-5 text-bad">
+              <div className="flex items-center gap-1.5 font-semibold">
+                <AlertTriangle className="h-3.5 w-3.5" />
+                Dynamic fallback page
+              </div>
+              Recognition could not route this page, so the whole page (or configured
+              fallback region) was redacted. A static page whose recognition failed is
+              destroyed by design; inspect the output before delivery.
+            </div>
+          ) : null}
+
+          {page.parse?.escalated ? (
+            <div className="mx-4 mb-3 rounded-md border border-warn/30 bg-warn-soft px-3 py-2 text-[11px] leading-5 text-warn">
+              <div className="flex items-center gap-1.5 font-semibold">
+                <AlertTriangle className="h-3.5 w-3.5" />
+                Escalated to full-region redaction
+              </div>
+              {page.parse.escalation_reason ?? "Detection was replaced by a region bar."}
+            </div>
+          ) : null}
 
           {warnings.length ? (
             <div className="mx-4 mb-3 rounded-md border border-warn/30 bg-warn-soft px-3 py-2 text-[11px] leading-5 text-warn">
@@ -249,6 +325,8 @@ export function ReviewPages({ records, out, docIndex, onDocChange }: ReviewPages
                 <tr>
                   <th className="px-3 py-2">Field</th>
                   <th className="px-3 py-2">Kind</th>
+                  <th className="px-3 py-2">Source</th>
+                  <th className="px-3 py-2">Redaction</th>
                   <th className="px-3 py-2">Status</th>
                   <th className="px-3 py-2">Old → New</th>
                   <th className="px-3 py-2">Anchor</th>
@@ -265,6 +343,12 @@ export function ReviewPages({ records, out, docIndex, onDocChange }: ReviewPages
                   >
                     <td className="px-3 py-2 font-medium">{field.name}</td>
                     <td className="px-3 py-2">{field.kind}</td>
+                    <td className="px-3 py-2">
+                      <Badge tone={field.source === "runtime_pii" ? "info" : field.source === "runtime_parse" ? "warn" : "neutral"}>
+                        {field.source ?? "manual"}
+                      </Badge>
+                    </td>
+                    <td className="px-3 py-2">{field.redaction_style ?? "erase"}</td>
                     <td className="px-3 py-2">
                       <Badge tone={statusTone(field.status)}>{field.status ?? "—"}</Badge>
                     </td>

@@ -144,10 +144,18 @@ export function pageOverlayItems(
     items.push({
       box: [raw[0], raw[1], raw[2], raw[3]],
       label: field.name,
-      color: colorForStatus(field.status),
+      color: colorForField(field),
     });
   }
   return items;
+}
+
+export function colorForField(field: ManifestField): string {
+  const source = String(field.source ?? "");
+  if (source === "runtime_parse") return "#d97706";
+  if (source === "runtime_pii") return "#0f766e";
+  if (source === "auto_pii") return "#7e22ce";
+  return colorForStatus(field.status);
 }
 
 export function colorForStatus(status: string | null | undefined): string {
@@ -179,4 +187,42 @@ export function recordLabel(record: ManifestRecord): string {
 
 export function pageTypeLabel(page: ManifestPage): string {
   return page.page_type || "unrecognized";
+}
+
+/** Short human label for a page's dynamic parse record. */
+export function pageParseLabel(page: ManifestPage): string {
+  const parse = page.parse;
+  if (!parse) return "";
+  const action = parse.action ?? "redact_all";
+  const style = parse.redaction_style ?? "bar";
+  const detections = Number(parse.detections ?? 0);
+  if (action === "redact_detected") {
+    return `detect · ${style} · ${detections} span(s)`;
+  }
+  return `${action} · ${style}`;
+}
+
+export function pageNeedsReview(page: ManifestPage): boolean {
+  const parse = page.parse;
+  if (!parse) return false;
+  return Boolean(
+    parse.review_required ||
+      parse.fallback ||
+      parse.escalated ||
+      parse.action === "redact_detected",
+  );
+}
+
+export function recordNeedsReview(record: ManifestRecord): boolean {
+  if (record.review_required) return true;
+  return pageRecords(record).some(pageNeedsReview);
+}
+
+/** Where a manifest field row came from: manual config or runtime parse. */
+export function fieldSourceLabel(field: ManifestField): string {
+  const source = String(field.source ?? "manual");
+  if (source === "runtime_parse") return "parse region";
+  if (source === "runtime_pii") return "detected span";
+  if (source === "auto_pii") return "accepted PII";
+  return source;
 }

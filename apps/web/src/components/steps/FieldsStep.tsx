@@ -7,6 +7,7 @@ import {
   ListOrdered,
   Save,
   ScanLine,
+  ShieldAlert,
   Sparkles,
   Trash2,
 } from "lucide-react";
@@ -23,12 +24,13 @@ import {
   Button,
   EmptyState,
   Spinner,
-} from "@/components/ui";
-import { boxLabel } from "@/lib/coords";
+} from "@/components/ui";import { boxLabel } from "@/lib/coords";
 import {
   fieldEntityKeys,
   fieldsForView,
   newField,
+  parsePolicyFor,
+  parseRegionProblem,
   referencePageFor,
 } from "@/lib/config";
 import { pageUrl } from "@/lib/urls";
@@ -64,6 +66,8 @@ export function FieldsStep() {
 
   const selectedField =
     config.selected >= 0 ? config.fields[config.selected] : undefined;
+  const parsePolicy = raw ? parsePolicyFor(raw, pageType) : undefined;
+  const parseWarning = raw ? parseRegionProblem(raw, pageType) : null;
 
   const save = useCallback(async () => {
     if (!config.dirty) return;
@@ -205,6 +209,28 @@ export function FieldsStep() {
             </Button>
           </div>
         </div>
+
+        {parsePolicy ? (
+          <div
+            className={`rounded-lg border px-3 py-2 text-[11px] leading-5 ${
+              parseWarning
+                ? "border-warn/30 bg-warn-soft text-warn"
+                : "border-line bg-slate-50 text-muted"
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-2 font-semibold">
+              <ShieldAlert className="h-3.5 w-3.5" />
+              Dynamic parse: {parsePolicy.action ?? "redact_all"} ·{" "}
+              {parsePolicy.redaction_style ?? "bar"}
+              <Badge tone={parseWarning ? "warn" : "info"}>{pageType}</Badge>
+            </div>
+            <div>
+              Static fields on this page type must stay outside the parse region;
+              fields are not hidden and keep routing normally.
+            </div>
+            {parseWarning ? <div>• {parseWarning}</div> : null}
+          </div>
+        ) : null}
 
         {info.isLoading ? (
           <div className="flex items-center gap-2 px-1 text-xs text-muted">

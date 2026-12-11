@@ -4,6 +4,7 @@ import { ArrowRight, FileSearch, LayoutTemplate, Plus, Trash2 } from "lucide-rea
 import { toast } from "sonner";
 
 import { usePdfInfo } from "@/api/queries";
+import { ParseEditor } from "@/components/ParseEditor";
 import { PiiSettingsEditor } from "@/components/PiiSettingsEditor";
 import { PreprocessEditor } from "@/components/PreprocessEditor";
 import { RecognitionEditor } from "@/components/RecognitionEditor";
@@ -17,7 +18,7 @@ import {
   Input,
   Stat,
 } from "@/components/ui";
-import { nextPageTypeName, nextPageTypePage } from "@/lib/config";
+import { nextPageTypeName, nextPageTypePage, parsePolicyFor } from "@/lib/config";
 import { basename } from "@/lib/format";
 import { pageUrl } from "@/lib/urls";
 import { useConfig } from "@/state/config";
@@ -201,6 +202,7 @@ export function TemplateStep() {
             const fields = config.fields.filter(
               (field) => field.page_type === pageType,
             );
+            const policy = parsePolicyFor(config.raw, pageType);
             const lastPageType = config.pageTypes.length <= 1;
             return (
               <div
@@ -270,6 +272,9 @@ export function TemplateStep() {
                   </label>
                   <div className="flex flex-wrap gap-1">
                     <Badge tone={fields.length ? "ok" : "warn"}>{fields.length} fields</Badge>
+                    {policy ? (
+                      <Badge tone="warn">{policy.action ?? "dynamic"}</Badge>
+                    ) : null}
                   </div>
                   <Link
                     to="/fields"
@@ -285,6 +290,15 @@ export function TemplateStep() {
           })}
         </div>
       </Card>
+
+      <ParseEditor
+        config={config.raw}
+        pageTypes={config.pageTypes}
+        referencePdf={reference}
+        pages={info.data?.pages}
+        onPolicyChange={config.updateParsePolicy}
+        onFallbackChange={config.updateParseFallback}
+      />
 
       <div className="grid gap-3 lg:grid-cols-2">
         <RecognitionEditor

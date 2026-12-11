@@ -3,6 +3,8 @@ import type {
   ConfigRaw,
   FieldConfig,
   Generator,
+  ParseFallback,
+  ParsePolicy,
   RecognitionConfig,
   ReferenceConfig,
 } from "@/api/types";
@@ -113,6 +115,160 @@ function withRecognitionPageType(
   return next;
 }
 
+export const PARSE_ACTIONS = ["redact_all", "redact_detected"] as const;
+export const PARSE_REDACTION_STYLES = ["bar", "erase"] as const;
+export const PARSE_OCR_MODES = ["auto", "always", "never"] as const;
+export const PARSE_ON_LOW_OCR = ["redact_all", "review", "fail"] as const;
+export const PARSE_DETECTORS = ["forms", "regex", "presidio"] as const;
+export const PARSE_OCR_ENGINE = "rapidocr";
+
+/** Defaults written when a page type is switched to a dynamic parse policy. */
+export function defaultParsePolicy(): ParsePolicy {
+  return {
+    mode: "dynamic",
+    action: "redact_all",
+    redaction_style: "bar",
+    ocr: "auto",
+    ocr_engine: PARSE_OCR_ENGINE,
+    detectors: ["forms", "regex"],
+  };
+}
+
+export function parsePolicies(
+  config: ConfigRaw | null | undefined,
+): Record<string, ParsePolicy> {
+  return config?.parse?.pages ?? {};
+}
+
+export function parsePolicyFor(
+  config: ConfigRaw | null | undefined,
+  pageType: string | null | undefined,
+): ParsePolicy | undefined {
+  if (!pageType) return undefined;
+  return parsePolicies(config)[pageType];
+}
+
+function withParsePageType(
+  parse: ConfigRaw["parse"],
+  remap: (pageType: string) => string | null,
+): ConfigRaw["parse"] {
+  if (!parse?.pages) return parse;
+  const pages: Record<string, ParsePolicy> = {};
+  for (const [pageType, policy] of Object.entries(parse.pages)) {
+    const mapped = remap(pageType);
+    if (mapped !== null) pages[mapped] = policy;
+  }
+  return { ...parse, pages };
+}
+
+function withoutEmptyParse(parse: ConfigRaw["parse"]): ConfigRaw["parse"] {
+  if (!parse) return undefined;
+  const next = { ...parse };
+  if (next.pages && !Object.keys(next.pages).length) delete next.pages;
+  if (!next.pages && !next.fallback) return undefined;
+  return next;
+}
+
+/** Add, patch or remove (`policy === null`) one page type's parse policy. */
+export function setConfigParsePolicy(
+  config: ConfigRaw,
+  pageType: string,
+  patch: Partial<ParsePolicy> | null,
+): ConfigRaw {
+  if (!(pageType in (config.reference?.pages ?? {}))) return config;
+  const current = config.parse ?? {};
+  const pages = { ...(current.pages ?? {}) };
+  if (patch === null) {
+    delete pages[pageType];
+  } else {
+    pages[pageType] = { ...pages[pageType], ...patch };
+  }
+  const parse = withoutEmptyParse({ ...current, pages });
+  if (!parse) {
+    const rest = { ...config };
+    delete rest.parse;
+    return rest;
+  }
+  return { ...config, parse };
+}
+
+/** Patch the global fallback policy. */
+export function setConfigParseFallback(
+  config: ConfigRaw,
+  patch: Partial<ParseFallback>,
+): ConfigRaw {
+  const current = config.parse ?? {};
+  const fallback: ParseFallback = {
+    ...(current.fallback ?? {}),
+    ...patch,
+  };
+  const parse = withoutEmptyParse({ ...current, fallback });
+  if (!parse) {
+    const rest = { ...config };
+    delete rest.parse;
+    return rest;
+  }
+  return { ...config, parse };
+}
+
+/** Intersection area of two boxes in the same coordinate frame. */
+export function boxIntersectionArea(left: number[], right: number[]): number {
+  if (left.length !== 4 || right.length !== 4) return 0;
+  const width = Math.min(left[2], right[2]) - Math.max(left[0], right[0]);
+  const height = Math.min(left[3], right[3]) - Math.max(left[1], right[1]);
+  return width > 0 && height > 0 ? width * height : 0;
+}
+
+/** Minimal overlap that matters; sub-point rounding is not a collision. */
+const MIN_PARSE_OVERLAP = 0.5;
+
+export function validRegion(region: unknown): region is Box {
+  if (!Array.isArray(region) || region.length !== 4) return false;
+  if (!region.every((value) => Number.isFinite(Number(value)))) return false;
+  return Number(region[2]) > Number(region[0]) && Number(region[3]) > Number(region[1]);
+}
+
+/**
+ * Why a dynamic policy's region conflicts with static fields, if it does.
+ *
+ * Mirrors the backend guard so the editor can warn before a run fails. The
+ * region is in reference-page points for the page type and an omitted region is
+ * the whole page.
+ */
+export function parseRegionProblem(
+  config: ConfigRaw,
+  pageType: string,
+): string | null {
+  const policy = parsePolicyFor(config, pageType);
+  if (!policy) return null;
+  const fields = (config.fields ?? []).filter(
+    (field) => field.page_type === pageType,
+  );
+  if (!fields.length) return null;
+  if (policy.region == null) {
+    const names = fields.map((field) => field.name).join(", ");
+    return `No region set, so the whole page is redacted and covers ${fields.length} static field(s): ${names}. Set a region below the header.`;
+  }
+  if (!validRegion(policy.region)) {
+    return "Parse region must have four finite points with positive width and height.";
+  }
+  const region = policy.region;
+  const overlapping = fields.filter(
+    (field) =>
+      Array.isArray(field.box) &&
+      boxIntersectionArea(field.box, region) > MIN_PARSE_OVERLAP,
+  );
+  if (!overlapping.length) return null;
+  return `Static field(s) ${overlapping.map((field) => field.name).join(", ")} intersect the parse region. Move the region or the fields; the run fails closed on overlap.`;
+}
+
+export function isDynamicPageType(
+  config: ConfigRaw | null | undefined,
+  pageType: string,
+): boolean {
+  return parsePolicyFor(config, pageType) != null;
+}
+
 export function addConfigPageType(
   config: ConfigRaw,
   name: string,
@@ -167,6 +323,10 @@ export function renameConfigPageType(
     pageType === from ? name : pageType,
   );
   if (recognition) nextConfig.recognition = recognition;
+  const parse = withParsePageType(config.parse, (pageType) =>
+    pageType === from ? name : pageType,
+  );
+  if (parse) nextConfig.parse = parse;
   return nextConfig;
 }
 
@@ -185,6 +345,12 @@ export function removeConfigPageType(config: ConfigRaw, name: string): ConfigRaw
     pageType === name ? null : pageType,
   );
   if (recognition) nextConfig.recognition = recognition;
+  const parse = withParsePageType(config.parse, (pageType) =>
+    pageType === name ? null : pageType,
+  );
+  const cleanedParse = withoutEmptyParse(parse);
+  if (cleanedParse) nextConfig.parse = cleanedParse;
+  else delete nextConfig.parse;
   return nextConfig;
 }
 

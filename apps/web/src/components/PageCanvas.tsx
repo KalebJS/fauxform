@@ -37,6 +37,8 @@ type PageCanvasProps = {
   onUpdate: (index: number, box: Box) => void;
   onReadout: (box: Box | null) => void;
   emptyMessage?: string;
+  /** Selection/label accent; parse regions use a distinct color from fields. */
+  accentColor?: string;
 };
 
 function validBox(box: unknown): box is number[] {
@@ -53,6 +55,7 @@ function drawField(
   naturalWidth: number,
   naturalHeight: number,
   dpi: number,
+  accent: string,
 ) {
   if (!validBox(field.box)) return;
   const rect = { left: 0, top: 0, width, height };
@@ -62,19 +65,19 @@ function drawField(
   const y = Math.min(y0, y1);
   const boxWidth = Math.max(1, Math.abs(x1 - x0));
   const boxHeight = Math.max(1, Math.abs(y1 - y0));
-  const color = selected ? "#2563eb" : kindColor(field.kind);
+  const color = selected ? accent : kindColor(field.kind);
 
   context.save();
   context.lineWidth = selected ? 2.5 : 1.5;
   context.strokeStyle = color;
-  context.fillStyle = selected ? "rgba(37,99,235,0.12)" : "rgba(255,255,255,0.04)";
+  context.fillStyle = selected ? `${accent}1f` : "rgba(255,255,255,0.04)";
   context.setLineDash(selected ? [] : [5, 3]);
   context.fillRect(x, y, boxWidth, boxHeight);
   context.strokeRect(x, y, boxWidth, boxHeight);
 
   if (selected) {
     context.setLineDash([]);
-    context.fillStyle = "#2563eb";
+    context.fillStyle = accent;
     context.fillRect(x + boxWidth - 5, y + boxHeight - 5, 10, 10);
 
     const search = field.anchor?.search;
@@ -126,6 +129,7 @@ export function PageCanvas({
   onUpdate,
   onReadout,
   emptyMessage = "Choose a reference PDF to start annotating.",
+  accentColor = "#2563eb",
 }: PageCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
@@ -192,18 +196,20 @@ export function PageCanvas({
         natural.width,
         natural.height,
         dpi,
+        accentColor,
       );
     }
     if (temp) {
       const rect = { left: 0, top: 0, width: displayWidth, height: displayHeight };
       const [x0, y0] = ptToCss(temp[0], temp[1], rect, natural.width, natural.height, dpi);
       const [x1, y1] = ptToCss(temp[2], temp[3], rect, natural.width, natural.height, dpi);
-      context.strokeStyle = "#2563eb";
+      context.strokeStyle = accentColor;
       context.lineWidth = 2;
       context.setLineDash([5, 3]);
       context.strokeRect(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
     }
   }, [
+    accentColor,
     displayHeight,
     displayWidth,
     dpi,

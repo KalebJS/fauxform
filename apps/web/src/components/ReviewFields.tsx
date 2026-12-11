@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { ImageOff, ListChecks } from "lucide-react";
 
-import type { ManifestField, ManifestRecord } from "@/api/types";
+import type { ManifestField, ManifestPage, ManifestRecord } from "@/api/types";
 import { Lightbox } from "@/components/Lightbox";
 import {
   Badge,
@@ -14,6 +14,9 @@ import {
   afterCropUrl,
   allFields,
   beforeCropUrl,
+  fieldSourceLabel,
+  pageNeedsReview,
+  pageRecords,
   recordLabel,
   reviewKey,
 } from "@/lib/manifest";
@@ -39,6 +42,7 @@ type LightboxState = {
 export function ReviewFields({ records, out }: ReviewFieldsProps) {
   const [docFilter, setDocFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [sourceFilter, setSourceFilter] = useState("all");
   const [hideReviewed, setHideReviewed] = useState(false);
   const [reviewedTick, setReviewedTick] = useState(0);
   const [lightbox, setLightbox] = useState<LightboxState | null>(null);
@@ -51,11 +55,27 @@ export function ReviewFields({ records, out }: ReviewFieldsProps) {
     [records],
   );
 
+  const parseByPage = useMemo(() => {
+    const map = new Map<string, ManifestPage>();
+    records.forEach((record, recordIndex) => {
+      for (const page of pageRecords(record)) {
+        map.set(`${recordIndex}|${page.page}`, page);
+      }
+    });
+    return map;
+  }, [records]);
+
   const statuses = useMemo(() => {
     const found = new Set<string>();
     rows.forEach((row) => {
       if (row.field.status) found.add(String(row.field.status));
     });
+    return [...found].sort();
+  }, [rows]);
+
+  const sources = useMemo(() => {
+    const found = new Set<string>();
+    rows.forEach((row) => found.add(String(row.field.source ?? "manual")));
     return [...found].sort();
   }, [rows]);
 
@@ -68,10 +88,16 @@ export function ReviewFields({ records, out }: ReviewFieldsProps) {
     return rows.filter((row) => {
       if (docFilter !== "all" && String(row.recordIndex) !== docFilter) return false;
       if (statusFilter !== "all" && String(row.field.status ?? "") !== statusFilter) return false;
+      if (
+        sourceFilter !== "all" &&
+        String(row.field.source ?? "manual") !== sourceFilter
+      ) {
+        return false;
+      }
       if (hideReviewed && isReviewed(reviewKey(out, row.record, row.field))) return false;
       return true;
     });
-  }, [docFilter, hideReviewed, out, reviewedTick, rows, statusFilter]);
+  }, [docFilter, hideReviewed, out, reviewedTick, rows, sourceFilter, statusFilter]);
 
   const toggleReviewed = (row: Row, checked: boolean) => {
     setReviewed(reviewKey(out, row.record, row.field), checked);
@@ -134,6 +160,21 @@ export function ReviewFields({ records, out }: ReviewFieldsProps) {
             ))}
           </Select>
         </label>
+        <label className="flex flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-muted">
+          Source
+          <Select
+            className="w-48"
+            value={sourceFilter}
+            onChange={(event) => setSourceFilter(event.target.value)}
+          >
+            <option value="all">All sources</option>
+            {sources.map((source) => (
+              <option key={source} value={source}>
+                {source}
+              </option>
+            ))}
+          </Select>
+        </label>
         <Checkbox
           label="Hide reviewed"
           checked={hideReviewed}
@@ -169,6 +210,10 @@ export function ReviewFields({ records, out }: ReviewFieldsProps) {
               const after = afterCropUrl(row.record, out, row.field);
               const key = reviewKey(out, row.record, row.field);
               const reviewed = isReviewed(key);
+              const page = parseByPage.get(
+                `${row.recordIndex}|${row.field.page}`,
+              );
+              const source = String(row.field.source ?? "manual");
               return (
                 <tr key={`${row.record.input}-${row.field.page}-${row.field.name}-${row.recordIndex}`} className="border-t border-line align-top">
                   <td className="px-2 py-2">
@@ -183,6 +228,17 @@ export function ReviewFields({ records, out }: ReviewFieldsProps) {
                     <div className="truncate font-medium" title={row.record.input}>
                       {recordLabel(row.record)}
                     </div>
+                    {page && pageNeedsReview(page) ? (
+                      <div className="mt-0.5">
+                        <Badge tone={page.parse?.fallback ? "bad" : "warn"}>
+                          {page.parse?.fallback
+                            ? "fallback"
+                            : page.parse?.escalated
+                              ? "escalated"
+                              : "review"}
+                        </Badge>
+                      </div>
+                    ) : null}
                     {row.record.warnings?.length ? (
                       <div className="mt-0.5 text-[10px] text-warn" title={row.record.warnings.join("\n")}>
                         {row.record.warnings.length} warning(s)
@@ -196,6 +252,19 @@ export function ReviewFields({ records, out }: ReviewFieldsProps) {
                       {row.field.kind}
                       {row.field.page_type ? ` · ${row.field.page_type}` : ""}
                     </div>
+                    {source !== "manual" ? (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        <Badge tone={source === "runtime_pii" ? "info" : "purple"}>
+                          {fieldSourceLabel(row.field)}
+                        </Badge>
+                        {row.field.redaction_style ? (
+                          <Badge>{row.field.redaction_style}</Badge>
+                        ) : null}
+                        {row.field.pii_type ? (
+                          <Badge tone="purple">{row.field.pii_type}</Badge>
+                        ) : null}
+                      </div>
+                    ) : null}
                   </td>
                   <td className="px-2 py-2">
                     {row.field.status ? (

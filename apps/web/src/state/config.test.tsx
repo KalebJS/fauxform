@@ -112,6 +112,7 @@ function Probe() {
       <span data-testid="field-types">
         {config.fields.map((field) => field.page_type).join(",")}
       </span>
+      <span data-testid="parse">{JSON.stringify(config.raw?.parse ?? null)}</span>
       <button onClick={() => config.updateField(0, { name: "changed" })}>edit</button>
       <button onClick={() => config.addPageType("extra", 3)}>add type</button>
       <button onClick={() => config.renamePageType("summary", "cover")}>
@@ -128,6 +129,20 @@ function Probe() {
         preprocess
       </button>
       <button onClick={() => config.updatePii({ scan_on_run: true })}>pii</button>
+      <button
+        onClick={() =>
+          config.updateParsePolicy("summary", {
+            mode: "dynamic",
+            action: "redact_all",
+            region: [36, 90, 576, 650],
+          })
+        }
+      >
+        parse policy
+      </button>
+      <button onClick={() => config.updateParseFallback({ mode: "dynamic" })}>
+        parse fallback
+      </button>
       <button onClick={() => config.updateReference({ pdf: "/tmp/new.pdf" })}>
         reference
       </button>
@@ -332,6 +347,34 @@ describe("ConfigProvider", () => {
     ]);
     expect(payload.recognition?.sequence).toEqual(["cover"]);
     expect(payload.recognition?.page_map).toEqual({ 1: "cover" });
+  });
+
+  it("persists parse policy and fallback edits in the raw payload", async () => {
+    routerState.config = "statement.yaml";
+    mockedConfig.mockResolvedValueOnce(multipageResponse("statement.yaml"));
+    mockedSave.mockResolvedValueOnce({ ok: true, path: "statement.yaml" });
+
+    render(
+      <ConfigProvider>
+        <Probe />
+      </ConfigProvider>,
+    );
+    await screen.findByText("statement");
+
+    fireEvent.click(screen.getByRole("button", { name: "parse policy" }));
+    fireEvent.click(screen.getByRole("button", { name: "parse fallback" }));
+    expect(screen.getByTestId("dirty")).toHaveTextContent("true");
+    expect(screen.getByTestId("parse")).toHaveTextContent("redact_all");
+
+    fireEvent.click(screen.getByRole("button", { name: "save" }));
+    await waitFor(() => expect(mockedSave).toHaveBeenCalledTimes(1));
+    const [, payload] = mockedSave.mock.calls[0];
+    expect(payload.parse?.pages?.summary).toMatchObject({
+      mode: "dynamic",
+      action: "redact_all",
+      region: [36, 90, 576, 650],
+    });
+    expect(payload.parse?.fallback?.mode).toBe("dynamic");
   });
 
   it("keeps page types when the reference PDF changes before save", async () => {

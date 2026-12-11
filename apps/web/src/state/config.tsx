@@ -16,6 +16,8 @@ import type {
   ConfigRaw,
   ConfigResponse,
   FieldConfig,
+  ParseFallback,
+  ParsePolicy,
   PiiConfig,
   PreprocessConfig,
   RecognitionConfig,
@@ -26,9 +28,12 @@ import {
   buildSavePayload,
   cloneField,
   pageTypes as configPageTypes,
+  parsePolicyFor,
   removeConfigPageType,
   renameConfigPageType,
   setConfigPageTypePage,
+  setConfigParseFallback,
+  setConfigParsePolicy,
 } from "@/lib/config";
 
 type ConfigContextValue = {
@@ -48,6 +53,8 @@ type ConfigContextValue = {
   updateRecognition: (patch: Partial<RecognitionConfig>) => void;
   updatePreprocess: (patch: Partial<PreprocessConfig>) => void;
   updatePii: (patch: Partial<PiiConfig>) => void;
+  updateParsePolicy: (pageType: string, patch: Partial<ParsePolicy> | null) => void;
+  updateParseFallback: (patch: Partial<ParseFallback>) => void;
   addPageType: (name: string, page: number) => void;
   renamePageType: (from: string, to: string) => void;
   setPageTypePage: (name: string, page: number) => void;
@@ -207,6 +214,27 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
       }
       return { ...previous, pii: next };
     });
+    setDirty(true);
+  }, []);
+
+  const updateParsePolicy = useCallback(
+    (pageType: string, patch: Partial<ParsePolicy> | null) => {
+      if (patch === null && !parsePolicyFor(raw, pageType)) return;
+      setRaw((previous) => {
+        if (!previous) return previous;
+        // Editing an existing policy keeps its unknown/unset keys; `null`
+        // removes the policy and returns the page type to static parsing.
+        return setConfigParsePolicy(previous, pageType, patch);
+      });
+      setDirty(true);
+    },
+    [raw],
+  );
+
+  const updateParseFallback = useCallback((patch: Partial<ParseFallback>) => {
+    setRaw((previous) =>
+      previous ? setConfigParseFallback(previous, patch) : previous,
+    );
     setDirty(true);
   }, []);
 
@@ -396,6 +424,8 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
       updateRecognition,
       updatePreprocess,
       updatePii,
+      updateParsePolicy,
+      updateParseFallback,
       addPageType,
       renamePageType,
       setPageTypePage,
@@ -423,6 +453,8 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     updateRecognition,
     updatePreprocess,
     updatePii,
+    updateParsePolicy,
+    updateParseFallback,
     addPageType,
     renamePageType,
     setPageTypePage,

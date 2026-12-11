@@ -149,6 +149,16 @@ export function RunStep() {
     ).length ?? 0;
   const warningCount =
     jobData?.docs.reduce((total, doc) => total + (doc.warnings?.length ?? 0), 0) ?? 0;
+  const parseWarnings =
+    jobData?.docs.flatMap((doc) =>
+      (doc.warnings ?? [])
+        .filter((warning) =>
+          /fallback|escalat|dynamic parse|requires review|low ocr|OCR words|median OCR|contains ink|requested OCR engine/i.test(
+            warning,
+          ),
+        )
+        .map((warning) => `${doc.input}: ${warning}`),
+    ) ?? [];
 
   if (!config.configPath) {
     return (
@@ -180,6 +190,30 @@ export function RunStep() {
             className="shrink-0 rounded-md border border-warn/30 bg-panel px-2 py-1 font-medium text-warn hover:bg-warn-soft"
           >
             Save in Fields
+          </Link>
+        </div>
+      ) : null}
+
+      {finished && parseWarnings.length ? (
+        <div className="flex flex-col gap-2 rounded-lg border border-warn/30 bg-warn-soft px-3 py-2 text-[11px] leading-5 text-warn">
+          <span className="font-semibold">
+            Dynamic parse warnings need review ({parseWarnings.length})
+          </span>
+          {parseWarnings.slice(0, 4).map((warning, index) => (
+            <span key={index} className="break-words">
+              • {warning}
+            </span>
+          ))}
+          {parseWarnings.length > 4 ? (
+            <span>• … {parseWarnings.length - 4} more in the document warnings</span>
+          ) : null}
+          <Link
+            to="/review"
+            search={{ ...search, out: jobData?.run_dir || jobData?.out || out, mode: "pages" }}
+            className="inline-flex h-8 w-fit items-center gap-1 rounded-md bg-accent px-2.5 text-xs font-medium text-white hover:bg-blue-700"
+          >
+            Review pages
+            <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>
       ) : null}

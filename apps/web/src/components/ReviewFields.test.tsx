@@ -36,6 +36,76 @@ beforeEach(() => {
 });
 
 describe("ReviewFields", () => {
+  it("badges runtime parse rows and filters by source", () => {
+    const runtime: ManifestField = {
+      name: "notes_redaction_p3",
+      page: 1,
+      page_type: "notes",
+      kind: "region",
+      box: [10, 20, 30, 40],
+      box_ref: [10, 20, 30, 40],
+      box_target: [10, 20, 30, 40],
+      source: "runtime_parse",
+      redaction_style: "bar",
+      status: "erased",
+    };
+    const fallback: ManifestField = {
+      name: "fallback_redaction_p6",
+      page: 2,
+      page_type: null,
+      kind: "region",
+      box: [0, 0, 100, 100],
+      box_ref: [0, 0, 100, 100],
+      box_target: [0, 0, 100, 100],
+      source: "runtime_parse",
+      redaction_style: "bar",
+      status: "erased",
+    };
+    const runtimeRecord: ManifestRecord = {
+      ...record,
+      fields: [field, runtime, fallback],
+      pages: [
+        {
+          page: 1,
+          page_type: "notes",
+          parse: {
+            mode: "dynamic",
+            action: "redact_all",
+            redaction_style: "bar",
+            fallback: false,
+            escalated: false,
+            review_required: false,
+          },
+          fields: [field, runtime],
+        },
+        {
+          page: 2,
+          page_type: null,
+          parse: {
+            mode: "dynamic",
+            action: "redact_all",
+            redaction_style: "bar",
+            fallback: true,
+            escalated: false,
+            review_required: true,
+          },
+          fields: [fallback],
+        },
+      ],
+    };
+
+    render(<ReviewFields records={[runtimeRecord]} out={out} />);
+
+    expect(screen.getAllByText("parse region")).toHaveLength(2);
+    expect(screen.getByText("fallback")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Source"), {
+      target: { value: "runtime_parse" },
+    });
+    expect(screen.getByText("notes_redaction_p3")).toBeInTheDocument();
+    expect(screen.queryByText("holder_name")).not.toBeInTheDocument();
+  });
+
   it("persists reviewed state and hides reviewed rows on demand", () => {
     render(<ReviewFields records={[record]} out={out} />);
 

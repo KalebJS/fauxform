@@ -96,6 +96,7 @@ export function ReviewPiiQueue({
 }: ReviewPiiQueueProps) {
   const [docFilter, setDocFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
+  const [maskFilter, setMaskFilter] = useState("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [accepted, setAccepted] = useState<Set<string>>(new Set());
   const [accepting, setAccepting] = useState(false);
@@ -118,14 +119,17 @@ export function ReviewPiiQueue({
       queue.filter((row) => {
         if (docFilter !== "all" && piiQueueLabel(row) !== docFilter) return false;
         if (typeFilter !== "all" && row.pii_type !== typeFilter) return false;
+        if (maskFilter === "masked" && !row.auto_masked) return false;
+        if (maskFilter === "advisory" && row.auto_masked) return false;
         return true;
       }),
-    [docFilter, queue, typeFilter],
+    [docFilter, maskFilter, queue, typeFilter],
   );
 
   const entityGroups = useMemo(() => {
     const groups = new Map<string, ReviewEntityGroup>();
     for (const row of visible) {
+      if (row.auto_masked) continue;
       const key = String(row.entity_key ?? "").trim();
       if (!key) continue;
       const config =
@@ -165,7 +169,9 @@ export function ReviewPiiQueue({
     return [...groups.values()];
   }, [activeConfigPath, records, visible]);
 
-  const selectable = visible.filter((row) => (row.box_ref?.length ?? 0) === 4);
+  const selectable = visible.filter(
+    (row) => !row.auto_masked && (row.box_ref?.length ?? 0) === 4,
+  );
   const selectedReady = selectable.filter((row) => selected.has(piiQueueKey(row, out)));
   const allSelected =
     selectable.length > 0 &&
@@ -332,6 +338,18 @@ export function ReviewPiiQueue({
             ))}
           </Select>
         </label>
+        <label className="flex flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-muted">
+          State
+          <Select
+            className="w-40"
+            value={maskFilter}
+            onChange={(event) => setMaskFilter(event.target.value)}
+          >
+            <option value="all">All states</option>
+            <option value="masked">Auto-masked</option>
+            <option value="advisory">Advisory only</option>
+          </Select>
+        </label>
         <Checkbox
           label="Select all field-ready"
           checked={allSelected}
@@ -367,8 +385,10 @@ export function ReviewPiiQueue({
       ) : null}
 
       <p className="text-[11px] leading-4 text-muted">
-        Candidates were detected during the run and never applied automatically. Accepting
-        appends fields to the run config; rerun the batch to mask them.
+        Candidates were detected during the run. Dynamic parse pages apply them
+        automatically (`auto_masked`); accepting those into YAML is usually not
+        wanted and is disabled here. Advisory candidates are never applied until
+        accepted.
       </p>
 
       {entityGroups.length ? (
@@ -427,7 +447,7 @@ export function ReviewPiiQueue({
                       label=""
                       ariaLabel={`Select ${row.pii_type} candidate`}
                       checked={selected.has(key)}
-                      disabled={!mapped}
+                      disabled={!mapped || Boolean(row.auto_masked)}
                       onChange={(checked) => toggle(row, checked)}
                     />
                   </td>
@@ -439,6 +459,13 @@ export function ReviewPiiQueue({
                   <td className="px-2 py-2 tabular-nums">{row.page}</td>
                   <td className="px-2 py-2">
                     <Badge tone="purple">{row.pii_type}</Badge>
+                    {row.auto_masked ? (
+                      <div className="mt-1">
+                        <Badge tone="warn">
+                          auto-masked{row.parse_action ? ` · ${row.parse_action}` : ""}
+                        </Badge>
+                      </div>
+                    ) : null}
                     {row.entity_key ? (
                       <div className="mt-1">
                         <Badge tone="info">{row.entity_key}</Badge>

@@ -25,7 +25,7 @@ export type AnchorConfig = {
 export type FieldConfig = {
   name: string;
   page?: number;
-  page_type?: string;
+  page_type?: string | null;
   kind: FieldKind | string;
   box: number[];
   anchor?: AnchorConfig;
@@ -33,6 +33,7 @@ export type FieldConfig = {
   verify?: boolean;
   font_size_pt?: number | null;
   erase_graphics?: "bands" | "touched" | "none" | string;
+  redaction_style?: "erase" | "bar" | string;
   source?: string;
   pii_type?: string | null;
   confidence?: number | null;
@@ -78,6 +79,44 @@ export type PiiConfig = {
   [key: string]: unknown;
 };
 
+/**
+ * Runtime parse policy for one dynamic page type (`parse.pages[pageType]`).
+ *
+ * A dynamic page type may keep static fields as long as their boxes sit outside
+ * `region`. The region is in reference-page points for that page type.
+ */
+export type ParsePolicy = {
+  mode?: "dynamic" | string;
+  action?: "redact_all" | "redact_detected" | string;
+  redaction_style?: "bar" | "erase" | string;
+  region?: number[] | null;
+  ocr?: "auto" | "always" | "never" | string;
+  ocr_engine?: string | null;
+  detectors?: string[];
+  types?: string[];
+  min_confidence?: number | null;
+  min_ocr_confidence?: number | null;
+  min_ocr_words?: number | null;
+  low_ocr_ink_fraction?: number | null;
+  on_low_ocr?: "redact_all" | "review" | "fail" | string;
+  [key: string]: unknown;
+};
+
+/** Global fallback policy for pages that recognition cannot route. */
+export type ParseFallback = {
+  mode?: "off" | "dynamic" | string;
+  action?: "redact_all" | string;
+  redaction_style?: "bar" | "erase" | string;
+  region?: number[] | null;
+  [key: string]: unknown;
+};
+
+export type ParseConfig = {
+  pages?: Record<string, ParsePolicy>;
+  fallback?: ParseFallback;
+  [key: string]: unknown;
+};
+
 export type ConfigRaw = {
   version?: number;
   name?: string;
@@ -86,6 +125,7 @@ export type ConfigRaw = {
   recognition?: RecognitionConfig;
   preprocess?: PreprocessConfig;
   pii?: PiiConfig;
+  parse?: ParseConfig;
   fields: FieldConfig[];
   [key: string]: unknown;
 };
@@ -205,6 +245,19 @@ export type ManifestVerify = {
   [key: string]: unknown;
 };
 
+/** Page-level parse record written by the dynamic parse pipeline. */
+export type ManifestParse = {
+  mode?: string;
+  action?: string;
+  redaction_style?: string;
+  fallback?: boolean;
+  escalated?: boolean;
+  escalation_reason?: string | null;
+  detections?: number;
+  review_required?: boolean;
+  [key: string]: unknown;
+};
+
 export type ManifestPage = {
   page: number;
   page_type?: string | null;
@@ -214,6 +267,7 @@ export type ManifestPage = {
   reference_page?: number;
   registration?: ManifestRegistration | null;
   deskew?: { mode?: string; angle_deg?: number } | null;
+  parse?: ManifestParse | null;
   fields?: ManifestField[];
   pii_candidates?: PiiCandidate[];
   verify?: ManifestVerify | null;
@@ -234,6 +288,7 @@ export type ManifestRecord = {
   pii_candidates?: PiiCandidate[];
   entities?: PiiEntitySuggestion[];
   verify?: ManifestVerify | null;
+  review_required?: boolean;
   status?: string;
   warnings?: string[];
   error?: string;
@@ -261,6 +316,8 @@ export type PiiCandidate = {
   entity_reasons?: string[];
   field_kind?: string | null;
   generator_type?: string | null;
+  auto_masked?: boolean;
+  parse_action?: string | null;
 };
 
 export type PiiEntitySuggestion = {

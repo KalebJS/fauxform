@@ -3,7 +3,7 @@ import { AlertTriangle, FileCheck2, Files, ScanLine } from "lucide-react";
 
 import type { ManifestRecord } from "@/api/types";
 import { Badge, Stat } from "@/components/ui";
-import { allFields, pageRecords } from "@/lib/manifest";
+import { allFields, pageNeedsReview, pageRecords } from "@/lib/manifest";
 import { statusTone } from "@/lib/format";
 
 type ReviewSummaryProps = {
@@ -31,6 +31,10 @@ export function ReviewSummary({ records }: ReviewSummaryProps) {
     let verifyOk = 0;
     let verifyFailed = 0;
     let verifyUnknown = 0;
+    let dynamicPages = 0;
+    let fallbackPages = 0;
+    let escalatedPages = 0;
+    let reviewPages = 0;
 
     for (const record of records) {
       if (record.error) failedDocs += 1;
@@ -42,6 +46,12 @@ export function ReviewSummary({ records }: ReviewSummaryProps) {
       const recordWarnings = new Set<string>(record.warnings ?? []);
       for (const page of pageRows) {
         for (const warning of page.warnings ?? []) recordWarnings.add(warning);
+        if (page.parse) {
+          dynamicPages += 1;
+          if (page.parse.fallback) fallbackPages += 1;
+          if (page.parse.escalated) escalatedPages += 1;
+          if (pageNeedsReview(page)) reviewPages += 1;
+        }
       }
       warnings += recordWarnings.size;
       pageTypeWarnings += [...recordWarnings].filter((warning) =>
@@ -70,6 +80,10 @@ export function ReviewSummary({ records }: ReviewSummaryProps) {
       verifyOk,
       verifyFailed,
       verifyUnknown,
+      dynamicPages,
+      fallbackPages,
+      escalatedPages,
+      reviewPages,
       statuses: [...statuses.entries()].sort((a, b) => b[1] - a[1]),
     };
   }, [records]);
@@ -140,6 +154,25 @@ export function ReviewSummary({ records }: ReviewSummaryProps) {
                 {status} · {count}
               </Badge>
             ))}
+          </div>
+        </div>
+      ) : null}
+      {summary.dynamicPages ? (
+        <div className="sm:col-span-2 xl:col-span-5">
+          <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-line bg-panel px-3 py-2">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+              Dynamic parse
+            </span>
+            <Badge tone="warn">{summary.dynamicPages} page(s)</Badge>
+            {summary.fallbackPages ? (
+              <Badge tone="bad">{summary.fallbackPages} fallback</Badge>
+            ) : null}
+            {summary.escalatedPages ? (
+              <Badge tone="warn">{summary.escalatedPages} escalated</Badge>
+            ) : null}
+            {summary.reviewPages ? (
+              <Badge tone="info">{summary.reviewPages} need review</Badge>
+            ) : null}
           </div>
         </div>
       ) : null}

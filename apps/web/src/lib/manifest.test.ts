@@ -7,7 +7,10 @@ import {
   beforeCropUrl,
   colorForStatus,
   fieldBox,
+  fieldSourceLabel,
   manifestRecords,
+  pageNeedsReview,
+  pageParseLabel,
   pageRecords,
   reviewKey,
 } from "@/lib/manifest";
@@ -135,5 +138,44 @@ describe("manifest helpers", () => {
       expect(colorForStatus(status)).toBe("#c62828");
     }
     expect(colorForStatus("overlay")).toBe("#6a1b9a");
+  });
+
+  it("labels dynamic parse pages and runtime field sources", () => {
+    const region = {
+      page: 3,
+      page_type: "notes",
+      parse: {
+        mode: "dynamic",
+        action: "redact_all",
+        redaction_style: "bar",
+        fallback: false,
+        escalated: false,
+        review_required: false,
+      },
+    };
+    expect(pageParseLabel(region)).toBe("redact_all · bar");
+    expect(pageNeedsReview(region)).toBe(false);
+
+    expect(
+      pageParseLabel({
+        ...region,
+        parse: { ...region.parse, action: "redact_detected", detections: 4 },
+      }),
+    ).toBe("detect · bar · 4 span(s)");
+    expect(
+      pageNeedsReview({
+        ...region,
+        parse: { ...region.parse, action: "redact_detected", detections: 4 },
+      }),
+    ).toBe(true);
+
+    const fallback = { ...region, parse: { ...region.parse, fallback: true } };
+    expect(pageNeedsReview(fallback)).toBe(true);
+
+    expect(
+      fieldSourceLabel({ ...field, source: "runtime_parse", redaction_style: "bar" }),
+    ).toBe("parse region");
+    expect(fieldSourceLabel({ ...field, source: "runtime_pii" })).toBe("detected span");
+    expect(fieldSourceLabel(field)).toBe("manual");
   });
 });

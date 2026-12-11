@@ -47,6 +47,8 @@ vi.mock("@/state/config", () => ({
     updateRecognition: vi.fn(),
     updatePreprocess: vi.fn(),
     updatePii: vi.fn(),
+    updateParsePolicy: vi.fn(),
+    updateParseFallback: vi.fn(),
     addPageType: mocks.addPageType,
     renamePageType: mocks.renamePageType,
     setPageTypePage: mocks.setPageTypePage,

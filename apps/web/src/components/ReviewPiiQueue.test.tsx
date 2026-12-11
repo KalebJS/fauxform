@@ -92,6 +92,33 @@ function renderQueue(props: ComponentProps<typeof ReviewPiiQueue>) {
 }
 
 describe("ReviewPiiQueue", () => {
+  it("disables acceptance for already auto-masked dynamic candidates", () => {
+    const dynamic: PiiQueueRow = {
+      ...email,
+      text: "typed note phone 555-0100",
+      pii_type: "phone",
+      auto_masked: true,
+      parse_action: "redact_detected",
+      page_type: "notes",
+    };
+    renderQueue({
+      records: [record],
+      out: "/tmp/out",
+      rows: [dynamic, email],
+      onAccepted: vi.fn(),
+    });
+
+    expect(screen.getByText(/auto-masked · redact_detected/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Select phone candidate")).toBeDisabled();
+    expect(screen.getByLabelText("Select email candidate")).not.toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText("State"), {
+      target: { value: "masked" },
+    });
+    expect(screen.getByText(/typed note phone/)).toBeInTheDocument();
+    expect(screen.queryByText("alice@example.com")).not.toBeInTheDocument();
+  });
+
   it("accepts only mapped selections into the run config", async () => {
     const onAccepted = vi.fn();
     renderQueue({
