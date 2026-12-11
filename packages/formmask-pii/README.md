@@ -34,14 +34,25 @@ Use `regex` for unlabeled documents and `presidio` for unlabeled person names.
 ## Presidio
 
 ```bash
-uv pip install -e 'packages/formmask-pii[presidio]'
-# Presidio's default analyzer expects a local spaCy model, e.g.
-python -m spacy download en_core_web_lg
-formmask pii --config form.yaml --input doc.pdf --detector presidio
+uv sync --all-packages --extra presidio
+# uv venvs do not ship pip; spaCy's downloader shells out to it.
+uv pip install pip
+.venv/bin/python -m spacy download en_core_web_sm
+formmask pii --config form.yaml --input doc.pdf --page 1 \
+  --detector presidio --model en_core_web_sm
 ```
 
-No model is downloaded at runtime. `PresidioDetector(model="en_core_web_sm")`
-selects a smaller local model instead.
+Presidio's default analyzer expects `en_core_web_lg`; when only
+`en_core_web_sm` is installed, set `pii.model: en_core_web_sm` in the config
+(or pass `--model en_core_web_sm`). No model is downloaded at runtime. For an
+offline install, pass a local spaCy model wheel to `uv pip install` instead of
+using `spacy download`.
+
+Presidio is a text NER detector: it needs extractable text and does not read
+handwriting. Use it for unlabeled names in prose or text-layer pages; keep
+`forms` for form labels and `regex` for structured identifiers. A dynamic parse
+page enables it with `parse.pages[PAGE_TYPE].detectors: [forms, regex,
+presidio]`; the model still comes from the top-level `pii.model`.
 
 ## Accepting candidates
 

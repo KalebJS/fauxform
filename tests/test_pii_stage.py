@@ -107,6 +107,42 @@ def test_pii_stage_maps_boxes_accepts_fields_and_masks(tmp_path: Path, samples: 
     assert "1234 5678 9012" not in text
 
 
+def test_pii_stage_finds_notes_fixture_inline_names(
+    tmp_path: Path,
+    notes_base_pdf: Path,
+) -> None:
+    config_path = (
+        Path(__file__).resolve().parents[1] / "examples" / "notes" / "notes.yaml"
+    )
+    expected = {
+        1: {("Kaleb Smith", "Holder name")},
+        3: {
+            ("Kaleb Smith", "Prepared by"),
+            ("Kaleb Smith", "Signature"),
+        },
+        4: {
+            ("Kaleb Smith", "Authorized signer"),
+            ("Kaleb Smith", "Signature"),
+        },
+    }
+    for page, labels in expected.items():
+        context = build_context(
+            input_path=notes_base_pdf,
+            out_dir=tmp_path / f"pii-notes-{page}",
+            config_path=config_path,
+            page=page,
+        )
+        result = run_stage("pii", context)
+
+        assert result.ok, result.error
+        people = {
+            (candidate["text"], candidate["label"])
+            for candidate in result.data["candidates"]
+            if candidate["pii_type"] == "person"
+        }
+        assert people == labels
+
+
 def test_pii_stage_without_config_returns_source_boxes(tmp_path: Path, samples: Path) -> None:
     pdf = samples / "form4471c.pdf"
     context = build_context(
@@ -381,6 +417,8 @@ def test_cli_pii_accepts_candidate_into_config(
                 str(pdf),
                 "--page",
                 "1",
+                "--detector",
+                "regex",
                 "--accept",
                 "1",
                 "--json",

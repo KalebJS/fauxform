@@ -19,6 +19,7 @@ import {
   Input,
   Select,
 } from "@/components/ui";
+import { cn } from "@/lib/cn";
 import {
   PARSE_ACTIONS,
   PARSE_DETECTORS,
@@ -35,6 +36,19 @@ import { pageUrl } from "@/lib/urls";
 
 /** Parse regions use amber so they never look like a static field box. */
 const PARSE_ACCENT = "#d97706";
+const PARSE_PAGE_TYPE_KEY = "formmask:parse-page-type";
+
+function initialPageType(names: string[]): string {
+  if (typeof window !== "undefined") {
+    try {
+      const stored = window.sessionStorage.getItem(PARSE_PAGE_TYPE_KEY);
+      if (stored && names.includes(stored)) return stored;
+    } catch {
+      // Storage can be unavailable in private contexts; fall back to the first.
+    }
+  }
+  return names[0] ?? "";
+}
 
 type ParseEditorProps = {
   config: ConfigRaw;
@@ -199,7 +213,7 @@ export function ParseEditor({
   onFallbackChange,
 }: ParseEditorProps) {
   const names = useMemo(() => pageTypes.map(([name]) => name), [pageTypes]);
-  const [selected, setSelected] = useState(names[0] ?? "");
+  const [selected, setSelected] = useState(() => initialPageType(names));
   const [readout, setReadout] = useState<Box | null>(null);
 
   useEffect(() => {
@@ -209,6 +223,9 @@ export function ParseEditor({
   const pageType = names.includes(selected) ? selected : names[0] ?? "";
   const policy = parsePolicyFor(config, pageType);
   const enabled = policy != null;
+  const dynamicPageTypes = names.filter(
+    (name) => parsePolicyFor(config, name) != null,
+  );
   const referencePage = pageTypes.find(([name]) => name === pageType)?.[1] ?? 1;
   const pageInfo = pages?.find((page) => page.page === referencePage);
   const numericRegion =
@@ -234,6 +251,16 @@ export function ParseEditor({
 
   const patch = (value: Partial<ParsePolicy>) => onPolicyChange(pageType, value);
 
+  const selectPageType = (name: string) => {
+    setSelected(name);
+    setReadout(null);
+    try {
+      window.sessionStorage.setItem(PARSE_PAGE_TYPE_KEY, name);
+    } catch {
+      // Selection persistence is a convenience; the editor still works.
+    }
+  };
+
   const canvasFields: CanvasField[] = region
     ? [
         {
@@ -256,7 +283,11 @@ export function ParseEditor({
         title="Dynamic parse"
         description="Redact a freeform notes region or detect typed spans on a page type. Static fields still route normally but must sit outside the region."
         actions={
-          enabled ? <Badge tone="warn">dynamic</Badge> : <Badge>static</Badge>
+          dynamicPageTypes.length ? (
+            <Badge tone="warn">{dynamicPageTypes.length} dynamic</Badge>
+          ) : (
+            <Badge>static</Badge>
+          )
         }
       />
       <div className="flex flex-col gap-4 p-4">
@@ -265,10 +296,7 @@ export function ParseEditor({
             <Select
               aria-label="Parse page type"
               value={pageType}
-              onChange={(event) => {
-                setSelected(event.target.value);
-                setReadout(null);
-              }}
+              onChange={(event) => selectPageType(event.target.value)}
               disabled={!names.length}
             >
               {names.map((name) => (
@@ -292,6 +320,37 @@ export function ParseEditor({
           </div>
         </div>
 
+        {dynamicPageTypes.length ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+              Dynamic page types
+            </span>
+            {dynamicPageTypes.map((name) => {
+              const chipPolicy = parsePolicyFor(config, name);
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  aria-pressed={name === pageType}
+                  title={`Edit the ${name} dynamic parse policy`}
+                  onClick={() => selectPageType(name)}
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium transition",
+                    name === pageType
+                      ? "border-warn/40 bg-warn-soft text-warn"
+                      : "border-line bg-panel text-muted hover:bg-slate-50 hover:text-ink",
+                  )}
+                >
+                  {name}
+                  <span className="font-mono opacity-70">
+                    {chipPolicy?.action ?? "dynamic"}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+
         {!enabled ? (
           <Hint tone="info">
             This page type uses static fields only. Enable dynamic parse to redact a
@@ -312,11 +371,11 @@ export function ParseEditor({
                     const action = event.target.value;
                     if (action === "redact_detected") {
                       // A printed header can satisfy recognition's native-text
-                      // check while the handwritten body remains unread, so
-                      // force OCR when detection is selected.
+                      // check while the handwritten or raster body remains
+                      // unread, so force OCR when detection is selected.
                       patch({
                         action,
-                        ocr: policy?.ocr === "never" ? "always" : policy?.ocr ?? "always",
+                        ocr: "always",
                         ocr_engine: policy?.ocr_engine ?? PARSE_OCR_ENGINE,
                       });
                     } else {

@@ -176,6 +176,72 @@ def test_label_detector_without_words_returns_nothing() -> None:
     assert LabelDetector().detect("Last Name\nBlake", page=1) == []
 
 
+def test_forms_detector_finds_common_inline_name_labels() -> None:
+    words = _rows(
+        [
+            (10, [(10, "Holder"), (50, "name:"), (90, "Kaleb"), (125, "Smith")]),
+            (40, [(10, "Prepared"), (62, "by:"), (90, "Kaleb"), (125, "Smith")]),
+            (
+                70,
+                [(10, "Authorized"), (74, "signer:"), (126, "Kaleb"), (161, "Smith")],
+            ),
+            (100, [(10, "Signature:"), (80, "Kaleb"), (115, "Smith")]),
+        ]
+    )
+    candidates = FormsDetector().detect(
+        _text(words),
+        page=1,
+        page_type="notes",
+        words=words,
+    )
+
+    assert [
+        (item.text, item.label) for item in _by_type(candidates, "person")
+    ] == [
+        ("Kaleb Smith", "Holder name"),
+        ("Kaleb Smith", "Prepared by"),
+        ("Kaleb Smith", "Authorized signer"),
+        ("Kaleb Smith", "Signature"),
+    ]
+
+
+def test_forms_detector_prefers_an_inline_value_over_the_next_label() -> None:
+    words = _rows(
+        [
+            (
+                10,
+                [(10, "Authorized"), (74, "signer:"), (126, "Kaleb"), (161, "Smith")],
+            ),
+            (40, [(10, "Date:"), (60, "03/15/1985")]),
+        ]
+    )
+    candidates = FormsDetector().detect(
+        _text(words),
+        page=1,
+        page_type="notes",
+        words=words,
+    )
+
+    assert [
+        (item.text, item.label) for item in _by_type(candidates, "person")
+    ] == [("Kaleb Smith", "Authorized signer")]
+
+
+def test_forms_detector_finds_a_bare_date_label() -> None:
+    words = _rows([(10, [(10, "Date:"), (60, "03/15/1985")])])
+    candidates = FormsDetector().detect(
+        _text(words),
+        page=1,
+        page_type="notes",
+        words=words,
+    )
+
+    dates = _by_type(candidates, "date")
+    assert [(item.text, item.label) for item in dates] == [
+        ("03/15/1985", "Date")
+    ]
+
+
 def test_factory_returns_forms_detector() -> None:
     detector = get_detector("forms")
     assert isinstance(detector, FormsDetector)

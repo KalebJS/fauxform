@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { ChevronDown, Plus, Trash2 } from "lucide-react";
 
 import type { RecognitionConfig } from "@/api/types";
 import {
@@ -12,6 +12,7 @@ import {
   Input,
   Select,
 } from "@/components/ui";
+import { cn } from "@/lib/cn";
 import {
   joinLines,
   pageMapEntries,
@@ -30,22 +31,33 @@ type RecognitionEditorProps = {
 
 const OCR_MODES = ["auto", "never", "always"];
 const OCR_ENGINES = ["auto", "native", "tesseract", "rapidocr"];
-const RULE_KEYS = [
-  ["text_any", "Any text"],
+const PRIMARY_RULE_KEY = ["text_any", "Any text"] as const;
+const ADVANCED_RULE_KEYS = [
   ["text_all", "All text"],
   ["text_none", "None of"],
   ["regex", "Regex"],
 ] as const;
 
-type RuleKey = (typeof RULE_KEYS)[number][0];
+type RuleKey =
+  | (typeof PRIMARY_RULE_KEY)[0]
+  | (typeof ADVANCED_RULE_KEYS)[number][0];
+
+function advancedConditionCount(rule: Record<string, unknown>): number {
+  return ADVANCED_RULE_KEYS.reduce((count, [key]) => {
+    const value = rule[key];
+    return count + (Array.isArray(value) && value.length ? 1 : 0);
+  }, 0);
+}
 
 function LinesEditor({
   label,
   values,
+  autoFocus = false,
   onChange,
 }: {
   label: string;
   values: unknown;
+  autoFocus?: boolean;
   onChange: (values: string[]) => void;
 }) {
   const external = joinLines(values);
@@ -66,6 +78,7 @@ function LinesEditor({
       </span>
       <textarea
         aria-label={label}
+        autoFocus={autoFocus}
         className="min-h-[54px] w-full resize-y rounded-md border border-line bg-panel px-2 py-1 font-mono text-[11px] text-ink placeholder:text-slate-400 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
         value={text}
         placeholder="one per line"
@@ -120,6 +133,97 @@ function NumberInput({
   );
 }
 
+function RuleCard({
+  rule,
+  index,
+  pageTypeNames,
+  autoFocus,
+  onPageTypeChange,
+  onConditionChange,
+  onRemove,
+}: {
+  rule: Record<string, unknown>;
+  index: number;
+  pageTypeNames: string[];
+  autoFocus: boolean;
+  onPageTypeChange: (pageType: string) => void;
+  onConditionChange: (key: RuleKey, values: string[]) => void;
+  onRemove: () => void;
+}) {
+  const advancedCount = advancedConditionCount(rule);
+  const hasPrimary =
+    Array.isArray(rule.text_any) && rule.text_any.length > 0;
+  // Advanced-only rules would otherwise look empty, so open them once.
+  const [showAdvanced, setShowAdvanced] = useState(
+    advancedCount > 0 && !hasPrimary,
+  );
+
+  return (
+    <div
+      className={cn(
+        "rounded-md border p-2.5",
+        ruleHasCondition(rule)
+          ? "border-line bg-slate-50/60"
+          : "border-dashed border-line bg-panel",
+      )}
+    >
+      <div className="mb-2 flex items-center gap-2">
+        <Badge tone="info">rule {index + 1}</Badge>
+        <Select
+          aria-label={`Rule ${index + 1} page type`}
+          className="w-44"
+          value={String(rule.page_type ?? pageTypeNames[0] ?? "")}
+          onChange={(event) => onPageTypeChange(event.target.value)}
+        >
+          {pageTypeNames.map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </Select>
+        <Button
+          size="xs"
+          variant="ghost"
+          className="ml-auto text-bad hover:bg-bad-soft"
+          aria-label={`Remove rule ${index + 1}`}
+          onClick={onRemove}
+        >
+          <Trash2 className="h-3 w-3" />
+        </Button>
+      </div>
+      <LinesEditor
+        label={`Rule ${index + 1} ${PRIMARY_RULE_KEY[1]}`}
+        values={rule[PRIMARY_RULE_KEY[0]]}
+        autoFocus={autoFocus}
+        onChange={(values) => onConditionChange(PRIMARY_RULE_KEY[0], values)}
+      />
+      <button
+        type="button"
+        className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-muted hover:text-ink"
+        aria-expanded={showAdvanced}
+        onClick={() => setShowAdvanced((value) => !value)}
+      >
+        <ChevronDown
+          className={cn("h-3 w-3 transition", showAdvanced && "rotate-180")}
+        />
+        More conditions{advancedCount ? ` (${advancedCount})` : ""}
+      </button>
+      {showAdvanced ? (
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          {ADVANCED_RULE_KEYS.map(([key, label]) => (
+            <LinesEditor
+              key={key}
+              label={`Rule ${index + 1} ${label}`}
+              values={rule[key]}
+              onChange={(values) => onConditionChange(key, values)}
+            />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function RecognitionEditor({
   recognition,
   pageTypes,
@@ -131,28 +235,35 @@ export function RecognitionEditor({
   const pageTypeNames = pageTypes.map(([name]) => name);
   const fallbackPageType = pageTypeNames[0] ?? "page_1";
   const mapRows = pageMapEntries(pageMap);
-  const [draftPageType, setDraftPageType] = useState<string | null>(null);
+  const [focusIndex, setFocusIndex] = useState<number | null>(null);
 
   const updateRule = (index: number, key: RuleKey, values: string[]) => {
-    const next = rules
-      .map((rule, candidate) => {
-        if (candidate !== index) return rule;
-        const copy = { ...rule };
-        if (values.length) copy[key] = values;
-        else delete copy[key];
-        return copy;
-      })
-      // Clearing the last condition would leave a rule that can never match.
-      .filter(ruleHasCondition);
+    const next = rules.map((rule, candidate) => {
+      if (candidate !== index) return rule;
+      const copy = { ...rule };
+      if (values.length) copy[key] = values;
+      else delete copy[key];
+      return copy;
+    });
+    // Empty rules stay editable here and are dropped by buildSavePayload.
     onChange({ rules: next });
   };
 
-  const commitDraftRule = (key: RuleKey, values: string[]) => {
-    if (!values.length || draftPageType === null) return;
+  const updateRulePageType = (index: number, pageType: string) => {
     onChange({
-      rules: [...rules, { page_type: draftPageType, [key]: values }],
+      rules: rules.map((rule, candidate) =>
+        candidate === index ? { ...rule, page_type: pageType } : rule,
+      ),
     });
-    setDraftPageType(null);
+  };
+
+  const addRule = () => {
+    setFocusIndex(rules.length);
+    onChange({ rules: [...rules, { page_type: fallbackPageType }] });
+  };
+
+  const removeRule = (index: number) => {
+    onChange({ rules: rules.filter((_, position) => position !== index) });
   };
 
   const updateSequence = (
@@ -244,8 +355,8 @@ export function RecognitionEditor({
             <Button
               size="xs"
               variant="ghost"
-              disabled={draftPageType !== null}
-              onClick={() => setDraftPageType(fallbackPageType)}
+              disabled={!pageTypeNames.length}
+              onClick={addRule}
             >
               <Plus className="h-3 w-3" />
               Add rule
@@ -254,101 +365,29 @@ export function RecognitionEditor({
           {rules.length ? (
             <div className="flex flex-col gap-2">
               {rules.map((rule, index) => (
-                <div
+                <RuleCard
                   key={index}
-                  className="rounded-md border border-line bg-slate-50/60 p-2.5"
-                >
-                  <div className="mb-2 flex items-center gap-2">
-                    <Badge tone="info">rule {index + 1}</Badge>
-                    <Select
-                      aria-label={`Rule ${index + 1} page type`}
-                      className="w-44"
-                      value={String(rule.page_type ?? fallbackPageType)}
-                      onChange={(event) => {
-                        const next = rules.map((candidate, position) =>
-                          position === index
-                            ? { ...candidate, page_type: event.target.value }
-                            : candidate,
-                        );
-                        onChange({ rules: next });
-                      }}
-                    >
-                      {pageTypeNames.map((name) => (
-                        <option key={name} value={name}>
-                          {name}
-                        </option>
-                      ))}
-                    </Select>
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      className="ml-auto text-bad hover:bg-bad-soft"
-                      aria-label={`Remove rule ${index + 1}`}
-                      onClick={() =>
-                        onChange({
-                          rules: rules.filter((_, position) => position !== index),
-                        })
-                      }
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </Button>
-                  </div>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {RULE_KEYS.map(([key, label]) => (
-                      <LinesEditor
-                        key={key}
-                        label={`Rule ${index + 1} ${label}`}
-                        values={rule[key]}
-                        onChange={(values) => updateRule(index, key, values)}
-                      />
-                    ))}
-                  </div>
-                </div>
+                  rule={rule}
+                  index={index}
+                  pageTypeNames={pageTypeNames}
+                  autoFocus={focusIndex === index}
+                  onPageTypeChange={(pageType) =>
+                    updateRulePageType(index, pageType)
+                  }
+                  onConditionChange={(key, values) =>
+                    updateRule(index, key, values)
+                  }
+                  onRemove={() => removeRule(index)}
+                />
               ))}
             </div>
           ) : (
             <div className="text-[11px] text-muted">No text rules.</div>
           )}
-          {draftPageType !== null ? (
-            <div className="mt-2 rounded-md border border-dashed border-line bg-slate-50/60 p-2.5">
-              <div className="mb-2 flex items-center gap-2">
-                <Badge tone="info">new rule</Badge>
-                <Select
-                  aria-label="New rule page type"
-                  className="w-44"
-                  value={draftPageType}
-                  onChange={(event) => setDraftPageType(event.target.value)}
-                >
-                  {pageTypeNames.map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </Select>
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  className="ml-auto text-bad hover:bg-bad-soft"
-                  aria-label="Cancel new rule"
-                  onClick={() => setDraftPageType(null)}
-                >
-                  <Trash2 className="h-3 w-3" />
-                </Button>
-              </div>
-              <p className="text-[11px] text-muted">
-                Enter at least one condition to create the rule.
-              </p>
-              <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                {RULE_KEYS.map(([key, label]) => (
-                  <LinesEditor
-                    key={key}
-                    label={`New rule ${label}`}
-                    values={[]}
-                    onChange={(values) => commitDraftRule(key, values)}
-                  />
-                ))}
-              </div>
-            </div>
+          {rules.length ? (
+            <p className="mt-1.5 text-[10px] text-muted">
+              Empty rules are ignored when you save.
+            </p>
           ) : null}
         </div>
 

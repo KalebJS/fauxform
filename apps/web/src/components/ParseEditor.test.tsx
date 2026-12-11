@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ConfigRaw, PdfPageInfo } from "@/api/types";
 
@@ -26,6 +26,10 @@ beforeAll(() => {
   HTMLCanvasElement.prototype.setPointerCapture = vi.fn();
   HTMLCanvasElement.prototype.releasePointerCapture = vi.fn();
   HTMLCanvasElement.prototype.hasPointerCapture = vi.fn(() => false);
+});
+
+beforeEach(() => {
+  window.sessionStorage.clear();
 });
 
 const config: ConfigRaw = {
@@ -73,7 +77,7 @@ const pdfPages: PdfPageInfo[] = [
 function renderEditor(overrides: Partial<ConfigRaw> = {}) {
   const onPolicyChange = vi.fn();
   const onFallbackChange = vi.fn();
-  render(
+  const view = render(
     <ParseEditor
       config={{ ...config, ...overrides }}
       pageTypes={[
@@ -86,7 +90,7 @@ function renderEditor(overrides: Partial<ConfigRaw> = {}) {
       onFallbackChange={onFallbackChange}
     />,
   );
-  return { onPolicyChange, onFallbackChange };
+  return { onPolicyChange, onFallbackChange, view };
 }
 
 function selectNotes() {
@@ -112,6 +116,26 @@ describe("ParseEditor", () => {
     });
   });
 
+  it("lists dynamic page types without opening the selector", () => {
+    renderEditor();
+
+    expect(screen.getByText("1 dynamic")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^notes/ }));
+
+    expect(screen.getByLabelText("Parse page type")).toHaveValue("notes");
+    expect(screen.getByLabelText("Parse action")).toBeInTheDocument();
+  });
+
+  it("remembers the last page type being edited", () => {
+    const first = renderEditor();
+    selectNotes();
+    first.view.unmount();
+
+    renderEditor();
+    expect(screen.getByLabelText("Parse page type")).toHaveValue("notes");
+    expect(screen.getByLabelText("Parse action")).toBeInTheDocument();
+  });
+
   it("forces RapidOCR when switching to detection", () => {
     const { onPolicyChange } = renderEditor();
     selectNotes();
@@ -122,7 +146,7 @@ describe("ParseEditor", () => {
 
     expect(onPolicyChange).toHaveBeenLastCalledWith("notes", {
       action: "redact_detected",
-      ocr: "auto",
+      ocr: "always",
       ocr_engine: "rapidocr",
     });
   });

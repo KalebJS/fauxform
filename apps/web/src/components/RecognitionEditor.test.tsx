@@ -37,6 +37,7 @@ describe("RecognitionEditor", () => {
     );
 
     const field = screen.getByLabelText("Rule 1 Any text");
+    field.focus();
     fireEvent.change(field, { target: { value: "Statement\nBalance due" } });
 
     expect(onChange).toHaveBeenLastCalledWith({
@@ -60,35 +61,61 @@ describe("RecognitionEditor", () => {
     expect(screen.getByLabelText("Rule 1 Any text")).toHaveValue(
       "Statement\nBalance due",
     );
+    expect(screen.getByLabelText("Rule 1 Any text")).toHaveFocus();
   });
 
-  it("only creates a rule after a condition is entered", () => {
+  it("adds an editable rule immediately", () => {
     const onChange = vi.fn();
-    render(
+    const value = recognition();
+    const view = render(
       <RecognitionEditor
-        recognition={recognition()}
+        recognition={value}
         pageTypes={pageTypes}
         onChange={onChange}
       />,
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Add rule" }));
-    expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByText("new rule")).toBeInTheDocument();
-
-    fireEvent.change(screen.getByLabelText("New rule Any text"), {
-      target: { value: "Balance due" },
+    expect(onChange).toHaveBeenLastCalledWith({
+      rules: [
+        { page_type: "summary", text_any: ["Statement"] },
+        { page_type: "summary" },
+      ],
     });
+
+    // A normal provider re-render replaces the new rule in place, so the
+    // textarea mounts once and keeps focus while the user types.
+    const patch = onChange.mock.calls.at(-1)?.[0] as Partial<RecognitionConfig>;
+    view.rerender(
+      <RecognitionEditor
+        recognition={{ ...value, ...patch }}
+        pageTypes={pageTypes}
+        onChange={onChange}
+      />,
+    );
+    expect(screen.getByLabelText("Rule 2 Any text")).toHaveFocus();
+
+    const field = screen.getByLabelText("Rule 2 Any text");
+    fireEvent.change(field, { target: { value: "Balance due" } });
     expect(onChange).toHaveBeenLastCalledWith({
       rules: [
         { page_type: "summary", text_any: ["Statement"] },
         { page_type: "summary", text_any: ["Balance due"] },
       ],
     });
-    expect(screen.queryByText("new rule")).not.toBeInTheDocument();
+
+    const nextPatch = onChange.mock.calls.at(-1)?.[0] as Partial<RecognitionConfig>;
+    view.rerender(
+      <RecognitionEditor
+        recognition={{ ...value, ...nextPatch }}
+        pageTypes={pageTypes}
+        onChange={onChange}
+      />,
+    );
+    expect(screen.getByLabelText("Rule 2 Any text")).toHaveFocus();
   });
 
-  it("removes a rule when its last condition is cleared", () => {
+  it("keeps a rule when its last condition is cleared", () => {
     const onChange = vi.fn();
     render(
       <RecognitionEditor
@@ -102,7 +129,47 @@ describe("RecognitionEditor", () => {
       target: { value: "" },
     });
 
+    // Empty rules are filtered by buildSavePayload, not by the editor.
+    expect(onChange).toHaveBeenLastCalledWith({
+      rules: [{ page_type: "summary" }],
+    });
+  });
+
+  it("removes a rule with the trash button", () => {
+    const onChange = vi.fn();
+    render(
+      <RecognitionEditor
+        recognition={recognition()}
+        pageTypes={pageTypes}
+        onChange={onChange}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove rule 1" }));
     expect(onChange).toHaveBeenLastCalledWith({ rules: [] });
+  });
+
+  it("keeps advanced conditions behind a toggle", () => {
+    const onChange = vi.fn();
+    const value = recognition();
+    value.rules = [
+      {
+        page_type: "summary",
+        text_any: ["Statement"],
+        regex: ["^Statement"],
+      },
+    ];
+    render(
+      <RecognitionEditor
+        recognition={value}
+        pageTypes={pageTypes}
+        onChange={onChange}
+      />,
+    );
+
+    expect(screen.queryByLabelText("Rule 1 Regex")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /More conditions/ }));
+    expect(screen.getByLabelText("Rule 1 Regex")).toHaveValue("^Statement");
   });
 
   it("adds and removes sequence steps", () => {

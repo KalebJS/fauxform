@@ -123,6 +123,12 @@ def _fake_engine(
     return FakeEngine()
 
 
+def _missing_detector(*_args: Any, **_kwargs: Any) -> Any:
+    from formmask_pii import MissingDependency
+
+    raise MissingDependency("presidio is not installed")
+
+
 @pytest.mark.skipif(not _has_rapidocr(), reason="rapidocr is not installed")
 def test_typed_notes_get_runtime_pii_bars(tmp_path: Path, notes_typed_pdf: Path) -> None:
     config = _detect_config(tmp_path)
@@ -166,6 +172,38 @@ def test_typed_notes_get_runtime_pii_bars(tmp_path: Path, notes_typed_pdf: Path)
     assert all(item["auto_masked"] is True for item in queue)
     assert all(item["parse_action"] == "redact_detected" for item in queue)
     assert all(item["page_type"] == "notes" for item in queue)
+
+
+@pytest.mark.skipif(not _has_rapidocr(), reason="rapidocr is not installed")
+def test_auto_ocr_runs_when_native_text_is_only_outside_the_region(
+    tmp_path: Path, notes_typed_pdf: Path
+) -> None:
+    config = _detect_config(tmp_path, ocr="auto")
+    code, record, _out = _run(tmp_path, notes_typed_pdf, config=config)
+
+    assert code == 0
+    assert record["status"] == "done"
+    parsed = record["pages"][2]["parse"]
+    assert parsed["action"] == "redact_detected"
+    assert parsed["escalated"] is False
+    assert parsed["escalation_reason"] is None
+    assert parsed["detections"] >= 2
+    assert {row["pii_type"] for row in _runtime_pii(record)} >= {"email", "ssn"}
+
+
+@pytest.mark.skipif(not _has_rapidocr(), reason="rapidocr is not installed")
+def test_auto_ocr_keeps_native_text_inside_the_region(
+    tmp_path: Path, notes_text_pdf: Path
+) -> None:
+    config = _detect_config(tmp_path, ocr="auto")
+    code, record, _out = _run(tmp_path, notes_text_pdf, config=config)
+
+    assert code == 0
+    parsed = record["pages"][2]["parse"]
+    assert parsed["action"] == "redact_detected"
+    assert parsed["escalated"] is False
+    assert parsed["detections"] >= 1
+    assert _runtime_pii(record)
 
 
 @pytest.mark.skipif(not _has_rapidocr(), reason="rapidocr is not installed")
@@ -304,6 +342,7 @@ def test_missing_optional_detector_escalates_to_redact_all(
     ]
     fake = _fake_engine("Callback 503-555-0147", words)
     monkeypatch.setattr(ocr_engine_module, "get_engine", lambda *a, **k: fake)
+    monkeypatch.setattr("formmask_pii.union.get_detector", _missing_detector)
     config = _detect_config(
         tmp_path,
         detectors=["presidio"],
@@ -330,6 +369,7 @@ def test_missing_optional_detector_fails_closed(
     ]
     fake = _fake_engine("Callback 503-555-0147", words)
     monkeypatch.setattr(ocr_engine_module, "get_engine", lambda *a, **k: fake)
+    monkeypatch.setattr("formmask_pii.union.get_detector", _missing_detector)
     config = _detect_config(
         tmp_path,
         detectors=["presidio"],

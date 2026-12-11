@@ -273,7 +273,9 @@ export function TemplateStep() {
                   <div className="flex flex-wrap gap-1">
                     <Badge tone={fields.length ? "ok" : "warn"}>{fields.length} fields</Badge>
                     {policy ? (
-                      <Badge tone="warn">{policy.action ?? "dynamic"}</Badge>
+                      <Badge tone="warn">
+                        dynamic · {policy.action ?? "redact_all"}
+                      </Badge>
                     ) : null}
                   </div>
                   <Link

@@ -187,6 +187,11 @@ _LABELS: tuple[_Label, ...] = (
         90,
     ),
     _label(r"signature\s+of\s+preparer\s+or\s+translator", "person", 90),
+    _label(r"\bprepared\s+by", "person", 15),
+    _label(r"\bauthorized\s+signer", "person", 15),
+    # Bare "Signature" is common on freeform notes.  The longer signature
+    # labels above win the overlap filter when the line names who signs.
+    _label(r"signature\b", "person", 10),
     _label(r"last\s+name(?:\s*\([^)]*\))?", "last_name", 20),
     _label(r"first\s+name(?:\s*\([^)]*\))?", "first_name", 20),
     _label(r"middle\s+initial(?:\s*\([^)]*\))?", "middle_initial", 20),
@@ -220,12 +225,14 @@ _LABELS: tuple[_Label, ...] = (
     _label(r"date\s+of\s+birth(?:\s*\([^)]*\))?", "date", 20),
     _label(r"date\s+of\s+rehire(?:\s*\([^)]*\))?", "date", 20),
     _label(r"date\s*\(mm/dd/yyyy\)", "date", 12),
+    _label(r"\bdate\s*:", "date", 12),
     _label(r"today['’]s\s+date(?:\s*\([^)]*\))?", "date", 12),
     _label(r"expiration\s+date(?:\s*\([^)]*\))?", "date", 12),
     _label(r"e-?mail(?:\s+address)?", "email", 20),
     _label(r"telephone(?:\s+number)?", "phone", 20),
     _label(r"phone(?:\s+number)?", "phone", 20),
     _label(r"printed\s+name", "person", 15),
+    _label(r"holder\s+name", "person", 15),
     _label(r"document\s+number(?:\s*\([^)]*\))?", "account", 15),
     _label(r"(?:uscis\s+)?a-?number", "account", 15),
     _label(r"form\s+i-?94\s+admission\s+number", "account", 15),
@@ -563,43 +570,49 @@ def _candidates_for_line(
         )
         text = ""
         words: list[_Word] = []
+        # Prefer an inline value on the label's own line ("Holder name:
+        # Kaleb Smith").  Only scan below when that value is absent or invalid,
+        # so the next field's label cannot be mistaken for this label's value.
+        words = _value_words_same_line(
+            line,
+            label,
+            following.x0 if following is not None else None,
+            margin,
+            word_gap,
+        )
+        text = _clean(" ".join(word.text for word in words))
+        if not _valid_value(label.pii_type, text):
+            words = []
+            text = ""
         # Labels sometimes wrap onto a second line ("Name of
         # entity/individual. An entry is required...").  Scan a few following
         # lines and stop at the first value that validates for this type.
         # Lines that carry labels are never values.
-        for offset in range(1, max_scan + 1):
-            if index + offset >= len(lines):
-                break
-            candidate_line = lines[index + offset]
-            if candidate_line.top - line.bottom > line_gap:
-                break
-            if _line_is_labels(
-                candidate_line, line_labels[index + offset]
-            ):
-                continue
-            candidate_words = _value_words_below(
-                candidate_line, left, right, word_gap
-            )
-            if not candidate_words:
-                continue
-            candidate_text = _clean(
-                " ".join(word.text for word in candidate_words)
-            )
-            if _valid_value(label.pii_type, candidate_text):
-                words = candidate_words
-                text = candidate_text
-                break
         if not words:
-            words = _value_words_same_line(
-                line,
-                label,
-                following.x0 if following is not None else None,
-                margin,
-                word_gap,
-            )
-            text = _clean(" ".join(word.text for word in words))
-            if not _valid_value(label.pii_type, text):
-                continue
+            for offset in range(1, max_scan + 1):
+                if index + offset >= len(lines):
+                    break
+                candidate_line = lines[index + offset]
+                if candidate_line.top - line.bottom > line_gap:
+                    break
+                if _line_is_labels(
+                    candidate_line, line_labels[index + offset]
+                ):
+                    continue
+                candidate_words = _value_words_below(
+                    candidate_line, left, right, word_gap
+                )
+                if not candidate_words:
+                    continue
+                candidate_text = _clean(
+                    " ".join(word.text for word in candidate_words)
+                )
+                if _valid_value(label.pii_type, candidate_text):
+                    words = candidate_words
+                    text = candidate_text
+                    break
+        if not words:
+            continue
         candidates.append(
             PiiCandidate(
                 page=page,

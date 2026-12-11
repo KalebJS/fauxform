@@ -199,12 +199,6 @@ def apply_dynamic_parse(
                 f"{', '.join(unknown_types)}; matching spans will be redacted "
                 "rather than replaced"
             )
-        observation, engine_problem = _observation_for_policy(
-            config,
-            prepared,
-            policy,
-            target_page,
-        )
         region, region_warnings = detection_region(
             config,
             prepared,
@@ -212,6 +206,13 @@ def apply_dynamic_parse(
             target_page,
         )
         page_warnings.extend(region_warnings)
+        observation, engine_problem = _observation_for_policy(
+            config,
+            prepared,
+            policy,
+            target_page,
+            region,
+        )
         stats = _region_stats(
             prepared,
             target_page,
@@ -410,12 +411,14 @@ def _observation_for_policy(
     prepared: PreparedPage,
     policy: ParsePolicy,
     target_page: pymupdf.Page,
+    region: list[float],
 ) -> tuple[ObservedPage, str | None]:
     """Return the observation that detection should use.
 
     ``always`` forces the policy engine unless the current observation already
-    used it.  ``auto`` keeps enough native text and otherwise runs the policy
-    engine.  ``never`` reuses the existing observation (no new OCR).
+    used it.  ``auto`` keeps enough native text inside the detection region and
+    otherwise runs the policy engine.  ``never`` reuses the existing
+    observation (no new OCR).
     """
     observed = prepared.observation
     if observed is None:
@@ -452,11 +455,16 @@ def _observation_for_policy(
         prepared.observation = updated
         return updated, _engine_problem(desired, extraction)
 
-    # auto: keep a real OCR result from the same engine, or enough native text.
+    # auto: keep a real OCR result from the same engine, or enough native text
+    # inside the detection region.  Page-wide native text is not enough: a
+    # printed header can mask a raster body that still needs OCR.
     if observed.ocr.engine != "native":
         if observed.ocr.engine == desired and not stale_frame:
             return observed, None
-    elif len(observed.ocr.text.strip()) >= config.recognition.ocr_min_chars:
+    elif (
+        _native_chars_in_region(prepared, observed, target_page, region)
+        >= config.recognition.ocr_min_chars
+    ):
         return observed, None
 
     updated, extraction = reobserve_with_policy(
@@ -468,6 +476,22 @@ def _observation_for_policy(
     )
     prepared.observation = updated
     return updated, _engine_problem(desired, extraction)
+
+
+def _native_chars_in_region(
+    prepared: PreparedPage,
+    observed: ObservedPage,
+    target_page: pymupdf.Page,
+    region: list[float],
+) -> int:
+    """Count native characters whose mapped boxes intersect ``region``."""
+    chars = 0
+    for text, box, _confidence in word_entries(target_page, observed.ocr):
+        if len(box) != 4:
+            continue
+        if _overlap_area(prepared.transform.map_box(box), region) > 0.0:
+            chars += len(text.strip())
+    return chars
 
 
 def _observation_frame_is_stale(
