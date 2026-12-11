@@ -8,7 +8,8 @@ from formmask_core.schemas import PiiCandidate
 from formmask_pii.boxes import span_key, text_span_box
 from formmask_pii.errors import MissingDependency
 
-# Presidio entity types that have a deterministic formmask generator mapping.
+# Presidio entity types mapped to formmask PII types.  The last three are
+# redaction-only: acceptance writes a blank field instead of a replacement.
 ENTITY_PII_TYPES: dict[str, str] = {
     "EMAIL_ADDRESS": "email",
     "PHONE_NUMBER": "phone",
@@ -18,6 +19,10 @@ ENTITY_PII_TYPES: dict[str, str] = {
     "IBAN_CODE": "account",
     "DATE_TIME": "date",
     "PERSON": "person",
+    # Redaction does not need a generator mapping, so broader entities are safe.
+    "LOCATION": "location",
+    "ORG": "org",
+    "NRP": "nrp",
 }
 
 

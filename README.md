@@ -259,10 +259,17 @@ page or after registration. Omit `region` only when the page type has no
 static fields; that redacts the whole normalized page. Runtime fields are not
 written to YAML.
 
+`action: redact_detected` re-OCRs the page with `ocr_engine` (RapidOCR by
+default), runs `detectors: [forms, regex]` (optionally `presidio`), and bars
+each detected span inside the region. Detections are queued with
+`auto_masked: true`. If the engine is unavailable or the OCR is weak, the
+default `on_low_ocr: redact_all` falls back to a full-region bar; `review`
+keeps the detections and flags the page, and `fail` raises. RapidOCR reads
+printed text, not handwriting, so keep `redact_all` for handwritten notes.
+
 `parse.fallback.mode: dynamic` redacts pages that recognition cannot match
 (whole page by default, or `parse.fallback.region` in normalized target
-points). Fallback and escalation pages set `review_required` in the manifest.
-`redact_detected` is accepted by the config schema but is not implemented yet.
+points). Fallback and escalated pages set `review_required` in the manifest.
 
 ### Multi-page config
 

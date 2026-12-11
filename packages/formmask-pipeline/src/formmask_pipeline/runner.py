@@ -56,8 +56,10 @@ def open_reference(config: Config) -> tuple[pymupdf.Document, int]:
 def _write_pii_queue(records: list[dict[str, Any]], out_dir: Path) -> None:
     """Write the batch's PII candidates as a review queue.
 
-    Candidates are advisory: they are never applied to the config or the
-    masked PDF by the runner.
+    Candidates are advisory on static pages: the runner never adds fields to
+    the config or masks them.  On dynamic parse pages the policy applies the
+    candidate during masking, and the row carries ``auto_masked`` and
+    ``parse_action`` so review can tell applied spans from advisory ones.
     """
     rows: list[dict[str, Any]] = []
     for record in records:

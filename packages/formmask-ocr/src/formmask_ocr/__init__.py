@@ -9,6 +9,7 @@ from formmask_ocr.engine import (
     MissingDependency,
     OcrExtraction,
     available_engines,
+    clear_engine_cache,
     extract_text,
     get_engine,
 )
@@ -26,6 +27,7 @@ __all__ = [
     "OcrPage",
     "OcrWord",
     "available_engines",
+    "clear_engine_cache",
     "extract_text",
     "get_engine",
 ]

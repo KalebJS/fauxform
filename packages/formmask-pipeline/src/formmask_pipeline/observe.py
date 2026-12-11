@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from dataclasses import replace as dataclass_replace
 from pathlib import Path
 from typing import Any
 
@@ -10,7 +11,7 @@ import numpy as np
 import pymupdf
 
 from formmask_core import Config, page_to_numpy
-from formmask_ocr import NativeTextEngine, OcrPage, extract_text
+from formmask_ocr import NativeTextEngine, OcrExtraction, OcrPage, extract_text
 from formmask_pages import (
     LayoutRecognizer,
     RecognitionOutcome,
@@ -20,6 +21,7 @@ from formmask_pages import (
     PageObservation as RecognitionObservation,
 )
 from formmask_pipeline.routing import page_templates
+from formmask_pipeline.util import dedupe
 from formmask_preprocess import (
     PreprocessResult,
     apply_transform_to_image,
@@ -141,6 +143,49 @@ def observe_page(
         label=page_label(target_page),
         bookmark=bookmark,
     )
+
+
+def reobserve_with_policy(
+    config: Config,
+    target_page: pymupdf.Page,
+    observed: ObservedPage,
+    *,
+    ocr_mode: str = "always",
+    ocr_engine: str = "rapidocr",
+) -> tuple[ObservedPage, OcrExtraction]:
+    """Re-run OCR for a dynamic page without recomputing its preprocessing.
+
+    Recognition may have used native text (a printed header is enough), but a
+    ``redact_detected`` policy can force a real OCR engine over the handwritten
+    body.  The existing ``PreprocessResult`` is reused, so the new word boxes
+    stay in the same normalized frame as registration and masking.
+    """
+    image = (
+        normalized_target_image(
+            target_page,
+            observed.preprocess,
+            config.reference_dpi,
+        )
+        if ocr_mode != "never"
+        else None
+    )
+    native = NativeTextEngine().extract(target_page)
+    extraction = extract_text(
+        target_page,
+        mode=ocr_mode,
+        engine=ocr_engine,
+        min_native_chars=config.recognition.ocr_min_chars,
+        image=image,
+        dpi=config.reference_dpi,
+        native=native,
+        language=config.recognition.ocr_language,
+    )
+    updated = dataclass_replace(
+        observed,
+        ocr=extraction.ocr,
+        warnings=dedupe(list(observed.warnings) + list(extraction.warnings)),
+    )
+    return updated, extraction
 
 
 def build_layout_scorer(

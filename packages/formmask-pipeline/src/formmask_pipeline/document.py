@@ -240,9 +240,21 @@ class DocumentPipeline:
                     target_doc=input_doc,
                     reference_doc=reference_doc,
                 )
+                # Dynamic detection runs inside apply_dynamic_parse and is
+                # applied by the parse policy, not the advisory scan below.
+                for prepared in prepared_pages:
+                    if prepared.pii_candidates:
+                        pii_by_page.setdefault(prepared.page, []).extend(
+                            prepared.pii_candidates
+                        )
                 if config.pii.scan_on_run:
                     observed_by_page = {item.page: item for item in observed_pages}
                     for prepared in prepared_pages:
+                        if prepared.parse is not None:
+                            # A dynamic page already ran its policy detectors
+                            # (and may have been fully redacted).  Do not queue
+                            # duplicate advisory candidates for it.
+                            continue
                         observed = observed_by_page[prepared.page]
                         ocr_transform = observed.preprocess.transform
                         if (
@@ -293,9 +305,9 @@ class DocumentPipeline:
                                 f"{type(exc).__name__}: {exc}"
                             )
                             continue
-                        pii_by_page[prepared.page] = [
+                        pii_by_page.setdefault(prepared.page, []).extend(
                             candidate.to_dict() for candidate in candidates
-                        ]
+                        )
                         pii_warnings.extend(
                             f"page {prepared.page}: {warning}"
                             for warning in scan_warnings

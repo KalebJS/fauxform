@@ -170,8 +170,42 @@ redacts the whole normalized page.
 `parse.fallback.mode: dynamic` handles pages that recognition cannot match by
 redacting the whole page (or `parse.fallback.region` in normalized target
 points). Fallback pages are marked `review_required` in the manifest and do
-not trigger the normal unmatched-page failure. `redact_detected` is accepted
-by the schema but not implemented yet; keep `redact_all` for handwriting.
+not trigger the normal unmatched-page failure.
+
+#### Detected notes
+
+For typed or mixed notes, `action: redact_detected` runs the detector union and
+bars each detected span instead of the whole region:
+
+```yaml
+parse:
+  pages:
+    notes:
+      mode: dynamic
+      action: redact_detected
+      redaction_style: bar
+      region: [36, 90, 576, 740]
+      ocr: always                  # force OCR even when the header has text
+      ocr_engine: rapidocr
+      detectors: [forms, regex]    # presidio is optional
+      types: [person, phone, email, ssn, account, date, address]
+      min_confidence: 0.65
+      min_ocr_confidence: 0.75
+      on_low_ocr: redact_all
+  fallback:
+    mode: off
+```
+
+`ocr: always` matters for a hybrid page: the printed header can give enough
+native text to skip recognition OCR, while the handwritten body still needs
+OCR. Detected spans become ephemeral `blank` fields with `source: runtime_pii`
+and the policy bar style, and appear in `pii_queue.jsonl` with
+`auto_masked: true`, `parse_action` and `page_type`. RapidOCR is printed-text
+OCR, not handwriting recognition. If the engine is unavailable, the region has
+no words, the median confidence is below `min_ocr_confidence`, or the region
+has ink but fewer than `min_ocr_words`, the default `on_low_ocr: redact_all`
+discards detection and bars the whole region. `review` keeps the detections and
+flags the page; `fail` raises. Use `redact_all` for handwriting.
 
 Runnable fixtures and configs are under `examples/notes/`; see its README for
 the base, long, header and fallback variants. From the repo root:

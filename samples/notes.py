@@ -555,7 +555,7 @@ def _config_dict(boxes: dict[str, list[float]]) -> dict[str, Any]:
                         "address",
                     ],
                     "min_confidence": 0.65,
-                    "min_ocr_confidence": 0.55,
+                    "min_ocr_confidence": 0.75,
                     "on_low_ocr": "redact_all",
                 }
             },

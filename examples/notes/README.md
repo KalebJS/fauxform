@@ -35,6 +35,15 @@ the base fixture; do not hand-edit the measured boxes:
 | `notes_typed.pdf` | 5 | Printed notes rasterized into the image (RapidOCR/detection fixture) |
 | `notes_text.pdf` | 5 | Printed notes in the text layer (text-layer bar test) |
 
+The shipped config uses `redact_all`. To exercise detection, switch the notes
+policy to `action: redact_detected` (the example already sets
+`ocr_engine: rapidocr`, `ocr: always` and `min_ocr_confidence: 0.75`):
+
+- `notes_typed.pdf` yields `runtime_pii` bars for the printed email and SSN.
+- `notes_base.pdf` escalates to `redact_all` because the OCR confidence of the
+  handwriting-style squiggles is below the threshold; the page record carries
+  `escalated: true`, an `escalation_reason`, and one `notes_redaction_p3` bar.
+
 ## Run
 
 `reference.pdf` resolves against the process cwd, so run from the repo root.

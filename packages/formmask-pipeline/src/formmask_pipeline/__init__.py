@@ -14,6 +14,7 @@ from formmask_pipeline.dynamic import (
     FALLBACK_PAGE_TYPE,
     ParsePlan,
     apply_dynamic_parse,
+    build_detected_field,
     plan_for_page,
 )
 from formmask_pipeline.eval import aggregate_manifests, aggregate_stage_reports
@@ -22,8 +23,14 @@ from formmask_pipeline.observe import (
     build_layout_scorer,
     observe_page,
     recognize_path,
+    reobserve_with_policy,
 )
-from formmask_pipeline.pii import accept_candidates, candidate_to_field, target_box_to_reference
+from formmask_pipeline.pii import (
+    accept_candidates,
+    candidate_to_field,
+    detect_candidates_union,
+    target_box_to_reference,
+)
 from formmask_pipeline.prepare import PreparedPage, prepare_page
 from formmask_pipeline.registry import STAGES, describe_stages, run_stage
 from formmask_pipeline.review import generate_review
@@ -51,9 +58,11 @@ __all__ = [
     "aggregate_stage_reports",
     "apply_dynamic_parse",
     "build_context",
+    "build_detected_field",
     "build_layout_scorer",
     "candidate_to_field",
     "describe_stages",
+    "detect_candidates_union",
     "fields_for_target_page",
     "generate_review",
     "mask_page_stage",
@@ -65,6 +74,7 @@ __all__ = [
     "recognize_path",
     "reference_page_for",
     "reference_page_for_field",
+    "reobserve_with_policy",
     "resolve_inputs",
     "run_batch",
     "run_stage",

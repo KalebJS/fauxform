@@ -8,32 +8,54 @@ from formmask_core.config import Config
 from formmask_core.render import pt_to_px, px_to_pt
 from formmask_core.schemas import PageTransform, PiiCandidate
 from formmask_ocr import OcrPage
-from formmask_pii import get_detector
+from formmask_pii import detect_union, get_detector
 from formmask_pii.workflow import accept_candidates, candidate_to_field
 from formmask_registration import Registration
 
 
-def word_boxes(
+def word_entries(
     page: pymupdf.Page,
     ocr: OcrPage,
-) -> list[tuple[str, list[float]]]:
-    """Return OCR words in the page's displayed frame.
+) -> list[tuple[str, list[float], float | None]]:
+    """Return OCR words in the page's displayed frame with confidence.
 
     Native PyMuPDF boxes are in the raw page frame, so a page ``/Rotate`` must
     be applied. External OCR runs on the normalized raster and is already in
-    the displayed frame.
+    the displayed frame.  Native words have ``confidence=None``.
     """
     if ocr.engine != "native":
-        return [(word.text, list(word.box)) for word in ocr.words]
+        return [
+            (word.text, [float(value) for value in word.box], word.confidence)
+            for word in ocr.words
+        ]
     rotation = int(page.rotation) % 360
-    output: list[tuple[str, list[float]]] = []
+    output: list[tuple[str, list[float], float | None]] = []
     for word in ocr.words:
         box = [float(value) for value in word.box]
         if rotation:
             rect = pymupdf.Rect(box) * page.rotation_matrix
             box = [float(rect.x0), float(rect.y0), float(rect.x1), float(rect.y1)]
-        output.append((word.text, box))
+        output.append((word.text, box, word.confidence))
     return output
+
+
+def word_boxes(
+    page: pymupdf.Page,
+    ocr: OcrPage,
+    *,
+    min_confidence: float | None = None,
+) -> list[tuple[str, list[float]]]:
+    """Return OCR words in the displayed frame, optionally confidence-filtered.
+
+    Only words used for PII detection are filtered.  ``confidence=None``
+    native words are always kept; recognition keeps the unfiltered OCR text.
+    """
+    threshold = None if min_confidence is None else float(min_confidence)
+    return [
+        (text, box)
+        for text, box, confidence in word_entries(page, ocr)
+        if threshold is None or confidence is None or confidence >= threshold
+    ]
 
 
 def detect_candidates(
@@ -53,7 +75,7 @@ def detect_candidates(
     reference_frame: bool = False,
     scan_source: str = "target",
 ) -> tuple[list[PiiCandidate], int, list[str]]:
-    """Detect PII and map every candidate into source/target/reference frames.
+    """Detect PII with one detector and map it into source/target/reference frames.
 
     Returns ``(candidates, mapped, warnings)``.  ``mapped`` counts candidates
     with a usable reference-page box; only those can become fields.  When
@@ -62,6 +84,67 @@ def detect_candidates(
     """
     selected = get_detector(detector, language=language, model=model)
     candidates = selected.detect(text, page=page, page_type=page_type, words=words)
+    return _map_candidates(
+        candidates,
+        min_confidence=min_confidence,
+        transform=transform,
+        registration=registration,
+        config=config,
+        ocr_engine=ocr_engine,
+        reference_frame=reference_frame,
+        scan_source=scan_source,
+    )
+
+
+def detect_candidates_union(
+    text: str,
+    words: list[tuple[str, list[float]]],
+    *,
+    page: int,
+    page_type: str | None,
+    transform: PageTransform | None,
+    registration: Registration | None,
+    config: Config | None,
+    detectors: list[str],
+    language: str = "en",
+    model: str | None = None,
+    min_confidence: float | None = None,
+    ocr_engine: str = "native",
+    scan_source: str = "target",
+) -> tuple[list[PiiCandidate], int, list[str]]:
+    """Run several detectors, merge overlaps and map every candidate once."""
+    candidates = detect_union(
+        text,
+        detectors,
+        page=page,
+        page_type=page_type,
+        words=words,
+        language=language,
+        model=model,
+    )
+    return _map_candidates(
+        candidates,
+        min_confidence=min_confidence,
+        transform=transform,
+        registration=registration,
+        config=config,
+        ocr_engine=ocr_engine,
+        reference_frame=False,
+        scan_source=scan_source,
+    )
+
+
+def _map_candidates(
+    candidates: list[PiiCandidate],
+    *,
+    min_confidence: float | None,
+    transform: PageTransform | None,
+    registration: Registration | None,
+    config: Config | None,
+    ocr_engine: str,
+    reference_frame: bool,
+    scan_source: str,
+) -> tuple[list[PiiCandidate], int, list[str]]:
     if min_confidence is not None:
         threshold = float(min_confidence)
         candidates = [
@@ -146,6 +229,8 @@ __all__ = [
     "accept_candidates",
     "candidate_to_field",
     "detect_candidates",
+    "detect_candidates_union",
     "target_box_to_reference",
     "word_boxes",
+    "word_entries",
 ]

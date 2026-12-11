@@ -23,7 +23,13 @@ _GENERATORS: dict[str, dict[str, Any]] = {
     "apt": {"type": "apt"},
     "street": {"type": "street"},
     "company": {"type": "company"},
+    # Redaction-only types; accepted fields erase instead of replacing.
+    "location": {"type": "blank"},
+    "org": {"type": "blank"},
+    "nrp": {"type": "blank"},
 }
+
+KNOWN_PII_TYPES = frozenset(_GENERATORS)
 
 
 def generator_for_pii_type(pii_type: str) -> dict[str, Any]:

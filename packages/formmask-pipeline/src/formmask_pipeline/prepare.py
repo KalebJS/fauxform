@@ -46,6 +46,8 @@ class PreparedPage:
     text_excerpt: str = ""
     deskew: dict[str, Any] | None = None
     parse: ParsePlan | None = None
+    observation: ObservedPage | None = None
+    pii_candidates: list[dict[str, Any]] = field(default_factory=list)
 
 
 def _registration_dict(registration: Registration | None) -> dict[str, Any] | None:
@@ -306,6 +308,7 @@ def prepare_page(
         warnings=list(observed.warnings) + list(match.warnings),
         text_excerpt=observed.text.strip()[:240],
         deskew=preprocess.deskew.to_manifest(page_number) if preprocess.raster else None,
+        observation=observed,
     )
 
     prepared.parse = plan_for_page(config, prepared)
@@ -376,6 +379,7 @@ def prepare_page(
         prepared.deskew = (
             preprocess.deskew.to_manifest(page_number) if preprocess.raster else None
         )
+        prepared.observation = dataclass_replace(observed, preprocess=preprocess)
         registration, resolved, field_warnings = _register_and_resolve(
             config,
             reference_page,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Any
 
 import pymupdf
@@ -14,6 +15,25 @@ from formmask_ocr.types import OcrPage
 
 MODES = ("auto", "never", "always")
 ENGINES = ("auto", "native", "tesseract", "rapidocr")
+
+
+@lru_cache(maxsize=1)
+def _rapidocr_engine() -> OcrEngine:
+    """Return the process-wide RapidOCR engine.
+
+    ``RapidOcrEngine`` loads ONNX sessions on construction, so a run with
+    several dynamic pages must reuse one instance.  ``lru_cache`` also keeps
+    the import path lazy: environments without the optional extra never
+    touch ``formmask_ocr.rapidocr``.
+    """
+    from formmask_ocr.rapidocr import RapidOcrEngine
+
+    return RapidOcrEngine()
+
+
+def clear_engine_cache() -> None:
+    """Drop cached engine instances.  Tests call this between fakes."""
+    _rapidocr_engine.cache_clear()
 
 
 @dataclass
@@ -54,9 +74,7 @@ def get_engine(kind: str = "auto", language: str = "eng") -> OcrEngine:
 
     if kind in ("auto", "rapidocr"):
         try:
-            from formmask_ocr.rapidocr import RapidOcrEngine
-
-            return RapidOcrEngine()
+            return _rapidocr_engine()
         except Exception:
             if kind == "rapidocr":
                 raise
@@ -161,6 +179,7 @@ __all__ = [
     "OcrEngine",
     "OcrExtraction",
     "available_engines",
+    "clear_engine_cache",
     "extract_text",
     "get_engine",
 ]

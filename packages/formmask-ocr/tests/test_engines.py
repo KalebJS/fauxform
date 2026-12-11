@@ -185,6 +185,22 @@ def test_explicit_tesseract_engine_returns_lines_and_words(tmp_path: Path) -> No
 
 
 @pytest.mark.skipif(not _has_rapidocr(), reason="rapidocr is not installed")
+def test_rapidocr_engine_is_cached_for_the_process() -> None:
+    import formmask_ocr.engine as engine_module
+
+    engine_module.clear_engine_cache()
+    try:
+        first = get_engine("rapidocr")
+        second = get_engine("rapidocr")
+        assert first is second
+        engine_module.clear_engine_cache()
+        third = get_engine("rapidocr")
+        assert third is not first
+    finally:
+        engine_module.clear_engine_cache()
+
+
+@pytest.mark.skipif(not _has_rapidocr(), reason="rapidocr is not installed")
 def test_always_runs_rapidocr_on_an_image_only_page(tmp_path: Path) -> None:
     pdf = tmp_path / "scan.pdf"
     _image_only_pdf(pdf)

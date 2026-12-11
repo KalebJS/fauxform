@@ -135,7 +135,8 @@ def mask_page_stage(context: PipelineContext, page_type: str | None = None) -> S
         )
 
     if prepared.registration is None and not any(
-        item.field.source == "runtime_parse" for item in prepared.fields
+        item.field.source in ("runtime_parse", "runtime_pii")
+        for item in prepared.fields
     ):
         raise StageError(f"page {page_number} has fields but no registration")
 
@@ -183,6 +184,7 @@ def mask_page_stage(context: PipelineContext, page_type: str | None = None) -> S
             "registration": _registration_dict(prepared.registration),
             "parse": prepared.parse.to_dict() if prepared.parse is not None else None,
             "fields": masked.fields,
+            "pii_candidates": prepared.pii_candidates,
             "deskew": masked.deskew,
             "sanitize": masked.sanitize,
             "verify": verify,

@@ -68,6 +68,8 @@ def test_parse_policy_defaults(tmp_path: Path) -> None:
     assert policy.ocr_engine is None
     assert policy.detectors == ["forms", "regex"]
     assert policy.types is None
+    assert policy.min_ocr_words == 5
+    assert policy.low_ocr_ink_fraction == 0.01
     assert policy.on_low_ocr == "redact_all"
 
 
@@ -88,6 +90,8 @@ def test_parse_policy_accepts_a_full_block(tmp_path: Path) -> None:
                         "types": ["person", "phone", "custom"],
                         "min_confidence": 0.7,
                         "min_ocr_confidence": 0.55,
+                        "min_ocr_words": 3,
+                        "low_ocr_ink_fraction": 0.02,
                         "on_low_ocr": "fail",
                     }
                 }
@@ -105,6 +109,8 @@ def test_parse_policy_accepts_a_full_block(tmp_path: Path) -> None:
     assert policy.types == ["person", "phone", "custom"]
     assert policy.min_confidence == 0.7
     assert policy.min_ocr_confidence == 0.55
+    assert policy.min_ocr_words == 3
+    assert policy.low_ocr_ink_fraction == 0.02
     assert policy.on_low_ocr == "fail"
 
 
@@ -207,6 +213,8 @@ def test_parse_region_validation(
         ({"on_low_ocr": "skip"}, "on_low_ocr must be"),
         ({"min_confidence": 1.5}, "between 0 and 1"),
         ({"min_ocr_confidence": -0.1}, "between 0 and 1"),
+        ({"min_ocr_words": 0}, "positive integer"),
+        ({"low_ocr_ink_fraction": 1.5}, "between 0 and 1"),
         ({"detectors": []}, "detectors must be a non-empty list"),
         ({"detectors": ["bogus"]}, "detectors must be"),
         ({"types": []}, "types must be a non-empty list"),

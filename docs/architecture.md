@@ -1,17 +1,19 @@
 # formmask pipeline architecture
 
-Status: **recognition and dynamic `redact_all` landed**. `formmask run` executes `DocumentPipeline`:
+Status: **recognition, dynamic `redact_all` and `redact_detected` landed**.
+`formmask run` executes `DocumentPipeline`:
 per-page `PageTransform` (orientation, perspective, content crop, raster
 deskew), a
 whole-document recognition pass (page-map override → rules → bookmark/page
 label → sequence alignment → single-template fallback → ORB layout), per-page
 registration against the
 recognized page type's reference page, optional dynamic parse policy (runtime
-region bars and fallback pages), page-level masking, all-page verification
-and manifest v2. Native PyMuPDF text is the default; Tesseract and RapidOCR are
-optional OCR adapters. PII candidates map to OCR word boxes using form-label
-and regex detection, with optional Presidio support; explicitly accepted
-candidates become config fields.
+region bars, detected PII spans and fallback pages), page-level masking,
+all-page verification and manifest v2. Native PyMuPDF text is the default;
+Tesseract and RapidOCR are optional OCR adapters. PII candidates map to OCR word
+boxes using form-label and regex detection, with optional Presidio support;
+explicitly accepted candidates become config fields, while dynamic pages apply
+their own detections during masking.
 
 ## Package map
 
@@ -23,7 +25,7 @@ formmask-registration  ORB registration + anchor search
 formmask-preprocess    orientation, perspective, content crop, deskew, transforms
 formmask-ocr           native text + Tesseract/RapidOCR adapters + OCR policy
 formmask-pages         page templates, rules, sequence alignment, ORB layout fallback
-formmask-pii           PII candidates, form-label/regex/Presidio detectors, box mapping, field acceptance
+formmask-pii           PII candidates, form-label/regex/Presidio detectors, detector union, box mapping, field acceptance
 formmask-masking       text/raster masking engine
 formmask-pipeline      batch runner, stage registry, document orchestrator, review, eval
 formmask-api           FastAPI backend
@@ -208,7 +210,9 @@ parse:
       detectors: [forms, regex]
       types: [person, phone, email, ssn, account, date, address]
       min_confidence: 0.65
-      min_ocr_confidence: 0.55
+      min_ocr_confidence: 0.75
+      min_ocr_words: 5
+      low_ocr_ink_fraction: 0.01
       on_low_ocr: redact_all    # redact_all | review | fail
   fallback:
     mode: off                   # off | dynamic
@@ -224,7 +228,20 @@ fails closed when registration has a warning or a static field would sit under
 the bar. A whole-page region (no `region`) needs no registration mapping.
 `parse.fallback.mode: dynamic` handles unrecognized pages; fallback and
 escalated pages set `review_required: true` in the manifest.
-`redact_detected` is accepted by the config schema but is not implemented yet.
+
+`redact_detected` re-runs OCR with the policy engine (RapidOCR by default) on
+the already-normalized page, then runs the detector union (`forms`, `regex`,
+optional `presidio`). Each candidate inside the region, outside static field
+boxes, with an allowed `types` entry and at least `min_confidence` becomes an
+ephemeral `blank` field (`source: runtime_pii`) with the policy bar style.
+Candidates are also queued for review with `auto_masked: true`, `parse_action`
+and `page_type`. The low-OCR guard escalates when the requested engine cannot
+run, the region has no words, the median word confidence is below
+`min_ocr_confidence` (default 0.75), or the region has ink but fewer than
+`min_ocr_words` (default 5). `on_low_ocr: redact_all` (the default) discards the
+detections and draws the full region bar instead; `review` keeps the detections
+and flags the page; `fail` raises. RapidOCR is printed-text OCR, not handwriting
+recognition: `redact_all` is the safe path for handwriting.
 
 `generator.key` is a document-scoped entity key. Keyed first/last/person,
 email, phone, address, company, date and signature generators derive from one
@@ -265,6 +282,9 @@ Input PDF
        (box_target = normalized; box_source = raw input page)
   → apply the page-type parse policy:
        redact_all → one runtime region field through registration
+       redact_detected → re-OCR with the policy engine, union detectors,
+                         filter spans, one runtime blank field per span
+       low OCR → escalate to redact_all (default) or per on_low_ocr
        unrecognized + parse.fallback: dynamic → whole-page/target region field
   → mask the page with the text-layer or raster engine
        text pages: edit in the raw frame, then apply /Rotate and /CropBox
@@ -371,9 +391,11 @@ flattened page field list. A page with a parse policy carries a `parse` object
 (`mode`, `action`, `redaction_style`, `fallback`, `escalated`,
 `escalation_reason`, `detections`, `review_required`); other pages carry
 `parse: null`. Field rows carry `source`, `redaction_style`, `pii_type` and
-`confidence` alongside the existing status and box fields. The top-level
-`review_required` flag is true when any page is a dynamic fallback or an
-escalated page. `entities` is the advisory entity dictionary built
+`confidence` alongside the existing status and box fields. Detected dynamic
+candidates carry `auto_masked`, `parse_action` and `page_type` on both the
+manifest and `pii_queue.jsonl`. The top-level `review_required` flag is true
+when any page is a dynamic fallback, an escalated page or a `redact_detected`
+run. `entities` is the advisory entity dictionary built
 from the PII scan; candidate rows carry the same `entity_key`/`entity_role`
 annotations and no entity is applied without explicit acceptance. Every page, including unmatched and no-field pages, gets a record and is
 normalized in the output. Field rows also carry `box_source` (the raw input
@@ -415,8 +437,10 @@ field to every target page of its `page_type`. Delete `page` to opt into that
 fan-out for a target scan. Detection counts
 duplicate spans in document order, so two identical values map to two word
 boxes instead of collapsing onto the first. Acceptance is explicit through
-`formmask pii --accept`, `POST /api/pii/accept`, or the SPA PII tab; PII is
-never auto-applied during a batch run.
+`formmask pii --accept`, `POST /api/pii/accept`, or the SPA PII tab. PII is
+never auto-applied to the config during a batch run; the only masking exception
+is a page whose parse policy is `redact_detected`, where the policy applies the
+detected spans as ephemeral runtime fields.
 
 With `pii.scan_on_run: true`, `run` scans each page after recognition and
 writes candidates to `<out>/pii_queue.jsonl` and the manifest. The queue is

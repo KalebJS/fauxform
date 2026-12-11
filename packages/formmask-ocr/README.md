@@ -46,6 +46,16 @@ Tesseract, then RapidOCR, then falls back to native text with a warning.
 `get_engine`/`available_engines` expose the adapters. No engine downloads models
 at runtime; RapidOCR ships its models in the wheel.
 
+`get_engine("rapidocr")` returns a process-wide cached `RapidOcrEngine`
+(`lru_cache(maxsize=1)`), because constructing it loads the ONNX sessions. A
+run with several dynamic pages reuses one instance. Tests that substitute a fake
+engine call `formmask_ocr.clear_engine_cache()` afterwards.
+
+Dynamic parse pages opt into RapidOCR with `parse.pages[].ocr: always` and
+`ocr_engine: rapidocr`; the global recognition engine is unchanged. Re-observation
+reuses the page's existing `PreprocessResult`, so only text extraction runs
+again.
+
 Word and line boxes are PDF points. Native boxes are in the raw page frame;
 external engines run on the normalized target raster and return normalized
 frame boxes. `formmask-pii.boxes.text_span_box` turns detector spans into the

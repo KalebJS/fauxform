@@ -319,6 +319,8 @@ class ParsePolicy:
     types: list[str] | None = None
     min_confidence: float | None = None
     min_ocr_confidence: float | None = None
+    min_ocr_words: int = 5
+    low_ocr_ink_fraction: float = 0.01
     on_low_ocr: str = "redact_all"
 
     def __post_init__(self) -> None:
@@ -402,6 +404,33 @@ class ParsePolicy:
                     f"parse.pages[].{attr} must be between 0 and 1, got {value!r}"
                 )
             setattr(self, attr, threshold)
+        try:
+            words = int(self.min_ocr_words)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                "parse.pages[].min_ocr_words must be a positive integer, "
+                f"got {self.min_ocr_words!r}"
+            ) from exc
+        if words < 1 or float(self.min_ocr_words) != words:
+            raise ValueError(
+                "parse.pages[].min_ocr_words must be a positive integer, "
+                f"got {self.min_ocr_words!r}"
+            )
+        self.min_ocr_words = words
+        ink = self.low_ocr_ink_fraction
+        try:
+            ink = float(ink)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                "parse.pages[].low_ocr_ink_fraction must be between 0 and 1, "
+                f"got {self.low_ocr_ink_fraction!r}"
+            ) from exc
+        if not math.isfinite(ink) or not 0.0 <= ink <= 1.0:
+            raise ValueError(
+                "parse.pages[].low_ocr_ink_fraction must be between 0 and 1, "
+                f"got {self.low_ocr_ink_fraction!r}"
+            )
+        self.low_ocr_ink_fraction = ink
         if self.on_low_ocr not in ON_LOW_OCR_ACTIONS:
             raise ValueError(
                 "parse.pages[].on_low_ocr must be "
@@ -968,6 +997,16 @@ def _parse_parse(
                 float(entry["min_ocr_confidence"])
                 if entry.get("min_ocr_confidence") is not None
                 else None
+            ),
+            min_ocr_words=(
+                entry["min_ocr_words"]
+                if entry.get("min_ocr_words") is not None
+                else 5
+            ),
+            low_ocr_ink_fraction=(
+                entry["low_ocr_ink_fraction"]
+                if entry.get("low_ocr_ink_fraction") is not None
+                else 0.01
             ),
             on_low_ocr=str(entry.get("on_low_ocr", "redact_all")),
         )

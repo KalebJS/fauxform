@@ -359,24 +359,6 @@ def test_dynamic_fallback_redacts_an_unrecognized_page(
     _assert_black(_page_rgb(out / "notes_fallback.masked.pdf", 5), 306, 396)
 
 
-def test_redact_detected_fails_closed_until_phase_two(
-    tmp_path: Path,
-    notes_base_pdf: Path,
-) -> None:
-    config = _variant_config(
-        tmp_path,
-        lambda raw: raw["parse"]["pages"]["notes"].update(
-            {"action": "redact_detected"}
-        ),
-    )
-    code, record, _out = _run(tmp_path, notes_base_pdf, config=config)
-
-    assert code != 0
-    assert record["status"] == "error"
-    assert "redact_detected" in record["error"]
-    assert "not implemented" in record["error"]
-
-
 def test_redact_all_bar_on_an_image_only_page(
     tmp_path: Path,
     notes_base_pdf: Path,
