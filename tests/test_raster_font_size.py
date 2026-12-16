@@ -11,16 +11,16 @@ import pytest
 import yaml
 from PIL import Image, ImageDraw
 
-from formmask_cli import main as cli_main
-from formmask_core import load_config, pt_to_px
-from formmask_masking.geometry import estimate_paper_gray
-from formmask_masking.raster_layer import (
+from fauxform_cli import main as cli_main
+from fauxform_core import load_config, pt_to_px
+from fauxform_masking.geometry import estimate_paper_gray
+from fauxform_masking.raster_layer import (
     _ink_bottom_px,
     _measure_ink_height,
     _pil_font,
     _raster_box_patch,
 )
-from formmask_pipeline.observe import normalized_target_image, observe_page
+from fauxform_pipeline.observe import normalized_target_image, observe_page
 
 
 def _font_size_config(samples: Path, tmp_path: Path) -> Path:

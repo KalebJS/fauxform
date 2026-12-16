@@ -1,11 +1,11 @@
-# formmask-api
+# fauxform-api
 
 FastAPI backend for the alpha SPA and batch runs.
 
 ```bash
-formmask-api --config examples/form4471c.yaml --port 8765
+fauxform-api --config examples/form4471c.yaml --port 8765
 # or
-python -m formmask_api --config examples/form4471c.yaml
+python -m fauxform_api --config examples/form4471c.yaml
 ```
 
 The API binds a loopback address only; `--host` rejects anything else because
@@ -69,5 +69,5 @@ PII routes:
   which is where a run with `pii.scan_on_run: true` writes the queue.
 
 The SPA PII tab uses these routes, including loading a run's queue;
-candidates are never auto-accepted. The CLI `formmask stage` command runs the
-same `formmask_pipeline.registry` stages locally.
+candidates are never auto-accepted. The CLI `fauxform stage` command runs the
+same `fauxform_pipeline.registry` stages locally.

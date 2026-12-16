@@ -152,7 +152,7 @@ export function DocumentStep() {
           }
         />
         <div className="grid gap-3 p-4 md:grid-cols-[1fr_auto]">
-          <Field label="Config path" hint="Relative paths resolve from the formmask process working directory.">
+          <Field label="Config path" hint="Relative paths resolve from the fauxform process working directory.">
             <Input
               aria-label="Config path"
               value={configInput}

@@ -1,0 +1,17 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fauxform-entities"
+version = "0.2.0"
+description = "Advisory entity grouping for fauxform PII review"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+  "fauxform-core",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fauxform_entities"]

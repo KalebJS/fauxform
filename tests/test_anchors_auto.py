@@ -1,4 +1,4 @@
-"""Regression: ``formmask anchors --auto`` adds anchors without rewriting fields."""
+"""Regression: ``fauxform anchors --auto`` adds anchors without rewriting fields."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from pathlib import Path
 import pymupdf
 import yaml
 
-from formmask_cli import main as cli_main
-from formmask_core import load_config
+from fauxform_cli import main as cli_main
+from fauxform_core import load_config
 
 
 def test_anchors_auto_assigns_patches_and_preserves_optional_keys(tmp_path: Path) -> None:

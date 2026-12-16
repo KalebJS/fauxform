@@ -9,8 +9,8 @@ import numpy as np
 import pymupdf
 import yaml
 
-from formmask_core import PipelineContext, load_config
-from formmask_pipeline import run_stage
+from fauxform_core import PipelineContext, load_config
+from fauxform_pipeline import run_stage
 
 QUAD = [80.0, 60.0, 520.0, 100.0, 560.0, 740.0, 40.0, 700.0]
 
@@ -113,7 +113,7 @@ def test_run_masks_a_raster_page_with_a_non_identity_perspective_quad(
 ) -> None:
     import json
 
-    from formmask_cli import main as cli_main
+    from fauxform_cli import main as cli_main
 
     image = np.full((800, 600, 3), 50, np.uint8)
     cv2.rectangle(image, (60, 60), (540, 740), (250, 250, 250), -1)
@@ -204,7 +204,7 @@ def test_run_masks_a_raster_page_with_a_non_identity_perspective_quad(
 def test_run_masks_a_raster_page_with_a_perspective_transform(tmp_path: Path) -> None:
     import json
 
-    from formmask_cli import main as cli_main
+    from fauxform_cli import main as cli_main
 
     image = np.full((800, 600, 3), 50, np.uint8)
     cv2.rectangle(image, (60, 60), (540, 740), (250, 250, 250), -1)

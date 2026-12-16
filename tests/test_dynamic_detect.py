@@ -13,11 +13,11 @@ import pytest
 import yaml
 from test_multipage import _read_manifest
 
-import formmask_ocr.engine as ocr_engine_module
-from formmask_cli import main as cli_main
-from formmask_core import PageTransform
-from formmask_ocr import OcrPage, OcrWord
-from formmask_pipeline.pii import word_boxes
+import fauxform_ocr.engine as ocr_engine_module
+from fauxform_cli import main as cli_main
+from fauxform_core import PageTransform
+from fauxform_ocr import OcrPage, OcrWord
+from fauxform_pipeline.pii import word_boxes
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples" / "notes" / "notes.yaml"
@@ -124,7 +124,7 @@ def _fake_engine(
 
 
 def _missing_detector(*_args: Any, **_kwargs: Any) -> Any:
-    from formmask_pii import MissingDependency
+    from fauxform_pii import MissingDependency
 
     raise MissingDependency("presidio is not installed")
 
@@ -269,9 +269,9 @@ def test_missing_rapidocr_escalates_when_allowed(
     tmp_path: Path, notes_base_pdf: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def missing_engine(kind: str, **kwargs):
-        raise formmask_ocr.MissingDependency(f"{kind} is not installed")
+        raise fauxform_ocr.MissingDependency(f"{kind} is not installed")
 
-    import formmask_ocr
+    import fauxform_ocr
 
     monkeypatch.setattr(ocr_engine_module, "get_engine", missing_engine)
     config = _detect_config(tmp_path, on_low_ocr="redact_all")
@@ -288,10 +288,10 @@ def test_missing_rapidocr_escalates_when_allowed(
 def test_missing_rapidocr_fails_closed(
     tmp_path: Path, notes_base_pdf: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import formmask_ocr
+    import fauxform_ocr
 
     def missing_engine(kind: str, **kwargs):
-        raise formmask_ocr.MissingDependency(f"{kind} is not installed")
+        raise fauxform_ocr.MissingDependency(f"{kind} is not installed")
 
     monkeypatch.setattr(ocr_engine_module, "get_engine", missing_engine)
     config = _detect_config(tmp_path, on_low_ocr="fail")
@@ -342,7 +342,7 @@ def test_missing_optional_detector_escalates_to_redact_all(
     ]
     fake = _fake_engine("Callback 503-555-0147", words)
     monkeypatch.setattr(ocr_engine_module, "get_engine", lambda *a, **k: fake)
-    monkeypatch.setattr("formmask_pii.union.get_detector", _missing_detector)
+    monkeypatch.setattr("fauxform_pii.union.get_detector", _missing_detector)
     config = _detect_config(
         tmp_path,
         detectors=["presidio"],
@@ -369,7 +369,7 @@ def test_missing_optional_detector_fails_closed(
     ]
     fake = _fake_engine("Callback 503-555-0147", words)
     monkeypatch.setattr(ocr_engine_module, "get_engine", lambda *a, **k: fake)
-    monkeypatch.setattr("formmask_pii.union.get_detector", _missing_detector)
+    monkeypatch.setattr("fauxform_pii.union.get_detector", _missing_detector)
     config = _detect_config(
         tmp_path,
         detectors=["presidio"],
@@ -501,8 +501,8 @@ def test_fake_engine_runs_detection_without_rapidocr(
 
 
 def test_presidio_entity_mapping_covers_redaction_only_types() -> None:
-    from formmask_pii import KNOWN_PII_TYPES, generator_for_pii_type
-    from formmask_pii.presidio import ENTITY_PII_TYPES
+    from fauxform_pii import KNOWN_PII_TYPES, generator_for_pii_type
+    from fauxform_pii.presidio import ENTITY_PII_TYPES
 
     assert ENTITY_PII_TYPES["LOCATION"] == "location"
     assert ENTITY_PII_TYPES["ORG"] == "org"
@@ -551,8 +551,8 @@ def test_word_boxes_filter_low_confidence_words() -> None:
 def test_detection_region_falls_back_to_the_whole_page_without_registration(
     tmp_path: Path,
 ) -> None:
-    from formmask_pipeline.dynamic import detection_region
-    from formmask_pipeline.prepare import PreparedPage
+    from fauxform_pipeline.dynamic import detection_region
+    from fauxform_pipeline.prepare import PreparedPage
 
     prepared = PreparedPage(
         page=1,

@@ -54,4 +54,4 @@ Remove the stale "mixed text/raster pages rebuild the whole page" limitation (fi
 - Annotator `<img>` computed width in the 780 px viewport (expect ≈ 440 px, not 245).
 - `pytest -q`.
 
-Same rules: local commits only, never push, nothing outside `~/git/formmask`, kill any server you start.
+Same rules: local commits only, never push, nothing outside `~/git/fauxform`, kill any server you start.

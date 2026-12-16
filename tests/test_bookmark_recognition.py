@@ -7,8 +7,8 @@ from pathlib import Path
 import pymupdf
 import yaml
 
-from formmask_core import load_config
-from formmask_pipeline import recognize_path
+from fauxform_core import load_config
+from fauxform_pipeline import recognize_path
 
 
 def _pdf(path: Path) -> None:

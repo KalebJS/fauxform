@@ -11,9 +11,9 @@ from pathlib import Path
 import pymupdf
 import pytest
 
-from formmask_cli import main as cli_main
-from formmask_core import load_config
-from formmask_pipeline import build_context, run_stage
+from fauxform_cli import main as cli_main
+from fauxform_core import load_config
+from fauxform_pipeline import build_context, run_stage
 from samples.fetch_templates import TEMPLATE_SOURCES
 from samples.real_forms import (
     FORM_BY_KEY,

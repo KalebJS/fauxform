@@ -10,8 +10,8 @@ import pymupdf
 import yaml
 from fastapi.testclient import TestClient
 
-from formmask_api import create_app
-from formmask_core import load_config
+from fauxform_api import create_app
+from fauxform_core import load_config
 
 
 def _config(tmp_path: Path, pdf: Path) -> Path:

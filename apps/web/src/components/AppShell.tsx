@@ -85,7 +85,7 @@ function Shell({ children }: { children: ReactNode }) {
     <div className="flex h-screen min-h-0 overflow-hidden bg-canvas text-ink">
       <aside className="hidden w-60 shrink-0 flex-col border-r border-line bg-panel lg:flex">
         <div className="flex items-baseline gap-2 border-b border-line px-4 py-4">
-          <span className="text-base font-bold tracking-tight">formmask</span>
+          <span className="text-base font-bold tracking-tight">fauxform</span>
           <span className="rounded-full bg-accent-soft px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent">
             alpha
           </span>

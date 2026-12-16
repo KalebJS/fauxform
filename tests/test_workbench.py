@@ -1,4 +1,4 @@
-"""Tests for the formmask API."""
+"""Tests for the fauxform API."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import pymupdf
 import yaml
 from fastapi.testclient import TestClient
 
-from formmask_api import create_app
+from fauxform_api import create_app
 
 
 def _make_text_pdf(path: Path, text: str = "Alice Smith") -> None:
@@ -26,7 +26,7 @@ def test_index_reports_api_only_service() -> None:
     assert r.status_code == 200
     body = r.json()
     assert body["ok"] is True
-    assert body["service"] == "formmask-api"
+    assert body["service"] == "fauxform-api"
     assert "apps/web" in body["ui"]
 
 

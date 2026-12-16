@@ -30,21 +30,21 @@ Do not hand-edit the generated boxes; change `samples/real_forms.py` and rerun:
 ## Run
 
 ```bash
-.venv/bin/formmask run --config examples/real_forms/w9.yaml \
+.venv/bin/fauxform run --config examples/real_forms/w9.yaml \
   --input samples/generated/w9_filled.pdf --out /tmp/fm_w9 --seed 7 --review
-.venv/bin/formmask run --config examples/real_forms/w9.yaml \
+.venv/bin/fauxform run --config examples/real_forms/w9.yaml \
   --input samples/generated/w9_filled_alt.pdf --out /tmp/fm_w9_alt --seed 7 --review
 
-.venv/bin/formmask run --config examples/real_forms/w4.yaml \
+.venv/bin/fauxform run --config examples/real_forms/w4.yaml \
   --input samples/generated/w4_filled.pdf --out /tmp/fm_w4 --seed 7 --review
 
-.venv/bin/formmask run --config examples/real_forms/i9.yaml \
+.venv/bin/fauxform run --config examples/real_forms/i9.yaml \
   --input samples/generated/i9_filled.pdf --out /tmp/fm_i9 --seed 7 --review
 
-.venv/bin/formmask run --config examples/real_forms/w9_scan.yaml \
+.venv/bin/fauxform run --config examples/real_forms/w9_scan.yaml \
   --input samples/generated/w9_scan.pdf --out /tmp/fm_w9_scan --seed 7 --review
 
-.venv/bin/formmask run --config examples/real_forms/i9_scan.yaml \
+.venv/bin/fauxform run --config examples/real_forms/i9_scan.yaml \
   --input samples/generated/i9_scan.pdf --out /tmp/fm_i9_scan --seed 7 --review
 ```
 

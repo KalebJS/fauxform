@@ -1,10 +1,10 @@
-# formmask — design notes and judgement calls
+# fauxform — design notes and judgement calls
 
 ## Judgement calls
 
 1. **Anchor search window format** — the spec shows `[40, 40, 260, 24]`, which is invalid as `[x0, y0, x1, y1]` because `y1 < y0`. I interpreted it as `[x, y, width, height]` in reference points. This is documented in the example config.
 
-2. **Anchor patch crop source** — `formmask anchors` crops the patch from the optional `anchor.search` window; if missing, it falls back to the field box. The example config therefore supplies search windows around each label so the label itself becomes the anchor patch.
+2. **Anchor patch crop source** — `fauxform anchors` crops the patch from the optional `anchor.search` window; if missing, it falls back to the field box. The example config therefore supplies search windows around each label so the label itself becomes the anchor patch.
 
 3. **Region redaction on text pages** — `region` fields now use rule-aware banded redaction. Horizontal rules that cross the box are preserved, the space between them is redacted with `PDF_REDACT_LINE_ART_REMOVE_IF_TOUCHED` and `PDF_REDACT_IMAGE_PIXELS` (so a full-page scan image survives outside the bands), and a local inpainted patch is pasted over the whole box to cover any slivers and keep the page visually intact. A `region` option `erase_graphics: bands | touched | none` (default `bands`) lets callers choose the behaviour when no rules need preserving. `none` redacts text only and leaves drawing objects in the content stream; the local patch still masks the field visually. It preserves PDF structure, not visible graphics, and is not a way to remove vector data — use `bands` or `touched` for that.
 

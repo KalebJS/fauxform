@@ -1,0 +1,20 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fauxform-registration"
+version = "0.2.0"
+description = "ORB page registration and anchor search for fauxform"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+  "fauxform-core",
+  "numpy>=1.24",
+  "opencv-python-headless>=4.8",
+  "pymupdf>=1.24",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fauxform_registration"]

@@ -1,4 +1,4 @@
-"""`formmask init` writes the unified page-type config."""
+"""`fauxform init` writes the unified page-type config."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from formmask_cli import main as cli_main
-from formmask_core import load_config
+from fauxform_cli import main as cli_main
+from fauxform_core import load_config
 
 
 def test_init_writes_a_single_page_type(tmp_path: Path) -> None:

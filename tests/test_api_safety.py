@@ -10,10 +10,10 @@ import pymupdf
 import yaml
 from fastapi.testclient import TestClient
 
-from formmask_api import create_app
-from formmask_api.__main__ import main as api_main
-from formmask_core import load_config
-from formmask_pipeline.runner import run_batch
+from fauxform_api import create_app
+from fauxform_api.__main__ import main as api_main
+from fauxform_core import load_config
+from fauxform_pipeline.runner import run_batch
 
 
 def _make_pdf(path: Path, text: str = "Alice Smith") -> None:
@@ -109,7 +109,7 @@ def test_partially_failed_batch_marks_the_job_needs_review(
     pdf = tmp_path / "form.pdf"
     _make_pdf(pdf)
     config = _write_config(tmp_path, pdf, "needs-review")
-    import formmask_api.app as app_module
+    import fauxform_api.app as app_module
 
     def fake_run_batch(config, config_dir, input_paths, out_dir, seed, **kwargs):
         records = []
@@ -224,7 +224,7 @@ def test_run_passes_verification_policy_flags_to_run_batch(
     pdf = tmp_path / "form.pdf"
     _make_pdf(pdf)
     config = _write_config(tmp_path, pdf, "policy")
-    import formmask_api.app as app_module
+    import fauxform_api.app as app_module
 
     captured: dict = {}
 
@@ -308,7 +308,7 @@ def test_cancelled_job_reports_cancelled_documents(
     pdf = tmp_path / "form.pdf"
     _make_pdf(pdf)
     config = _write_config(tmp_path, pdf, "cancel")
-    import formmask_api.app as app_module
+    import fauxform_api.app as app_module
 
     def fake_run_batch(config, config_dir, input_paths, out_dir, seed, **kwargs):
         records = []
@@ -392,7 +392,7 @@ def test_a_late_cancel_does_not_rewrite_a_finished_job(
     pdf = tmp_path / "form.pdf"
     _make_pdf(pdf)
     config = _write_config(tmp_path, pdf, "late-cancel")
-    import formmask_api.app as app_module
+    import fauxform_api.app as app_module
 
     def fake_run_batch(config, config_dir, input_paths, out_dir, seed, **kwargs):
         records = []
@@ -442,8 +442,8 @@ def test_a_late_cancel_does_not_rewrite_a_finished_job(
 
 
 def test_run_batch_marks_verification_failures(tmp_path: Path, monkeypatch) -> None:
-    import formmask_pipeline.runner as runner_module
-    from formmask_pipeline import DocumentResult
+    import fauxform_pipeline.runner as runner_module
+    from fauxform_pipeline import DocumentResult
 
     pdf = tmp_path / "form.pdf"
     _make_pdf(pdf)
@@ -482,7 +482,7 @@ def test_verify_failed_batch_marks_the_job(
     pdf = tmp_path / "form.pdf"
     _make_pdf(pdf)
     config = _write_config(tmp_path, pdf, "verify-failed-job")
-    import formmask_api.app as app_module
+    import fauxform_api.app as app_module
 
     def fake_run_batch(config, config_dir, input_paths, out_dir, seed, **kwargs):
         records = []

@@ -9,8 +9,8 @@ import pymupdf
 import pytest
 import yaml
 
-from formmask_cli import main as cli_main
-from formmask_ocr import MissingDependency, get_engine
+from fauxform_cli import main as cli_main
+from fauxform_ocr import MissingDependency, get_engine
 
 
 def _has_tesseract() -> bool:

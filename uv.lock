@@ -8,19 +8,19 @@ resolution-markers = [
 
 [manifest]
 members = [
-    "formmask",
-    "formmask-api",
-    "formmask-cli",
-    "formmask-core",
-    "formmask-entities",
-    "formmask-generators",
-    "formmask-masking",
-    "formmask-ocr",
-    "formmask-pages",
-    "formmask-pii",
-    "formmask-pipeline",
-    "formmask-preprocess",
-    "formmask-registration",
+    "fauxform",
+    "fauxform-api",
+    "fauxform-cli",
+    "fauxform-core",
+    "fauxform-entities",
+    "fauxform-generators",
+    "fauxform-masking",
+    "fauxform-ocr",
+    "fauxform-pages",
+    "fauxform-pii",
+    "fauxform-pipeline",
+    "fauxform-preprocess",
+    "fauxform-registration",
 ]
 overrides = [{ package = { name = "rapidocr-onnxruntime" }, dependencies = [{ name = "opencv-python-headless", specifier = ">=4.5.1.48" }] }]
 excludes = [{ package = { name = "rapidocr-onnxruntime" }, dependencies = ["opencv-python"] }]
@@ -508,46 +508,46 @@ wheels = [
 ]
 
 [[package]]
-name = "formmask"
+name = "fauxform"
 version = "0.2.0"
-source = { editable = "packages/formmask" }
+source = { editable = "packages/fauxform" }
 dependencies = [
-    { name = "formmask-api" },
-    { name = "formmask-cli" },
-    { name = "formmask-core" },
-    { name = "formmask-generators" },
-    { name = "formmask-masking" },
-    { name = "formmask-ocr" },
-    { name = "formmask-pages" },
-    { name = "formmask-pii" },
-    { name = "formmask-pipeline" },
-    { name = "formmask-preprocess" },
-    { name = "formmask-registration" },
+    { name = "fauxform-api" },
+    { name = "fauxform-cli" },
+    { name = "fauxform-core" },
+    { name = "fauxform-generators" },
+    { name = "fauxform-masking" },
+    { name = "fauxform-ocr" },
+    { name = "fauxform-pages" },
+    { name = "fauxform-pii" },
+    { name = "fauxform-pipeline" },
+    { name = "fauxform-preprocess" },
+    { name = "fauxform-registration" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "formmask-api", editable = "apps/api" },
-    { name = "formmask-cli", editable = "packages/formmask-cli" },
-    { name = "formmask-core", editable = "packages/formmask-core" },
-    { name = "formmask-generators", editable = "packages/formmask-generators" },
-    { name = "formmask-masking", editable = "packages/formmask-masking" },
-    { name = "formmask-ocr", editable = "packages/formmask-ocr" },
-    { name = "formmask-pages", editable = "packages/formmask-pages" },
-    { name = "formmask-pii", editable = "packages/formmask-pii" },
-    { name = "formmask-pipeline", editable = "packages/formmask-pipeline" },
-    { name = "formmask-preprocess", editable = "packages/formmask-preprocess" },
-    { name = "formmask-registration", editable = "packages/formmask-registration" },
+    { name = "fauxform-api", editable = "apps/api" },
+    { name = "fauxform-cli", editable = "packages/fauxform-cli" },
+    { name = "fauxform-core", editable = "packages/fauxform-core" },
+    { name = "fauxform-generators", editable = "packages/fauxform-generators" },
+    { name = "fauxform-masking", editable = "packages/fauxform-masking" },
+    { name = "fauxform-ocr", editable = "packages/fauxform-ocr" },
+    { name = "fauxform-pages", editable = "packages/fauxform-pages" },
+    { name = "fauxform-pii", editable = "packages/fauxform-pii" },
+    { name = "fauxform-pipeline", editable = "packages/fauxform-pipeline" },
+    { name = "fauxform-preprocess", editable = "packages/fauxform-preprocess" },
+    { name = "fauxform-registration", editable = "packages/fauxform-registration" },
 ]
 
 [[package]]
-name = "formmask-api"
+name = "fauxform-api"
 version = "0.2.0"
 source = { editable = "apps/api" }
 dependencies = [
     { name = "fastapi" },
-    { name = "formmask-core" },
-    { name = "formmask-pipeline" },
+    { name = "fauxform-core" },
+    { name = "fauxform-pipeline" },
     { name = "pillow" },
     { name = "pymupdf" },
     { name = "pyyaml" },
@@ -557,8 +557,8 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.110" },
-    { name = "formmask-core", editable = "packages/formmask-core" },
-    { name = "formmask-pipeline", editable = "packages/formmask-pipeline" },
+    { name = "fauxform-core", editable = "packages/fauxform-core" },
+    { name = "fauxform-pipeline", editable = "packages/fauxform-pipeline" },
     { name = "pillow", specifier = ">=10" },
     { name = "pymupdf", specifier = ">=1.24" },
     { name = "pyyaml", specifier = ">=6" },
@@ -566,14 +566,14 @@ requires-dist = [
 ]
 
 [[package]]
-name = "formmask-cli"
+name = "fauxform-cli"
 version = "0.2.0"
-source = { editable = "packages/formmask-cli" }
+source = { editable = "packages/fauxform-cli" }
 dependencies = [
-    { name = "formmask-api" },
-    { name = "formmask-core" },
-    { name = "formmask-pages" },
-    { name = "formmask-pipeline" },
+    { name = "fauxform-api" },
+    { name = "fauxform-core" },
+    { name = "fauxform-pages" },
+    { name = "fauxform-pipeline" },
     { name = "opencv-python-headless" },
     { name = "pymupdf" },
     { name = "pyyaml" },
@@ -582,10 +582,10 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "formmask-api", editable = "apps/api" },
-    { name = "formmask-core", editable = "packages/formmask-core" },
-    { name = "formmask-pages", editable = "packages/formmask-pages" },
-    { name = "formmask-pipeline", editable = "packages/formmask-pipeline" },
+    { name = "fauxform-api", editable = "apps/api" },
+    { name = "fauxform-core", editable = "packages/fauxform-core" },
+    { name = "fauxform-pages", editable = "packages/fauxform-pages" },
+    { name = "fauxform-pipeline", editable = "packages/fauxform-pipeline" },
     { name = "opencv-python-headless", specifier = ">=4.8" },
     { name = "pymupdf", specifier = ">=1.24" },
     { name = "pyyaml", specifier = ">=6" },
@@ -593,9 +593,9 @@ requires-dist = [
 ]
 
 [[package]]
-name = "formmask-core"
+name = "fauxform-core"
 version = "0.2.0"
-source = { editable = "packages/formmask-core" }
+source = { editable = "packages/fauxform-core" }
 dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
@@ -613,20 +613,20 @@ requires-dist = [
 ]
 
 [[package]]
-name = "formmask-entities"
+name = "fauxform-entities"
 version = "0.2.0"
-source = { editable = "packages/formmask-entities" }
+source = { editable = "packages/fauxform-entities" }
 dependencies = [
-    { name = "formmask-core" },
+    { name = "fauxform-core" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "formmask-core", editable = "packages/formmask-core" }]
+requires-dist = [{ name = "fauxform-core", editable = "packages/fauxform-core" }]
 
 [[package]]
-name = "formmask-generators"
+name = "fauxform-generators"
 version = "0.2.0"
-source = { editable = "packages/formmask-generators" }
+source = { editable = "packages/fauxform-generators" }
 dependencies = [
     { name = "pillow" },
 ]
@@ -635,14 +635,14 @@ dependencies = [
 requires-dist = [{ name = "pillow", specifier = ">=10" }]
 
 [[package]]
-name = "formmask-masking"
+name = "fauxform-masking"
 version = "0.2.0"
-source = { editable = "packages/formmask-masking" }
+source = { editable = "packages/fauxform-masking" }
 dependencies = [
-    { name = "formmask-core" },
-    { name = "formmask-generators" },
-    { name = "formmask-preprocess" },
-    { name = "formmask-registration" },
+    { name = "fauxform-core" },
+    { name = "fauxform-generators" },
+    { name = "fauxform-preprocess" },
+    { name = "fauxform-registration" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "opencv-python-headless" },
@@ -652,10 +652,10 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "formmask-core", editable = "packages/formmask-core" },
-    { name = "formmask-generators", editable = "packages/formmask-generators" },
-    { name = "formmask-preprocess", editable = "packages/formmask-preprocess" },
-    { name = "formmask-registration", editable = "packages/formmask-registration" },
+    { name = "fauxform-core", editable = "packages/fauxform-core" },
+    { name = "fauxform-generators", editable = "packages/fauxform-generators" },
+    { name = "fauxform-preprocess", editable = "packages/fauxform-preprocess" },
+    { name = "fauxform-registration", editable = "packages/fauxform-registration" },
     { name = "numpy", specifier = ">=1.24" },
     { name = "opencv-python-headless", specifier = ">=4.8" },
     { name = "pillow", specifier = ">=10" },
@@ -663,11 +663,11 @@ requires-dist = [
 ]
 
 [[package]]
-name = "formmask-ocr"
+name = "fauxform-ocr"
 version = "0.2.0"
-source = { editable = "packages/formmask-ocr" }
+source = { editable = "packages/fauxform-ocr" }
 dependencies = [
-    { name = "formmask-core" },
+    { name = "fauxform-core" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pymupdf" },
@@ -684,7 +684,7 @@ tesseract = [
 
 [package.metadata]
 requires-dist = [
-    { name = "formmask-core", editable = "packages/formmask-core" },
+    { name = "fauxform-core", editable = "packages/fauxform-core" },
     { name = "numpy", specifier = ">=1.24" },
     { name = "pillow", marker = "extra == 'tesseract'", specifier = ">=10" },
     { name = "pymupdf", specifier = ">=1.24" },
@@ -694,29 +694,29 @@ requires-dist = [
 provides-extras = ["tesseract", "rapidocr"]
 
 [[package]]
-name = "formmask-pages"
+name = "fauxform-pages"
 version = "0.2.0"
-source = { editable = "packages/formmask-pages" }
+source = { editable = "packages/fauxform-pages" }
 dependencies = [
-    { name = "formmask-core" },
-    { name = "formmask-registration" },
+    { name = "fauxform-core" },
+    { name = "fauxform-registration" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "formmask-core", editable = "packages/formmask-core" },
-    { name = "formmask-registration", editable = "packages/formmask-registration" },
+    { name = "fauxform-core", editable = "packages/fauxform-core" },
+    { name = "fauxform-registration", editable = "packages/fauxform-registration" },
     { name = "numpy", specifier = ">=1.24" },
 ]
 
 [[package]]
-name = "formmask-pii"
+name = "fauxform-pii"
 version = "0.2.0"
-source = { editable = "packages/formmask-pii" }
+source = { editable = "packages/fauxform-pii" }
 dependencies = [
-    { name = "formmask-core" },
+    { name = "fauxform-core" },
 ]
 
 [package.optional-dependencies]
@@ -726,24 +726,24 @@ presidio = [
 
 [package.metadata]
 requires-dist = [
-    { name = "formmask-core", editable = "packages/formmask-core" },
+    { name = "fauxform-core", editable = "packages/fauxform-core" },
     { name = "presidio-analyzer", marker = "extra == 'presidio'", specifier = ">=2.2" },
 ]
 provides-extras = ["presidio"]
 
 [[package]]
-name = "formmask-pipeline"
+name = "fauxform-pipeline"
 version = "0.2.0"
-source = { editable = "packages/formmask-pipeline" }
+source = { editable = "packages/fauxform-pipeline" }
 dependencies = [
-    { name = "formmask-core" },
-    { name = "formmask-entities" },
-    { name = "formmask-masking" },
-    { name = "formmask-ocr" },
-    { name = "formmask-pages" },
-    { name = "formmask-pii" },
-    { name = "formmask-preprocess" },
-    { name = "formmask-registration" },
+    { name = "fauxform-core" },
+    { name = "fauxform-entities" },
+    { name = "fauxform-masking" },
+    { name = "fauxform-ocr" },
+    { name = "fauxform-pages" },
+    { name = "fauxform-pii" },
+    { name = "fauxform-preprocess" },
+    { name = "fauxform-registration" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pillow" },
@@ -752,25 +752,25 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "formmask-core", editable = "packages/formmask-core" },
-    { name = "formmask-entities", editable = "packages/formmask-entities" },
-    { name = "formmask-masking", editable = "packages/formmask-masking" },
-    { name = "formmask-ocr", editable = "packages/formmask-ocr" },
-    { name = "formmask-pages", editable = "packages/formmask-pages" },
-    { name = "formmask-pii", editable = "packages/formmask-pii" },
-    { name = "formmask-preprocess", editable = "packages/formmask-preprocess" },
-    { name = "formmask-registration", editable = "packages/formmask-registration" },
+    { name = "fauxform-core", editable = "packages/fauxform-core" },
+    { name = "fauxform-entities", editable = "packages/fauxform-entities" },
+    { name = "fauxform-masking", editable = "packages/fauxform-masking" },
+    { name = "fauxform-ocr", editable = "packages/fauxform-ocr" },
+    { name = "fauxform-pages", editable = "packages/fauxform-pages" },
+    { name = "fauxform-pii", editable = "packages/fauxform-pii" },
+    { name = "fauxform-preprocess", editable = "packages/fauxform-preprocess" },
+    { name = "fauxform-registration", editable = "packages/fauxform-registration" },
     { name = "numpy", specifier = ">=1.24" },
     { name = "pillow", specifier = ">=10" },
     { name = "pymupdf", specifier = ">=1.24" },
 ]
 
 [[package]]
-name = "formmask-preprocess"
+name = "fauxform-preprocess"
 version = "0.2.0"
-source = { editable = "packages/formmask-preprocess" }
+source = { editable = "packages/fauxform-preprocess" }
 dependencies = [
-    { name = "formmask-core" },
+    { name = "fauxform-core" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "opencv-python-headless" },
@@ -785,7 +785,7 @@ tesseract = [
 
 [package.metadata]
 requires-dist = [
-    { name = "formmask-core", editable = "packages/formmask-core" },
+    { name = "fauxform-core", editable = "packages/fauxform-core" },
     { name = "numpy", specifier = ">=1.24" },
     { name = "opencv-python-headless", specifier = ">=4.8" },
     { name = "pillow", marker = "extra == 'tesseract'", specifier = ">=10" },
@@ -795,11 +795,11 @@ requires-dist = [
 provides-extras = ["tesseract"]
 
 [[package]]
-name = "formmask-registration"
+name = "fauxform-registration"
 version = "0.2.0"
-source = { editable = "packages/formmask-registration" }
+source = { editable = "packages/fauxform-registration" }
 dependencies = [
-    { name = "formmask-core" },
+    { name = "fauxform-core" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "opencv-python-headless" },
@@ -808,7 +808,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "formmask-core", editable = "packages/formmask-core" },
+    { name = "fauxform-core", editable = "packages/fauxform-core" },
     { name = "numpy", specifier = ">=1.24" },
     { name = "opencv-python-headless", specifier = ">=4.8" },
     { name = "pymupdf", specifier = ">=1.24" },

@@ -1,4 +1,4 @@
-# Using formmask end to end
+# Using fauxform end to end
 
 This guide follows one complete pass: install, create a template from a
 representative PDF, draw the fields, smoke-test, run a batch, review the
@@ -8,9 +8,9 @@ which drive the same pipeline and produce the same artifacts.
 If you only need the command list, see the [CLI section](../README.md#cli). For
 the pipeline internals, see [architecture.md](architecture.md).
 
-## What formmask produces
+## What fauxform produces
 
-For a family of identical-layout PDFs (forms, statements, letters), formmask
+For a family of identical-layout PDFs (forms, statements, letters), fauxform
 writes:
 
 - `<input stem>.masked.pdf` — the input with every configured value replaced
@@ -19,7 +19,7 @@ writes:
   preprocessing, registration, field values, verification and sanitization
   details. This is the ground-truth file for scoring predictions.
 - `review.html` — a self-contained review page (CLI `--review`, or
-  `formmask review`).
+  `fauxform review`).
 - `pii_queue.jsonl` — optional PII candidates when `pii.scan_on_run` is on;
   rows carry advisory `entity_key`/`entity_role` annotations, and the manifest
   keeps the full `entities` dictionary.
@@ -39,16 +39,16 @@ I-9 scan.
 From the repository root:
 
 ```bash
-uv sync                       # Python workspace, dev tools and the `formmask` command
+uv sync                       # Python workspace, dev tools and the `fauxform` command
 pnpm --dir apps/web install   # only if you will use the SPA
 ```
 
 Optional extras:
 
 ```bash
-uv pip install -e 'packages/formmask-ocr[tesseract]'   # needs a local tesseract binary
-uv pip install -e 'packages/formmask-ocr[rapidocr]'
-uv pip install -e 'packages/formmask-pii[presidio]'    # plus a local spaCy model
+uv pip install -e 'packages/fauxform-ocr[tesseract]'   # needs a local tesseract binary
+uv pip install -e 'packages/fauxform-ocr[rapidocr]'
+uv pip install -e 'packages/fauxform-pii[presidio]'    # plus a local spaCy model
 ```
 
 Without an OCR extra, `recognition.ocr: auto` falls back to native PDF text
@@ -57,11 +57,11 @@ with a manifest warning, and image-only pages keep their original orientation.
 Two path rules matter:
 
 - `reference.pdf` and config paths resolve against the **process working
-  directory**. Run formmask from the repo root or use absolute paths.
+  directory**. Run fauxform from the repo root or use absolute paths.
 - Anchor `patch` paths resolve against the **config file's directory**.
 
-Commands below use `formmask`; the equivalent forms are
-`uv run formmask ...` and `.venv/bin/formmask ...`.
+Commands below use `fauxform`; the equivalent forms are
+`uv run fauxform ...` and `.venv/bin/fauxform ...`.
 
 ## The two front ends
 
@@ -69,7 +69,7 @@ Commands below use `formmask`; the equivalent forms are
 |---|---|---|
 | Editing fields | draw/move/resize on the page | edit YAML by hand |
 | Running | background jobs with live progress | synchronous batch |
-| Review | crops, page inspector, PII queue | `review.html`, `manifest.jsonl`, `formmask eval` |
+| Review | crops, page inspector, PII queue | `review.html`, `manifest.jsonl`, `fauxform eval` |
 | Best for | building and tuning a template | automation, CI, diagnostics |
 
 Both use the same config, runner and manifest. A template built in one is
@@ -81,7 +81,7 @@ usable in the other.
 
 ```bash
 # Terminal 1 — API (loopback only)
-uv run formmask serve --config examples/form4471c.yaml --port 8765
+uv run fauxform serve --config examples/form4471c.yaml --port 8765
 
 # Terminal 2 — SPA
 pnpm --dir apps/web run dev        # http://127.0.0.1:5173
@@ -222,7 +222,7 @@ the base, long, header and fallback variants. From the repo root:
 
 ```bash
 python samples/make_samples.py
-formmask run --config examples/notes/notes.yaml \
+fauxform run --config examples/notes/notes.yaml \
   --input samples/generated/notes_long.pdf --out /tmp/fm_notes --seed 7 --review
 ```
 
@@ -332,7 +332,7 @@ Anchor patches refine box placement on scanned pages. Auto-cropping is
 CLI-only for now:
 
 ```bash
-formmask anchors --config form.yaml --auto
+fauxform anchors --config form.yaml --auto
 ```
 
 This assigns missing anchors, crops the patches and updates the YAML in place.
@@ -406,8 +406,8 @@ routing, save, and rerun.
 The CLI equivalent is `review.html`:
 
 ```bash
-formmask run --config form.yaml --input incoming --out masked --seed 7 --review
-formmask review --out masked          # regenerate later
+fauxform run --config form.yaml --input incoming --out masked --seed 7 --review
+fauxform review --out masked          # regenerate later
 ```
 
 ## 7. CLI workflow
@@ -416,22 +416,22 @@ The same arc without the SPA:
 
 ```bash
 # 1. Optional template scaffold (the SPA New project does this via the API)
-formmask init --pdf one.pdf --out acct.yaml
+fauxform init --pdf one.pdf --out acct.yaml
 # Multi-page: one row per distinct layout
-formmask init --pdf doc.pdf --out doc.yaml \
+fauxform init --pdf doc.pdf --out doc.yaml \
   --page-type summary=1 --page-type transactions=2
 
 # 2. Optional anchors
-formmask anchors --config acct.yaml --auto
+fauxform anchors --config acct.yaml --auto
 
 # 3. Diagnose routing, registration and anchor scores without writing
-formmask doctor --config acct.yaml --input one.pdf
+fauxform doctor --config acct.yaml --input one.pdf
 
 # 4. Smoke test
-formmask run --config acct.yaml --input one.pdf --out /tmp/smoke --seed 1 --review
+fauxform run --config acct.yaml --input one.pdf --out /tmp/smoke --seed 1 --review
 
 # 5. Batch
-formmask run --config acct.yaml --input ./incoming --out ./masked --seed 7 --review
+fauxform run --config acct.yaml --input ./incoming --out ./masked --seed 7 --review
 ```
 
 CLI runs write directly under `--out` (not a job subdirectory) and support
@@ -443,9 +443,9 @@ written.
 PII review:
 
 ```bash
-formmask pii --config form.yaml --input incoming.pdf --page 1
-formmask pii --config form.yaml --input incoming.pdf --page 1 --accept 1,3
-formmask pii --config form.yaml --queue masked/pii_queue.jsonl --accept all
+fauxform pii --config form.yaml --input incoming.pdf --page 1
+fauxform pii --config form.yaml --input incoming.pdf --page 1 --accept 1,3
+fauxform pii --config form.yaml --queue masked/pii_queue.jsonl --accept all
 ```
 
 Accepted candidates are appended to the YAML; detection never changes a masked
@@ -457,22 +457,22 @@ Run one stage and inspect its JSON `StageResult` (`data`, `metrics`,
 `warnings`, `artifacts`, `elapsed_s`, `error`):
 
 ```bash
-formmask stage inspect    --input doc.pdf --out out/stages/inspect
-formmask stage preprocess --config form.yaml --input doc.pdf --page 1
-formmask stage recognize  --config form.yaml --input doc.pdf --page 1
-formmask stage register   --config form.yaml --input doc.pdf --page 2
-formmask stage locate     --config form.yaml --input doc.pdf --page 2
-formmask stage mask       --config form.yaml --input doc.pdf --page 2 --out out/stages
-formmask stage verify     --input doc.pdf --out out/run
-formmask stage pii        --input doc.pdf --page 1
+fauxform stage inspect    --input doc.pdf --out out/stages/inspect
+fauxform stage preprocess --config form.yaml --input doc.pdf --page 1
+fauxform stage recognize  --config form.yaml --input doc.pdf --page 1
+fauxform stage register   --config form.yaml --input doc.pdf --page 2
+fauxform stage locate     --config form.yaml --input doc.pdf --page 2
+fauxform stage mask       --config form.yaml --input doc.pdf --page 2 --out out/stages
+fauxform stage verify     --input doc.pdf --out out/run
+fauxform stage pii        --input doc.pdf --page 1
 ```
 
 Aggregate saved stage reports and run manifests for a health check or CI gate:
 
 ```bash
-formmask eval out/stages --out out/eval.json
-formmask eval out/run out/stages --out out/eval.json
-formmask eval out/run --require-ok      # fails on stage errors, doc errors or failed verification
+fauxform eval out/stages --out out/eval.json
+fauxform eval out/run out/stages --out out/eval.json
+fauxform eval out/run --require-ok      # fails on stage errors, doc errors or failed verification
 ```
 
 ## 9. The expected iteration loop

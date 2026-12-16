@@ -107,7 +107,7 @@ export function reviewKey(
   field: ManifestField,
 ): string {
   const run = record.run_id ? `${record.run_id}.` : "";
-  return `formmask.web.reviewed.${out}.${run}${record.input}.${fieldPage(field)}.${field.name}`;
+  return `fauxform.web.reviewed.${out}.${run}${record.input}.${fieldPage(field)}.${field.name}`;
 }
 
 export function pageSize(

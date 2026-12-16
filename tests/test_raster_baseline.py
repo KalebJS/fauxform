@@ -11,8 +11,8 @@ import pymupdf
 import yaml
 from PIL import Image
 
-from formmask_cli import main as cli_main
-from formmask_core import pt_to_px
+from fauxform_cli import main as cli_main
+from fauxform_core import pt_to_px
 
 
 def _scan_text_config(samples: Path, tmp_path: Path) -> Path:

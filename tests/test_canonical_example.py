@@ -7,8 +7,8 @@ from pathlib import Path
 
 import yaml
 
-from formmask_cli import main as cli_main
-from formmask_core import load_config
+from fauxform_cli import main as cli_main
+from fauxform_core import load_config
 
 ROOT = Path(__file__).parent.parent
 CONFIG = ROOT / "examples" / "form4471c.yaml"

@@ -3,7 +3,7 @@ members = ["packages/*", "apps/api"]
 
 # rapidocr-onnxruntime declares the GUI `opencv-python` wheel, while the rest
 # of the workspace uses `opencv-python-headless`.  Replace the dependency so
-# both wheels never share one `cv2` directory.  See packages/formmask-ocr/README.md.
+# both wheels never share one `cv2` directory.  See packages/fauxform-ocr/README.md.
 [tool.uv]
 override-dependencies = [
   { package = { name = "rapidocr-onnxruntime" }, dependencies = ["opencv-python-headless>=4.5.1.48"] },
@@ -13,19 +13,19 @@ exclude-dependencies = [
 ]
 
 [tool.uv.sources]
-formmask = { workspace = true }
-formmask-api = { workspace = true }
-formmask-cli = { workspace = true }
-formmask-core = { workspace = true }
-formmask-entities = { workspace = true }
-formmask-generators = { workspace = true }
-formmask-masking = { workspace = true }
-formmask-ocr = { workspace = true }
-formmask-pages = { workspace = true }
-formmask-pii = { workspace = true }
-formmask-pipeline = { workspace = true }
-formmask-preprocess = { workspace = true }
-formmask-registration = { workspace = true }
+fauxform = { workspace = true }
+fauxform-api = { workspace = true }
+fauxform-cli = { workspace = true }
+fauxform-core = { workspace = true }
+fauxform-entities = { workspace = true }
+fauxform-generators = { workspace = true }
+fauxform-masking = { workspace = true }
+fauxform-ocr = { workspace = true }
+fauxform-pages = { workspace = true }
+fauxform-pii = { workspace = true }
+fauxform-pipeline = { workspace = true }
+fauxform-preprocess = { workspace = true }
+fauxform-registration = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -51,18 +51,18 @@ bump_message = "chore(release): v$new_version"
 pre_bump_hooks = ["uv lock"]
 version_files = [
   "apps/api/pyproject.toml:version",
-  "packages/formmask/pyproject.toml:version",
-  "packages/formmask-cli/pyproject.toml:version",
-  "packages/formmask-core/pyproject.toml:version",
-  "packages/formmask-entities/pyproject.toml:version",
-  "packages/formmask-generators/pyproject.toml:version",
-  "packages/formmask-masking/pyproject.toml:version",
-  "packages/formmask-ocr/pyproject.toml:version",
-  "packages/formmask-pages/pyproject.toml:version",
-  "packages/formmask-pii/pyproject.toml:version",
-  "packages/formmask-pipeline/pyproject.toml:version",
-  "packages/formmask-preprocess/pyproject.toml:version",
-  "packages/formmask-registration/pyproject.toml:version",
+  "packages/fauxform/pyproject.toml:version",
+  "packages/fauxform-cli/pyproject.toml:version",
+  "packages/fauxform-core/pyproject.toml:version",
+  "packages/fauxform-entities/pyproject.toml:version",
+  "packages/fauxform-generators/pyproject.toml:version",
+  "packages/fauxform-masking/pyproject.toml:version",
+  "packages/fauxform-ocr/pyproject.toml:version",
+  "packages/fauxform-pages/pyproject.toml:version",
+  "packages/fauxform-pii/pyproject.toml:version",
+  "packages/fauxform-pipeline/pyproject.toml:version",
+  "packages/fauxform-preprocess/pyproject.toml:version",
+  "packages/fauxform-registration/pyproject.toml:version",
 ]
 
 [tool.pytest.ini_options]
@@ -79,17 +79,17 @@ select = ["E4", "E7", "E9", "F", "I"]
 
 [tool.ruff.lint.isort]
 known-first-party = [
-  "formmask",
-  "formmask_api",
-  "formmask_cli",
-  "formmask_core",
-  "formmask_entities",
-  "formmask_generators",
-  "formmask_masking",
-  "formmask_ocr",
-  "formmask_pages",
-  "formmask_pii",
-  "formmask_pipeline",
-  "formmask_preprocess",
-  "formmask_registration",
+  "fauxform",
+  "fauxform_api",
+  "fauxform_cli",
+  "fauxform_core",
+  "fauxform_entities",
+  "fauxform_generators",
+  "fauxform_masking",
+  "fauxform_ocr",
+  "fauxform_pages",
+  "fauxform_pii",
+  "fauxform_pipeline",
+  "fauxform_preprocess",
+  "fauxform_registration",
 ]

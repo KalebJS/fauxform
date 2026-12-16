@@ -10,8 +10,8 @@ import pytest
 import yaml
 from PIL import Image, ImageDraw
 
-from formmask_cli import main as cli_main
-from formmask_core import load_config
+from fauxform_cli import main as cli_main
+from fauxform_core import load_config
 
 
 def _absolute_config(samples: Path, tmp_path: Path) -> Path:

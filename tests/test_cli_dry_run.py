@@ -6,7 +6,7 @@ from pathlib import Path
 
 import yaml
 
-from formmask_cli import main as cli_main
+from fauxform_cli import main as cli_main
 
 
 def _dry_config(samples: Path, tmp_path: Path) -> Path:

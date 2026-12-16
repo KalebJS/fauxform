@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from formmask_pipeline.runner import resolve_inputs
+from fauxform_pipeline.runner import resolve_inputs
 
 
 def test_resolve_inputs_skips_masked_outputs_case_insensitively(

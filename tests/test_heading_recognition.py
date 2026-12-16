@@ -7,10 +7,10 @@ from pathlib import Path
 import pymupdf
 import yaml
 
-from formmask_core import load_config
-from formmask_core.config import RecognitionConfig
-from formmask_ocr import OcrLine, OcrPage
-from formmask_pipeline import page_heading, recognize_path
+from fauxform_core import load_config
+from fauxform_core.config import RecognitionConfig
+from fauxform_ocr import OcrLine, OcrPage
+from fauxform_pipeline import page_heading, recognize_path
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples" / "notes" / "notes.yaml"

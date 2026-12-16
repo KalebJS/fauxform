@@ -8,7 +8,7 @@ import pymupdf
 import yaml
 from fastapi.testclient import TestClient
 
-from formmask_api import create_app
+from fauxform_api import create_app
 
 
 def _make_pdf(path: Path) -> None:

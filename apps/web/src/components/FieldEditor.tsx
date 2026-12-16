@@ -407,7 +407,7 @@ export function FieldEditor({
       ) : (
         <p className="text-[11px] leading-4 text-muted">
           No anchor patch. The box resolves through registration; run{" "}
-          <code className="rounded bg-slate-100 px-1 font-mono">formmask anchors --auto</code>{" "}
+          <code className="rounded bg-slate-100 px-1 font-mono">fauxform anchors --auto</code>{" "}
           to add one.
         </p>
       )}

@@ -52,4 +52,4 @@ When the old text is unavailable (scan / blank), `groups: [4, 4, 4]` produced `2
 
 ## Rules
 
-Same as before: local commits only, never push, nothing outside `~/git/formmask`, `fix:`/`feat:` commits with tests.
+Same as before: local commits only, never push, nothing outside `~/git/fauxform`, `fix:`/`feat:` commits with tests.

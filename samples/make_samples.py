@@ -1,4 +1,4 @@
-"""Generate fixture PDFs for formmask tests."""
+"""Generate fixture PDFs for fauxform tests."""
 
 from __future__ import annotations
 

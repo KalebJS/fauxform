@@ -8,8 +8,8 @@ from pathlib import Path
 
 import yaml
 
-from formmask_cli import main as cli_main
-from formmask_pipeline.review import generate_review
+from fauxform_cli import main as cli_main
+from fauxform_pipeline.review import generate_review
 
 
 def _review_config(samples: Path, tmp_path: Path) -> Path:

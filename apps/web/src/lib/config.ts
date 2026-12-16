@@ -13,7 +13,7 @@ import { ruleHasCondition } from "@/lib/template";
 
 /**
  * Default name and config path for a new project. The YAML sits beside the
- * reference PDF, matching `formmask init`'s documented layout.
+ * reference PDF, matching `fauxform init`'s documented layout.
  */
 export function defaultProjectName(pdf: string): string {
   return basename(pdf).replace(/\.[^.]+$/, "");

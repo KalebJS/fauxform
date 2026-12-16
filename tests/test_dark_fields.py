@@ -11,8 +11,8 @@ import pymupdf
 import yaml
 from PIL import Image, ImageDraw
 
-from formmask_cli import main as cli_main
-from formmask_masking import MaskedDocument, PageMaskResult, verify_document
+from fauxform_cli import main as cli_main
+from fauxform_masking import MaskedDocument, PageMaskResult, verify_document
 
 PAGE_SIZE = (612, 792)
 DARK_BOX = [150.0, 150.0, 360.0, 360.0]

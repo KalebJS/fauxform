@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-from formmask_core import load_config
-from formmask_generators import ValueCache, generate_value, seed_for
-from formmask_generators import values as values_module
+from fauxform_core import load_config
+from fauxform_generators import ValueCache, generate_value, seed_for
+from fauxform_generators import values as values_module
 
 
 def test_generators_deterministic() -> None:
@@ -209,7 +209,7 @@ def test_keyed_dates_share_one_value_across_formats() -> None:
 
 
 def test_template_attribute_lists_stay_in_sync() -> None:
-    from formmask_core.config import TEMPLATE_ATTRIBUTES as CORE_ATTRIBUTES
+    from fauxform_core.config import TEMPLATE_ATTRIBUTES as CORE_ATTRIBUTES
 
     assert CORE_ATTRIBUTES == values_module.TEMPLATE_ATTRIBUTES
 

@@ -8,8 +8,8 @@ from pathlib import Path
 import pymupdf
 import yaml
 
-from formmask_cli import main as cli_main
-from formmask_masking import MaskedDocument, verify_document
+from fauxform_cli import main as cli_main
+from fauxform_masking import MaskedDocument, verify_document
 
 
 def _config(tmp_path: Path, pdf: Path, name: str) -> Path:

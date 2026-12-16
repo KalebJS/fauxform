@@ -8,7 +8,7 @@ from pathlib import Path
 import pymupdf
 import yaml
 
-from formmask_cli import main as cli_main
+from fauxform_cli import main as cli_main
 
 
 def _text_layer_config(samples: Path, tmp_path: Path) -> Path:

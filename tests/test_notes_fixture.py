@@ -8,8 +8,8 @@ import pymupdf
 import pytest
 from test_multipage import _copy_pages, _read_manifest
 
-from formmask_cli import main as cli_main
-from formmask_core import load_config
+from fauxform_cli import main as cli_main
+from fauxform_core import load_config
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples" / "notes" / "notes.yaml"

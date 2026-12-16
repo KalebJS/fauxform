@@ -1,6 +1,6 @@
-# formmask-web — alpha React UI
+# fauxform-web — alpha React UI
 
-Vite + React + TypeScript alpha of the planned formmask wizard. It talks to the
+Vite + React + TypeScript alpha of the planned fauxform wizard. It talks to the
 local FastAPI backend and covers the first end-to-end loop:
 
 1. **Document** — open a config path, or create a project by choosing the
@@ -34,7 +34,7 @@ From the repository root:
 
 ```bash
 # Terminal 1 — API and pipeline (127.0.0.1 only)
-.venv/bin/formmask serve --config examples/form4471c.yaml --port 8765
+.venv/bin/fauxform serve --config examples/form4471c.yaml --port 8765
 
 # Terminal 2 — Vite dev server
 pnpm --dir apps/web install
@@ -131,7 +131,7 @@ Vitest covers the parts that are easy to get invisibly wrong:
 Manual alpha checklist:
 
 ```bash
-.venv/bin/formmask serve --config examples/form4471c.yaml --port 8765
+.venv/bin/fauxform serve --config examples/form4471c.yaml --port 8765
 ```
 
 1. Load the canonical single-page config, add or edit a field, save, run one input, review crops and
@@ -142,7 +142,7 @@ Manual alpha checklist:
 
 ## Deferred
 
-- Anchor auto-crop (`formmask anchors --auto` remains CLI-only).
+- Anchor auto-crop (`fauxform anchors --auto` remains CLI-only).
 - Serving the built SPA from FastAPI; production static hosting.
 - Per-stage debug screens, evaluation dashboard, Playwright suite, dark mode,
   auth.

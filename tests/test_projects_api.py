@@ -9,7 +9,7 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from formmask_api import create_app
+from fauxform_api import create_app
 
 
 def _make_text_pdf(path: Path, pages: int = 1) -> None:

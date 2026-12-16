@@ -1,0 +1,24 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fauxform-masking"
+version = "0.2.0"
+description = "Text-layer and raster masking engine for fauxform"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+  "fauxform-core",
+  "fauxform-generators",
+  "fauxform-preprocess",
+  "fauxform-registration",
+  "numpy>=1.24",
+  "opencv-python-headless>=4.8",
+  "pillow>=10",
+  "pymupdf>=1.24",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fauxform_masking"]

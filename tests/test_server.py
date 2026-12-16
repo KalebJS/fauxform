@@ -7,8 +7,8 @@ from pathlib import Path
 import pymupdf
 from fastapi.testclient import TestClient
 
-from formmask_api import create_app
-from formmask_core import load_config
+from fauxform_api import create_app
+from fauxform_core import load_config
 
 
 def test_api_page_returns_png(samples: Path) -> None:

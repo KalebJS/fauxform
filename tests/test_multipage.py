@@ -8,9 +8,9 @@ from pathlib import Path
 import pymupdf
 import yaml
 
-from formmask_cli import main as cli_main
-from formmask_core import load_config
-from formmask_pipeline import fields_for_target_page
+from fauxform_cli import main as cli_main
+from fauxform_core import load_config
+from fauxform_pipeline import fields_for_target_page
 
 
 def _write_config(tmp_path: Path, payload: dict) -> Path:

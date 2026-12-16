@@ -1,0 +1,27 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fauxform"
+version = "0.2.0"
+description = "Umbrella package for fauxform: pipeline, API and CLI"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+  "fauxform-api",
+  "fauxform-cli",
+  "fauxform-core",
+  "fauxform-generators",
+  "fauxform-masking",
+  "fauxform-ocr",
+  "fauxform-pages",
+  "fauxform-pii",
+  "fauxform-pipeline",
+  "fauxform-preprocess",
+  "fauxform-registration",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fauxform"]

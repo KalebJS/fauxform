@@ -1,6 +1,6 @@
-# formmask workbench — UI spec
+# fauxform workbench — UI spec
 
-Replace the current annotator with a single-page local workbench that covers the whole loop: **pick a PDF → draw fields → configure generators → run the batch → review before/after crops → iterate**. Same command (`formmask serve --config X --port N`), same local-only constraints.
+Replace the current annotator with a single-page local workbench that covers the whole loop: **pick a PDF → draw fields → configure generators → run the batch → review before/after crops → iterate**. Same command (`fauxform serve --config X --port N`), same local-only constraints.
 
 ## Hard constraints
 
@@ -14,7 +14,7 @@ Replace the current annotator with a single-page local workbench that covers the
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
-│ formmask   [config: tmpcheck/kaleb_acct.yaml]  [Save] [Reload]  ● ok  │  header
+│ fauxform   [config: tmpcheck/kaleb_acct.yaml]  [Save] [Reload]  ● ok  │  header
 ├───────────────────────────────────────────────┬──────────────────────┤
 │ [PDF ▾] [page 1] [−] [fit] [1:1] [+]          │  Fields | Run | Review│  tabs
 │                                               │                      │
@@ -94,7 +94,7 @@ One card per field, ordered by list order:
 | GET | `/api/run/{job_id}` | `{state:"running"|"done"|"error", out, started, docs:[{input,status,fields,warnings,error,elapsed_s}]}` |
 | POST | `/api/job/{job_id}/cancel` | best-effort stop between documents |
 
-The run worker calls the same `process_document`-level code path the CLI uses — do not fork a second implementation. If the CLI's loop is not factored for reuse, factor it into `formmask/runner.py` with a small callback, and have both CLI and server call it.
+The run worker calls the same `process_document`-level code path the CLI uses — do not fork a second implementation. If the CLI's loop is not factored for reuse, factor it into `fauxform/runner.py` with a small callback, and have both CLI and server call it.
 
 ## Errors
 
@@ -123,4 +123,4 @@ Use `fastapi.testclient.TestClient`:
 
 ## Rules
 
-Local commits only, never push, nothing outside `~/git/formmask`. Kill any server you start. If you cannot implement something, leave a `TODO(ui):` in the code and say so in NOTES.md rather than faking it.
+Local commits only, never push, nothing outside `~/git/fauxform`. Kill any server you start. If you cannot implement something, leave a `TODO(ui):` in the code and say so in NOTES.md rather than faking it.

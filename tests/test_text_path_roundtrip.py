@@ -11,7 +11,7 @@ import pymupdf
 import yaml
 from PIL import Image
 
-from formmask_cli import main as cli_main
+from fauxform_cli import main as cli_main
 
 
 def _text_config(samples: Path, tmp_path: Path) -> Path:

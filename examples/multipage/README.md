@@ -5,9 +5,9 @@ Replace its reference path and page numbers before using it. It also shows the
 OCR policy keys (`ocr`, `ocr_engine`, `ocr_min_chars`), an optional sequence
 entry and `page_map` overrides.
 
-OCR adapters are optional extras: `uv pip install -e 'packages/formmask-ocr[tesseract]'`
+OCR adapters are optional extras: `uv pip install -e 'packages/fauxform-ocr[tesseract]'`
 (also needs a local `tesseract` binary) or
-`uv pip install -e 'packages/formmask-ocr[rapidocr]'`. Without either,
+`uv pip install -e 'packages/fauxform-ocr[rapidocr]'`. Without either,
 `ocr: auto` falls back to the native text layer with a warning.
 
 `multipage.sample.yaml` runs against the generated sample fixture. From the repo
@@ -15,7 +15,7 @@ root:
 
 ```bash
 python samples/make_samples.py
-formmask run --config examples/multipage/multipage.sample.yaml \
+fauxform run --config examples/multipage/multipage.sample.yaml \
   --input samples/multipage_statement.pdf --out /tmp/fm_mp --seed 7 --review
 ```
 

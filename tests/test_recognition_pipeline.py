@@ -9,8 +9,8 @@ import pymupdf
 import pytest
 from test_multipage import _multipage_payload, _read_manifest, _write_config
 
-from formmask_cli import main as cli_main
-from formmask_ocr import MissingDependency, get_engine
+from fauxform_cli import main as cli_main
+from fauxform_ocr import MissingDependency, get_engine
 
 
 def _rasterize(source: Path, target: Path, dpi: int = 150) -> None:

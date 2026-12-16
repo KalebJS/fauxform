@@ -1,0 +1,27 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fauxform-pipeline"
+version = "0.2.0"
+description = "Batch orchestration and review artifacts for fauxform"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+  "fauxform-core",
+  "fauxform-entities",
+  "fauxform-masking",
+  "fauxform-ocr",
+  "fauxform-pages",
+  "fauxform-pii",
+  "fauxform-preprocess",
+  "fauxform-registration",
+  "numpy>=1.24",
+  "pillow>=10",
+  "pymupdf>=1.24",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fauxform_pipeline"]

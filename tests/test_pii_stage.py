@@ -9,16 +9,16 @@ import pymupdf
 import pytest
 import yaml
 
-from formmask_cli import main as cli_main
-from formmask_core import load_config
-from formmask_ocr import MissingDependency, get_engine
-from formmask_pipeline import (
+from fauxform_cli import main as cli_main
+from fauxform_core import load_config
+from fauxform_ocr import MissingDependency, get_engine
+from fauxform_pipeline import (
     accept_candidates,
     build_context,
     run_stage,
     target_box_to_reference,
 )
-from formmask_registration import Registration
+from fauxform_registration import Registration
 
 
 def _config(
@@ -553,7 +553,7 @@ def test_pii_stage_uses_configured_detector_options(
         seen["options"] = options
         return FakeDetector()
 
-    monkeypatch.setattr("formmask_pipeline.pii.get_detector", fake_get_detector)
+    monkeypatch.setattr("fauxform_pipeline.pii.get_detector", fake_get_detector)
 
     result = run_stage("pii", context)
 

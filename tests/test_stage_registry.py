@@ -7,8 +7,8 @@ from pathlib import Path
 
 import yaml
 
-from formmask_cli import main as cli_main
-from formmask_pipeline import (
+from fauxform_cli import main as cli_main
+from fauxform_pipeline import (
     STAGES,
     DocumentPipeline,
     aggregate_stage_reports,
@@ -143,7 +143,7 @@ def test_stage_page_bounds_are_validated(tmp_path: Path, samples: Path) -> None:
 def test_stage_ocr_honors_the_language_option(
     tmp_path: Path, samples: Path, monkeypatch
 ) -> None:
-    import formmask_pipeline.stages.basic as basic
+    import fauxform_pipeline.stages.basic as basic
 
     pdf = samples / "form4471c.pdf"
     config_path = _config(tmp_path, pdf)
@@ -171,7 +171,7 @@ def test_stage_ocr_honors_the_language_option(
 def test_cli_stage_ocr_passes_language(
     tmp_path: Path, samples: Path, monkeypatch
 ) -> None:
-    import formmask_pipeline.stages.basic as basic
+    import fauxform_pipeline.stages.basic as basic
 
     pdf = samples / "form4471c.pdf"
     config_path = _config(tmp_path, pdf)
@@ -209,7 +209,7 @@ def test_cli_stage_ocr_passes_language(
 def test_stage_ocr_honors_the_language_option_without_a_config(
     tmp_path: Path, samples: Path, monkeypatch
 ) -> None:
-    import formmask_pipeline.stages.basic as basic
+    import fauxform_pipeline.stages.basic as basic
 
     pdf = samples / "form4471c.pdf"
     context = build_context(

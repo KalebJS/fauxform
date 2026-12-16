@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/banner.png" alt="formmask — deterministic PDF masking for synthetic test sets" width="100%">
+  <img src="docs/assets/banner.png" alt="fauxform — deterministic PDF masking for synthetic test sets" width="100%">
 </p>
 
 <p align="center">
@@ -10,7 +10,7 @@
   <img src="https://img.shields.io/badge/API-FastAPI-a78bfa?style=flat-square" alt="FastAPI API">
 </p>
 
-# formmask
+# fauxform
 
 Turn a family of identical-layout PDFs (forms, statements, letters) into a
 **masked synthetic test set** for a vision model: every sensitive value replaced
@@ -20,7 +20,7 @@ be scored.
 Local-first, deterministic, no services, no network at runtime.
 
 <p align="center">
-  <img src="docs/screenshots/fields.png" alt="formmask Fields step showing an I-9 reference page with field boxes overlaid and the selected field's editor open" width="100%">
+  <img src="docs/screenshots/fields.png" alt="fauxform Fields step showing an I-9 reference page with field boxes overlaid and the selected field's editor open" width="100%">
 </p>
 
 <p align="center"><em>Fields: draw and configure boxes in reference-page PDF points on a real I-9, with page types, generators and entity keys edited beside the page.</em></p>
@@ -46,7 +46,7 @@ Local-first, deterministic, no services, no network at runtime.
 - **Verified output and manifest v2** — every page is checked for removed old
   values, unchanged outside-field pixels, surviving widgets and metadata; the
   manifest records reference/target/source boxes, anchors and warnings, and
-  `formmask eval` aggregates reports for CI.
+  `fauxform eval` aggregates reports for CI.
 - **Local API + React SPA** — a loopback-only FastAPI backend and Vite app cover
   the full Document → Template → Fields → Run → Review workflow, with before/after
   crops and page inspection.
@@ -64,13 +64,13 @@ Page types map each distinct layout to its reference page, and dynamic parse
 policies can be edited per page type.
 
 <p align="center">
-  <img src="docs/screenshots/document.png" alt="formmask Document step showing a loaded I-9 config, reference PDF details and four page thumbnails with page-type labels" width="100%">
+  <img src="docs/screenshots/document.png" alt="fauxform Document step showing a loaded I-9 config, reference PDF details and four page thumbnails with page-type labels" width="100%">
 </p>
 
 <p align="center"><em>Document: open a config, inspect the reference PDF and its page labels, then jump to page types or fields.</em></p>
 
 <p align="center">
-  <img src="docs/screenshots/template.png" alt="formmask Template step for the notes packet showing page-type cards, reference page numbers, field counts and a dynamic redact_all badge" width="100%">
+  <img src="docs/screenshots/template.png" alt="fauxform Template step for the notes packet showing page-type cards, reference page numbers, field counts and a dynamic redact_all badge" width="100%">
 </p>
 
 <p align="center"><em>Template: five page types for the notes packet with field counts, reference pages and the dynamic parse badge on the notes page.</em></p>
@@ -81,7 +81,7 @@ Test a single reference PDF or run a directory batch; progress and warnings are
 reported per document.
 
 <p align="center">
-  <img src="docs/screenshots/run.png" alt="formmask Run step showing the I-9 reference selected, run settings, a completed job with 1 of 1 done and a progress table" width="100%">
+  <img src="docs/screenshots/run.png" alt="fauxform Run step showing the I-9 reference selected, run settings, a completed job with 1 of 1 done and a progress table" width="100%">
 </p>
 
 <p align="center"><em>Run: test the reference PDF with a seed and output directory, then watch per-document status, warnings and output location.</em></p>
@@ -93,19 +93,19 @@ crops for every field, inspects full pages with overlays and exposes the PII
 review queue with suggested entities.
 
 <p align="center">
-  <img src="docs/screenshots/review-fields.png" alt="formmask Review Field crops tab with verification summary, field status badges and before/after crops of I-9 fields with old to new values" width="100%">
+  <img src="docs/screenshots/review-fields.png" alt="fauxform Review Field crops tab with verification summary, field status badges and before/after crops of I-9 fields with old to new values" width="100%">
 </p>
 
 <p align="center"><em>Field crops: verification summary, field statuses and before/after crops with old → new values from the I-9 batch.</em></p>
 
 <p align="center">
-  <img src="docs/screenshots/review-pages.png" alt="formmask Review Page inspector showing the notes packet page 3 before and after with the dynamic parse redaction bar and verification metrics" width="100%">
+  <img src="docs/screenshots/review-pages.png" alt="fauxform Review Page inspector showing the notes packet page 3 before and after with the dynamic parse redaction bar and verification metrics" width="100%">
 </p>
 
 <p align="center"><em>Page inspector: the notes page before and after its dynamic parse bar, with recognition, registration, parse and verification metrics.</em></p>
 
 <p align="center">
-  <img src="docs/screenshots/review-pii.png" alt="formmask Review PII queue showing pending candidates and suggested entity cards with member crops and Accept entity buttons" width="100%">
+  <img src="docs/screenshots/review-pii.png" alt="fauxform Review PII queue showing pending candidates and suggested entity cards with member crops and Accept entity buttons" width="100%">
 </p>
 
 <p align="center"><em>PII queue: advisory candidates grouped into suggested entities (Date, Employee, …) with crops and explicit Accept entity actions.</em></p>
@@ -117,21 +117,21 @@ package under `packages/`; deployable apps live under `apps/`.
 
 ```
 apps/
-  api/                      formmask-api     FastAPI backend (API-only; UI is apps/web)
-  web/                      formmask-web     alpha React/Vite SPA
+  api/                      fauxform-api     FastAPI backend (API-only; UI is apps/web)
+  web/                      fauxform-web     alpha React/Vite SPA
 packages/
-  formmask-core/            config, PDF rendering, geometry, manifest, stage contracts
-  formmask-entities/        advisory PII entity grouping for review
-  formmask-generators/      deterministic fake values and signatures
-  formmask-registration/    ORB registration + anchor search
-  formmask-preprocess/      orientation, content crop, deskew, PageTransform
-  formmask-ocr/             native text + Tesseract/RapidOCR adapters
-  formmask-pages/           page templates, rules, sequence alignment, layout fallback
-  formmask-pii/             PII candidates, box mapping and field acceptance
-  formmask-masking/         text-layer and raster masking engine
-  formmask-pipeline/        batch runner, stage registry, review, evaluation
-  formmask-cli/             the `formmask` command
-  formmask/                 umbrella package (keeps `python -m formmask`)
+  fauxform-core/            config, PDF rendering, geometry, manifest, stage contracts
+  fauxform-entities/        advisory PII entity grouping for review
+  fauxform-generators/      deterministic fake values and signatures
+  fauxform-registration/    ORB registration + anchor search
+  fauxform-preprocess/      orientation, content crop, deskew, PageTransform
+  fauxform-ocr/             native text + Tesseract/RapidOCR adapters
+  fauxform-pages/           page templates, rules, sequence alignment, layout fallback
+  fauxform-pii/             PII candidates, box mapping and field acceptance
+  fauxform-masking/         text-layer and raster masking engine
+  fauxform-pipeline/        batch runner, stage registry, review, evaluation
+  fauxform-cli/             the `fauxform` command
+  fauxform/                 umbrella package (keeps `python -m fauxform`)
 tests/                      integration suite
 examples/                   canonical template + multi-page examples
 samples/                    generated fixture PDFs
@@ -144,19 +144,19 @@ docs/                       architecture, design notes, assets and screenshots
 Dependencies point in one direction:
 
 ```
-formmask-core         (leaf)
-formmask-generators   (leaf)
+fauxform-core         (leaf)
+fauxform-generators   (leaf)
 
-formmask-registration → core
-formmask-preprocess   → core
-formmask-ocr          → core
-formmask-entities     → core
-formmask-pii          → core
-formmask-pages        → core + registration
-formmask-masking      → core + generators + registration
-formmask-pipeline     → core + entities + masking + preprocess + ocr + pages + pii
-formmask-api          → core + pipeline
-formmask-cli          → core + registration + pipeline + api
+fauxform-registration → core
+fauxform-preprocess   → core
+fauxform-ocr          → core
+fauxform-entities     → core
+fauxform-pii          → core
+fauxform-pages        → core + registration
+fauxform-masking      → core + generators + registration
+fauxform-pipeline     → core + entities + masking + preprocess + ocr + pages + pii
+fauxform-api          → core + pipeline
+fauxform-cli          → core + registration + pipeline + api
 ```
 
 `docs/architecture.md` describes the multi-page pipeline, stage table and the
@@ -165,7 +165,7 @@ remaining work.
 ## Install
 
 ```bash
-git clone <repo> formmask && cd formmask
+git clone <repo> fauxform && cd fauxform
 uv sync                    # creates .venv and installs the workspace + dev tools
 ```
 
@@ -175,34 +175,34 @@ needs the `tesseract` binary on `PATH`; without it those pages keep their
 original orientation. Recognition OCR is opt-in:
 
 ```bash
-uv pip install -e 'packages/formmask-ocr[tesseract]'   # + local tesseract binary
-uv pip install -e 'packages/formmask-ocr[rapidocr]'
-uv pip install -e 'packages/formmask-pii[presidio]'    # + local spaCy model
+uv pip install -e 'packages/fauxform-ocr[tesseract]'   # + local tesseract binary
+uv pip install -e 'packages/fauxform-ocr[rapidocr]'
+uv pip install -e 'packages/fauxform-pii[presidio]'    # + local spaCy model
 ```
 
 ## Quickstart
 
 ```bash
 # 1. a template from one representative document
-uv run formmask init --pdf ~/docs/acct/one.pdf --out ~/docs/acct/acct.yaml
+uv run fauxform init --pdf ~/docs/acct/one.pdf --out ~/docs/acct/acct.yaml
 
 # 2. draw the fields in the alpha SPA (terminal 1: API, terminal 2: Vite)
-uv run formmask serve --config ~/docs/acct/acct.yaml --port 8765
+uv run fauxform serve --config ~/docs/acct/acct.yaml --port 8765
 pnpm --dir apps/web install
 pnpm --dir apps/web run dev        # http://127.0.0.1:5173
 #    ssh -L 5173:localhost:5173 -L 8765:localhost:8765 coruscant
 
 # 3. smoke-test one file
-uv run formmask doctor --config ~/docs/acct/acct.yaml --input ~/docs/acct/one.pdf
-uv run formmask run    --config ~/docs/acct/acct.yaml \
+uv run fauxform doctor --config ~/docs/acct/acct.yaml --input ~/docs/acct/one.pdf
+uv run fauxform run    --config ~/docs/acct/acct.yaml \
   --input ~/docs/acct/one.pdf --out /tmp/smoke --seed 1 --review
 
 # 4. the batch
-uv run formmask run --config ~/docs/acct/acct.yaml \
+uv run fauxform run --config ~/docs/acct/acct.yaml \
   --input ~/docs/acct --out ~/docs/acct/masked --seed 7 --review
 ```
 
-`formmask init` is optional for the UI. Start `uv run formmask serve` without
+`fauxform init` is optional for the UI. Start `uv run fauxform serve` without
 `--config` and click **New project** in the SPA to create the YAML beside a
 chosen PDF. The end-to-end walkthrough is in [`docs/usage.md`](docs/usage.md).
 
@@ -214,7 +214,7 @@ geometry must be preserved; orientation and raster deskew still apply.
 ## How it works
 
 1. **Template config** — one YAML names the reference PDF, dpi, page types
-   and each field's box, kind and generator (`formmask-core`). Every config
+   and each field's box, kind and generator (`fauxform-core`). Every config
    declares `reference.pages` and every field has a `page_type`; a single-page
    form is one `page_1` type.
 2. **Page recognition** — a whole-document cascade:
@@ -243,15 +243,15 @@ geometry must be preserved; orientation and raster deskew still apply.
    boxes and anchor patches are still authored in reference-page points. Text
    pages are never rasterized: orientation and crop are applied with PDF
    `/Rotate` and `/CropBox`, and perspective/deskew are skipped
-   (`formmask-preprocess`).
+   (`fauxform-preprocess`).
 4. **Per-page registration** — each target page, rendered in its normalized
    frame, is registered against the reference page for its recognized page
    type. ORB + `cv2.estimateAffinePartial2D` estimates a 4-DOF similarity
    (translation, uniform scale, rotation). The matrix maps reference pixels to
    normalized target pixels. Measured on a 150-dpi scan: 0.1 px centre error for
    shifts up to 80 px, 0.0001 scale error for ±3 %, ≤0.01° angle error
-   (`formmask-registration`).
-5. **Masking, two paths** (`formmask-masking`)
+   (`fauxform-registration`).
+5. **Masking, two paths** (`fauxform-masking`)
    - **text layer**: redact the span with `fill=False`, re-insert at the original
      baseline with the same size/colour — form rules survive.
    - **image-backed text pages**: after redacting the OCR text, a local inpainted
@@ -275,7 +275,7 @@ geometry must be preserved; orientation and raster deskew still apply.
 7. **Manifest v2** — one JSONL record per document with a `pages` array,
    per-page preprocess/recognition/registration/verification, flattened fields
    for review compatibility, boxes in PDF points, old/new values,
-   anchor scores, deskew angle and warnings (`formmask-pipeline`). Field rows
+   anchor scores, deskew angle and warnings (`fauxform-pipeline`). Field rows
    carry `box_ref` (reference), `box_target` (normalized output) and
    `box_source` (raw input page) so previews can crop both PDFs correctly.
 8. **Output hygiene** — the masked PDF clears document metadata/XMP and
@@ -477,17 +477,17 @@ The `pii` stage proposes reviewable candidates from the OCR text and maps each
 span back to word boxes:
 
 ```bash
-formmask pii --config form.yaml --input incoming.pdf --page 1
-formmask pii --config form.yaml --input incoming.pdf --page 1 --accept 1,3
-formmask pii --config form.yaml --input incoming.pdf --page 1 --detector presidio
-formmask pii --config form.yaml --input incoming.pdf --page 1 \
+fauxform pii --config form.yaml --input incoming.pdf --page 1
+fauxform pii --config form.yaml --input incoming.pdf --page 1 --accept 1,3
+fauxform pii --config form.yaml --input incoming.pdf --page 1 --detector presidio
+fauxform pii --config form.yaml --input incoming.pdf --page 1 \
   --language fr --model fr_core_news_lg --min-confidence 0.6
 ```
 
 The config `pii` block supplies the detector, language, model and threshold;
 CLI/API options override it per call.
 
-When `pii.scan_on_run` is true, `formmask run` scans each page during normal
+When `pii.scan_on_run` is true, `fauxform run` scans each page during normal
 batch processing and writes candidates to `pii_queue.jsonl` in the run output
 and to the manifest (`pages[].pii_candidates` and the top-level
 `pii_candidates`). Nothing is applied to the config or the masked PDF; the
@@ -495,9 +495,9 @@ email in the example above stays visible until it is accepted. Review the queue
 and accept explicitly:
 
 ```bash
-formmask run --config form.yaml --input incoming.pdf --out out
-formmask pii --config form.yaml --queue out/pii_queue.jsonl
-formmask pii --config form.yaml --queue out/pii_queue.jsonl --accept 1,3
+fauxform run --config form.yaml --input incoming.pdf --out out
+fauxform pii --config form.yaml --queue out/pii_queue.jsonl
+fauxform pii --config form.yaml --queue out/pii_queue.jsonl --accept 1,3
 ```
 
 The CLI writes the queue directly under `--out`. API runs write each job to
@@ -533,7 +533,7 @@ intrinsic PII shape. `regex` is still available for unlabeled documents.
 The optional Presidio detector needs its extra and a local spaCy model:
 
 ```bash
-uv pip install -e 'packages/formmask-pii[presidio]'
+uv pip install -e 'packages/fauxform-pii[presidio]'
 python -m spacy download en_core_web_lg
 ```
 
@@ -544,28 +544,28 @@ scan and explicit-accept flow. The tab can also load a run's `pii_queue.jsonl`
 ## CLI
 
 ```
-formmask init    --pdf SAMPLE.pdf [--page 1] [--page-type NAME=PAGE ...] [--dpi 150] --out form.yaml
-formmask anchors --config form.yaml [--auto]
-formmask doctor  --config form.yaml --input FILE [--page N] [--page-map P=TYPE]
-formmask run     --config form.yaml --input DIR_OR_GLOB --out OUTDIR \
+fauxform init    --pdf SAMPLE.pdf [--page 1] [--page-type NAME=PAGE ...] [--dpi 150] --out form.yaml
+fauxform anchors --config form.yaml [--auto]
+fauxform doctor  --config form.yaml --input FILE [--page N] [--page-map P=TYPE]
+fauxform run     --config form.yaml --input DIR_OR_GLOB --out OUTDIR \
                  [--seed 1] [--limit N] [--dry-run] [--review] \
                  [--page-map P=TYPE,...] [--allow-unrecognized] \
                  [--require-registration] [--require-page-types]
-formmask stage   STAGE --config form.yaml --input FILE [--page N] [--out DIR] \
+fauxform stage   STAGE --config form.yaml --input FILE [--page N] [--out DIR] \
                  [--page-map P=TYPE,...] [--detector regex|forms|presidio]
-formmask stage   verify --input FILE --out RUN_OUT [--page N] [--output PDF]
-formmask pii     --config form.yaml --input FILE [--page N] \
+fauxform stage   verify --input FILE --out RUN_OUT [--page N] [--output PDF]
+fauxform pii     --config form.yaml --input FILE [--page N] \
                  [--detector regex|forms|presidio] [--language LANG] [--model MODEL] \
                  [--min-confidence N] [--accept N[,N]|all] [--json]
-formmask pii     --config form.yaml --queue FILE [--page N] [--accept N[,N]|all]
-formmask eval    REPORT_OR_DIR_OR_MANIFEST... [--out FILE] [--require-ok]
-formmask review  --out OUTDIR
-formmask serve   --config form.yaml [--port 8765]
+fauxform pii     --config form.yaml --queue FILE [--page N] [--accept N[,N]|all]
+fauxform eval    REPORT_OR_DIR_OR_MANIFEST... [--out FILE] [--require-ok]
+fauxform review  --out OUTDIR
+fauxform serve   --config form.yaml [--port 8765]
 ```
 
-Use `uv run formmask ...`, `.venv/bin/formmask ...`, or
-`.venv/bin/python -m formmask_cli ...`. The umbrella package keeps
-`.venv/bin/python -m formmask ...` working. `formmask run` exits non-zero when a
+Use `uv run fauxform ...`, `.venv/bin/fauxform ...`, or
+`.venv/bin/python -m fauxform_cli ...`. The umbrella package keeps
+`.venv/bin/python -m fauxform ...` working. `fauxform run` exits non-zero when a
 document fails verification (including page-count drift, out-of-page field
 boxes, and unmatched pages under the default strict policy), even though the
 output PDF and manifest are still written. `--allow-unrecognized`,
@@ -578,14 +578,14 @@ Each pipeline stage can run on its own and return a JSON `StageResult` with
 metrics, warnings and debug artifacts:
 
 ```bash
-formmask stage inspect   --input doc.pdf --out out/stages/inspect
-formmask stage preprocess --config form.yaml --input doc.pdf --page 1
-formmask stage recognize --config form.yaml --input doc.pdf --page 1
-formmask stage register  --config form.yaml --input doc.pdf --page 2
-formmask stage locate    --config form.yaml --input doc.pdf --page 2
-formmask stage mask      --config form.yaml --input doc.pdf --page 2 --out out/stages
-formmask stage verify    --input doc.pdf --out out/run
-formmask stage pii       --input doc.pdf --page 1
+fauxform stage inspect   --input doc.pdf --out out/stages/inspect
+fauxform stage preprocess --config form.yaml --input doc.pdf --page 1
+fauxform stage recognize --config form.yaml --input doc.pdf --page 1
+fauxform stage register  --config form.yaml --input doc.pdf --page 2
+fauxform stage locate    --config form.yaml --input doc.pdf --page 2
+fauxform stage mask      --config form.yaml --input doc.pdf --page 2 --out out/stages
+fauxform stage verify    --input doc.pdf --out out/run
+fauxform stage pii       --input doc.pdf --page 1
 ```
 
 `preprocess`, `recognize`, `register`, `locate`, `mask` and `verify` work on
@@ -599,9 +599,9 @@ orientation/crop/deskew and the normalized page size without writing a PDF. See
 Aggregate saved stage reports and run manifests:
 
 ```bash
-formmask eval out/stages --out out/eval.json
-formmask eval out/run out/stages --out out/eval.json
-formmask eval out/run --require-ok   # also fails document errors/verify failures
+fauxform eval out/stages --out out/eval.json
+fauxform eval out/run out/stages --out out/eval.json
+fauxform eval out/run --require-ok   # also fails document errors/verify failures
 ```
 
 `eval` reports per-stage count, successes, elapsed time, warning count and
@@ -616,12 +616,12 @@ exist; the aggregation path stays deliberately narrow.
 
 ## API and UI
 
-The FastAPI backend is `formmask-api`:
+The FastAPI backend is `fauxform-api`:
 
 ```bash
-uv run formmask-api --config examples/form4471c.yaml --port 8765
+uv run fauxform-api --config examples/form4471c.yaml --port 8765
 # or
-uv run formmask serve --config examples/form4471c.yaml --port 8765
+uv run fauxform serve --config examples/form4471c.yaml --port 8765
 ```
 
 It binds `127.0.0.1` only and serves **API routes only**: `GET /` returns a
@@ -634,7 +634,7 @@ batch polling, field-crop review and a full-page before/after inspector.
 
 ```bash
 # Terminal 1 — backend
-uv run formmask serve --config examples/form4471c.yaml --port 8765
+uv run fauxform serve --config examples/form4471c.yaml --port 8765
 
 # Terminal 2 — UI
 pnpm --dir apps/web install
@@ -667,7 +667,7 @@ To exercise multi-page routing immediately (from the repo root):
 
 ```bash
 python samples/make_samples.py
-uv run formmask stage recognize \
+uv run fauxform stage recognize \
   --config examples/multipage/multipage.sample.yaml \
   --input samples/multipage_statement.pdf --page 1
 ```
@@ -780,7 +780,7 @@ The target architecture and remaining pipeline phases are in
 ### README screenshots
 
 The screenshots and brand assets are reproducible. The capture script builds a
-clean demo workspace (on macOS `/Users/Shared/formmask-demo`, elsewhere a temp
+clean demo workspace (on macOS `/Users/Shared/fauxform-demo`, elsewhere a temp
 directory), generates fixtures and runs for the I-9 and notes-packet examples,
 starts the API and Vite dev server, drives headless Chromium over the DevTools
 protocol and writes 2× PNGs to `docs/screenshots/`:
@@ -816,7 +816,7 @@ See `docs/NOTES.md`. The ones that matter in practice:
   bookmarks/page labels, headings, a sequence or `page_map`.
 - Text-layer pages are never deskewed; applying it would require rasterization.
   Their boxes already follow registration. Image-only orientation uses the
-  optional Tesseract OSD extra in `formmask-preprocess`; without it those pages
+  optional Tesseract OSD extra in `fauxform-preprocess`; without it those pages
   keep their original orientation.
 - Fields shared by repeated page types reuse one generated value. Add distinct
   per-page field definitions if a repeated page needs different values.
@@ -831,7 +831,7 @@ See `docs/NOTES.md`. The ones that matter in practice:
 - Field boxes that fall completely outside the target page fail verification
   instead of reporting a successful no-op.
 - The API is backend-only; `GET /` returns a JSON hint, not a page. Run
-  `pnpm --dir apps/web run dev` for the UI. `formmask serve` alone does not
+  `pnpm --dir apps/web run dev` for the UI. `fauxform serve` alone does not
   give you an editor.
 
 ## License

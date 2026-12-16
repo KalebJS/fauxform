@@ -11,7 +11,7 @@ import pymupdf
 import yaml
 from test_multipage import _read_manifest
 
-from formmask_cli import main as cli_main
+from fauxform_cli import main as cli_main
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples" / "notes" / "notes.yaml"

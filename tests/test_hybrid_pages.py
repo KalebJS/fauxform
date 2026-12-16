@@ -12,8 +12,8 @@ import pymupdf
 import yaml
 from PIL import Image, ImageDraw
 
-from formmask_cli import main as cli_main
-from formmask_masking import MaskedDocument, PageMaskResult, verify_document
+from fauxform_cli import main as cli_main
+from fauxform_masking import MaskedDocument, PageMaskResult, verify_document
 
 BOX = [90.0, 85.0, 275.0, 145.0]
 VISIBLE_TEXT = "SECRET 1234"

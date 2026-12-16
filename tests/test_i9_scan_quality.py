@@ -9,14 +9,14 @@ import numpy as np
 import pymupdf
 from PIL import Image, ImageDraw
 
-from formmask_cli import main as cli_main
-from formmask_core import load_config, page_to_numpy
-from formmask_masking.raster_layer import (
+from fauxform_cli import main as cli_main
+from fauxform_core import load_config, page_to_numpy
+from fauxform_masking.raster_layer import (
     _pil_font,
     _raster_inpaint_and_draw,
 )
-from formmask_masking.verify import _residual_old_ink_fraction
-from formmask_pipeline.observe import normalized_target_image, observe_page
+from fauxform_masking.verify import _residual_old_ink_fraction
+from fauxform_pipeline.observe import normalized_target_image, observe_page
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "examples" / "real_forms" / "i9_scan.yaml"
@@ -171,7 +171,7 @@ def test_measure_ignores_label_sliver_above_value() -> None:
     draw.text((20, 120), "value@example.com", fill=0, font=value_font, anchor="ls")
     gray = np.array(image)
 
-    from formmask_masking.raster_layer import _measure_ink_height
+    from fauxform_masking.raster_layer import _measure_ink_height
 
     measured = _measure_ink_height(
         gray,

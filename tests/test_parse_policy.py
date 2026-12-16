@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from formmask_core import ParseFallback, load_config
+from fauxform_core import ParseFallback, load_config
 
 ROOT = Path(__file__).resolve().parents[1]
 NOTES_EXAMPLE = ROOT / "examples" / "notes" / "notes.yaml"

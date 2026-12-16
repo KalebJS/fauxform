@@ -6,9 +6,9 @@ from pathlib import Path
 
 import yaml
 
-from formmask_cli import main as cli_main
-from formmask_core import load_config
-from formmask_registration import register_reference_to_target, search_anchor
+from fauxform_cli import main as cli_main
+from fauxform_core import load_config
+from fauxform_registration import register_reference_to_target, search_anchor
 
 
 def _reg_config(samples: Path, tmp_path: Path) -> Path:

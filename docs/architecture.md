@@ -1,7 +1,7 @@
-# formmask pipeline architecture
+# fauxform pipeline architecture
 
 Status: **recognition, dynamic `redact_all` and `redact_detected` landed**.
-`formmask run` executes `DocumentPipeline`:
+`fauxform run` executes `DocumentPipeline`:
 per-page `PageTransform` (orientation, perspective, content crop, raster
 deskew), a
 whole-document recognition pass (page-map override → rules → bookmark/page
@@ -19,19 +19,19 @@ their own detections during masking.
 ## Package map
 
 ```
-formmask-core          config, rendering, geometry, manifest, stage contracts
-formmask-entities      advisory PII entity grouping for review
-formmask-generators    deterministic values and signatures
-formmask-registration  ORB registration + anchor search
-formmask-preprocess    orientation, perspective, content crop, deskew, transforms
-formmask-ocr           native text + Tesseract/RapidOCR adapters + OCR policy
-formmask-pages         page templates, rules, sequence alignment, ORB layout fallback
-formmask-pii           PII candidates, form-label/regex/Presidio detectors, detector union, box mapping, field acceptance
-formmask-masking       text/raster masking engine
-formmask-pipeline      batch runner, stage registry, document orchestrator, review, eval
-formmask-api           FastAPI backend
-formmask-cli           `formmask` command
-formmask               umbrella package
+fauxform-core          config, rendering, geometry, manifest, stage contracts
+fauxform-entities      advisory PII entity grouping for review
+fauxform-generators    deterministic values and signatures
+fauxform-registration  ORB registration + anchor search
+fauxform-preprocess    orientation, perspective, content crop, deskew, transforms
+fauxform-ocr           native text + Tesseract/RapidOCR adapters + OCR policy
+fauxform-pages         page templates, rules, sequence alignment, ORB layout fallback
+fauxform-pii           PII candidates, form-label/regex/Presidio detectors, detector union, box mapping, field acceptance
+fauxform-masking       text/raster masking engine
+fauxform-pipeline      batch runner, stage registry, document orchestrator, review, eval
+fauxform-api           FastAPI backend
+fauxform-cli           `fauxform` command
+fauxform               umbrella package
 ```
 
 Dependency direction:
@@ -72,7 +72,7 @@ StageResult(
 optional config and config directory, seed, page, and debug directory. No stage
 reads process-global state.
 
-The registry lives in `formmask_pipeline.registry`:
+The registry lives in `fauxform_pipeline.registry`:
 
 | Stage | Status | Purpose |
 |---|---|---|
@@ -89,14 +89,14 @@ The registry lives in `formmask_pipeline.registry`:
 Run one stage directly:
 
 ```bash
-formmask stage inspect    --input doc.pdf --out out/stages/inspect
-formmask stage recognize  --config form.yaml --input doc.pdf --page 1
-formmask stage register   --config form.yaml --input doc.pdf --page 1
-formmask stage locate     --config form.yaml --input doc.pdf --page 1
-formmask stage mask       --config form.yaml --input doc.pdf --page 1 --out out/stages
-formmask stage verify     --input doc.pdf --out out/run
-formmask stage pii        --input doc.pdf --page 1
-formmask pii              --config form.yaml --input doc.pdf --page 1 --accept 1
+fauxform stage inspect    --input doc.pdf --out out/stages/inspect
+fauxform stage recognize  --config form.yaml --input doc.pdf --page 1
+fauxform stage register   --config form.yaml --input doc.pdf --page 1
+fauxform stage locate     --config form.yaml --input doc.pdf --page 1
+fauxform stage mask       --config form.yaml --input doc.pdf --page 1 --out out/stages
+fauxform stage verify     --input doc.pdf --out out/run
+fauxform stage pii        --input doc.pdf --page 1
+fauxform pii              --config form.yaml --input doc.pdf --page 1 --accept 1
 ```
 
 Every stage can write `<stage>_report.json` into the output directory.
@@ -268,7 +268,7 @@ email, phone, address, company, date and signature generators derive from one
 record per key; unkeyed fields stay independent. Keyed dates share one canonical
 value but render in each field's `format`. `template` may reference entity
 attributes (`first`, `last`, `full_name`, `email`, `address`, `date`, …).
-`formmask-entities` uses labels and page blocks to propose the same keys for PII
+`fauxform-entities` uses labels and page blocks to propose the same keys for PII
 review; it never applies them automatically.
 
 Every config has at least one page type. A single-page form is one `page_1`
@@ -450,26 +450,26 @@ already in the normalized frame. `box_ref` is produced by inverting the
 registration matrix, so it is only available when the stage runs with a config.
 
 Accepted candidates append fields with `source: auto_pii`, `pii_type`,
-`confidence` and the generator mapping from `formmask-pii`. Target-document
+`confidence` and the generator mapping from `fauxform-pii`. Target-document
 scans write the detected page as an explicit `page`, so a per-transaction value
 is masked only where it was found; reference-page scans omit `page` to apply the
 field to every target page of its `page_type`. Delete `page` to opt into that
 fan-out for a target scan. Detection counts
 duplicate spans in document order, so two identical values map to two word
 boxes instead of collapsing onto the first. Acceptance is explicit through
-`formmask pii --accept`, `POST /api/pii/accept`, or the SPA PII tab. PII is
+`fauxform pii --accept`, `POST /api/pii/accept`, or the SPA PII tab. PII is
 never auto-applied to the config during a batch run; the only masking exception
 is a page whose parse policy is `redact_detected`, where the policy applies the
 detected spans as ephemeral runtime fields.
 
 With `pii.scan_on_run: true`, `run` scans each page after recognition and
 writes candidates to `<out>/pii_queue.jsonl` and the manifest. The queue is
-advisory: `formmask pii --queue <out>/pii_queue.jsonl --accept ...` applies
+advisory: `fauxform pii --queue <out>/pii_queue.jsonl --accept ...` applies
 selected rows without rescanning. API runs write each job under
 `<out>/<job_id>/`, so their queue is `<out>/<job_id>/pii_queue.jsonl`;
 `GET /api/pii/queue?out=<out>/<job_id>` returns it to the SPA.
 
-`formmask-entities` groups candidates into an advisory entity dictionary after
+`fauxform-entities` groups candidates into an advisory entity dictionary after
 detection. It uses the detector's preserved label, page blocks, exact
 cross-page contact/date matches and a normalized edit-distance threshold for
 names and organizations (`pii.entity_match_threshold`, default `0.8`) to
@@ -512,7 +512,7 @@ would drift when forms change, and still cannot separate pages that differ only
 by layout (the ORB fallback already covers that case). Rules, bookmarks/page
 labels, visible headings, sequence alignment and layout are explainable and
 fully offline.
-`formmask eval` reports run health, but labeled page-type feedback is deferred
+`fauxform eval` reports run health, but labeled page-type feedback is deferred
 until real fixtures exist. Revisit a classifier only when labeled runs show
 unmatched pages with enough text that rules cannot distinguish; extend rules,
 sequence, headings, bookmarks or `page_map` first. Unmatched pages fail
@@ -540,12 +540,12 @@ Metrics to capture per stage:
 - **verify**: `ok`, `old_removed`, `changed_outside_fields`, per-field failures,
   page-count/missing-page errors
 
-`formmask_pipeline.eval.aggregate_stage_reports` aggregates saved stage report
+`fauxform_pipeline.eval.aggregate_stage_reports` aggregates saved stage report
 JSON files by stage, including numeric min/max/mean/sum summaries.
 `aggregate_manifests` summarizes run output instead: document/page/field
 counts, verification pass rate, field status counts, recognition methods,
 page types, unmatched pages, registration inlier ratios and
-`changed_outside_fields`. The `formmask eval PATH...` command scans directories
+`changed_outside_fields`. The `fauxform eval PATH...` command scans directories
 for both `*_report.json` and `manifest.jsonl`, with `--out FILE` and
 `--require-ok` for CI (failed stages, document errors or failed verification).
 Labeled page-type and field/box scoring is intentionally deferred until real

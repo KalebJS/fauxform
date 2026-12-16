@@ -9,9 +9,9 @@ import pymupdf
 import pytest
 import yaml
 
-from formmask_cli import main as cli_main
-from formmask_core import load_config
-from formmask_masking import MaskedDocument, PageMaskResult, verify_document
+from fauxform_cli import main as cli_main
+from fauxform_core import load_config
+from fauxform_masking import MaskedDocument, PageMaskResult, verify_document
 
 
 def _two_page_pdf(path: Path) -> None:
@@ -268,8 +268,8 @@ def test_stage_verify_prefers_exact_input_path_over_same_basename(
         encoding="utf-8",
     )
 
-    import formmask_pipeline.document as document_module
-    from formmask_masking import VerifyReport
+    import fauxform_pipeline.document as document_module
+    from fauxform_masking import VerifyReport
 
     monkeypatch.setattr(
         document_module, "verify_document", lambda *args, **kwargs: VerifyReport()

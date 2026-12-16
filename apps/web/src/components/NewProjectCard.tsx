@@ -27,7 +27,7 @@ type PageTypeRow = {
 /**
  * First-run project creation: choose a representative PDF and declare its
  * page types, then let the API scaffold a config beside it. This mirrors
- * `formmask init`. A single-page form is one page type.
+ * `fauxform init`. A single-page form is one page type.
  */
 export function NewProjectCard({
   onCancel,
@@ -197,12 +197,12 @@ export function NewProjectCard({
     <Card>
       <CardHeader
         title="Start a project"
-        description="Pick one representative PDF and declare its page types. formmask creates the config beside it; add fields next. More page types can be added later in Template."
+        description="Pick one representative PDF and declare its page types. fauxform creates the config beside it; add fields next. More page types can be added later in Template."
       />
       <div className="grid gap-3 p-4 md:grid-cols-2">
         <Field
           label="Reference PDF"
-          hint="Paths resolve from the formmask process working directory."
+          hint="Paths resolve from the fauxform process working directory."
           className="md:col-span-2"
         >
           <Input

@@ -9,7 +9,7 @@ dist/
 .mypy_cache/
 .coverage
 htmlcov/
-.formmask_cache/
+.fauxform_cache/
 run.log
 /tmp/
 samples/*.pdf

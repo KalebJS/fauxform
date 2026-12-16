@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from formmask_core import load_config
+from fauxform_core import load_config
 
 
 def _write(tmp_path: Path, payload: dict) -> Path:

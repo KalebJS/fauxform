@@ -14,8 +14,8 @@ import pytest
 import yaml
 from PIL import Image
 
-from formmask_cli import main as cli_main
-from formmask_core.render import page_to_numpy
+from fauxform_cli import main as cli_main
+from fauxform_core.render import page_to_numpy
 
 
 def _write_config(tmp_path: Path, payload: dict) -> Path:

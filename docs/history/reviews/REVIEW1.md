@@ -4,7 +4,7 @@ The build passes its own tests, but running it on a *different* form (`tmpcheck/
 
 ## 1. A text-layer page must never be rasterized (critical)
 
-`formmask/masking.py` sets `needs_raster = True` whenever any field is `region`, `overlay_image`, or `blank`, even on a page that has a text layer. Consequence on a real test: the output PDF had **zero characters of text, one full-page image, and zero vector drawings** — the page was flattened, and `text` fields processed via `_mask_text_path` were then discarded when `_replace_page_with_image()` swapped the page out. In the manifest they claimed `status: "replaced"`.
+`fauxform/masking.py` sets `needs_raster = True` whenever any field is `region`, `overlay_image`, or `blank`, even on a page that has a text layer. Consequence on a real test: the output PDF had **zero characters of text, one full-page image, and zero vector drawings** — the page was flattened, and `text` fields processed via `_mask_text_path` were then discarded when `_replace_page_with_image()` swapped the page out. In the manifest they claimed `status: "replaced"`.
 
 Required behaviour:
 
@@ -49,6 +49,6 @@ For each output, paste:
 
 ## Rules
 
-- Same repo, same rules as SPEC.md: local commits only, never push, do not touch anything outside `~/git/formmask`.
+- Same repo, same rules as SPEC.md: local commits only, never push, do not touch anything outside `~/git/fauxform`.
 - Do not "fix" the tests to match the buggy behaviour; the tests above encode the requirement.
 - Commit as `fix:` commits, one per defect, each with its regression test.

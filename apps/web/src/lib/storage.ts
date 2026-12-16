@@ -1,5 +1,5 @@
-const LAST_OUT = "formmask.web.lastOut";
-const RECENT_OUTS = "formmask.web.recentOuts";
+const LAST_OUT = "fauxform.web.lastOut";
+const RECENT_OUTS = "fauxform.web.recentOuts";
 
 export function getLastOut(): string {
   return localStorage.getItem(LAST_OUT) || "./out";

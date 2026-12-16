@@ -1,4 +1,4 @@
-# formmask — concept build spec
+# fauxform — concept build spec
 
 Read this file top to bottom, then build it. Do not ask questions; make reasonable choices and note them in README.md.
 
@@ -24,7 +24,7 @@ It is not a document management system and has no cloud component. Python only.
 ## Runtime
 
 - Python 3.12 via `uv` (already installed at /opt/homebrew/bin/uv). The venv is at `.venv` and already has: pymupdf numpy opencv-python-headless pillow pyyaml fastapi uvicorn jinja2 reportlab pytest.
-- Run things as `.venv/bin/python -m formmask ...` and `.venv/bin/python -m pytest -q`.
+- Run things as `.venv/bin/python -m fauxform ...` and `.venv/bin/python -m pytest -q`.
 - No network access at runtime. No downloading fonts, no CDN assets in the web UI.
 - CLI framework: argparse (stdlib). No typer/click.
 
@@ -87,15 +87,15 @@ Value consistency: resolve values through a cache keyed by `(doc_seed, key or (t
 ## CLI
 
 ```
-formmask init  --pdf SAMPLE.pdf --page 1 --out form.yaml [--dpi 150]
-formmask anchors --config form.yaml [--auto]     # crop anchor patches named in config from the reference
-formmask run   --config form.yaml --input DIR_OR_GLOB --out OUTDIR [--seed 1] [--limit N] [--dry-run]
-formmask review --out OUTDIR                      # writes OUTDIR/review.html
-formmask serve  --config form.yaml [--port 8765]  # annotator web UI
-formmask doctor --config form.yaml --input FILE   # print registration + per-field anchor scores, no writing
+fauxform init  --pdf SAMPLE.pdf --page 1 --out form.yaml [--dpi 150]
+fauxform anchors --config form.yaml [--auto]     # crop anchor patches named in config from the reference
+fauxform run   --config form.yaml --input DIR_OR_GLOB --out OUTDIR [--seed 1] [--limit N] [--dry-run]
+fauxform review --out OUTDIR                      # writes OUTDIR/review.html
+fauxform serve  --config form.yaml [--port 8765]  # annotator web UI
+fauxform doctor --config form.yaml --input FILE   # print registration + per-field anchor scores, no writing
 ```
 
-`run` writes, per input: `OUTDIR/<stem>.masked.pdf`, plus `OUTDIR/manifest.jsonl` (one line per doc, schema below), plus the review page on `--review` or via `formmask review`.
+`run` writes, per input: `OUTDIR/<stem>.masked.pdf`, plus `OUTDIR/manifest.jsonl` (one line per doc, schema below), plus the review page on `--review` or via `fauxform review`.
 
 Manifest record:
 
@@ -147,12 +147,12 @@ Rectangle-erase with an eyeballed baseline leaves a strike-through, a leading st
 
 ## Registration + anchor search
 
-- Render reference page at config dpi → `ref.png` (cache under `.formmask_cache/<config-name>/`).
+- Render reference page at config dpi → `ref.png` (cache under `.fauxform_cache/<config-name>/`).
 - Target: render page at same dpi. ORB (nfeatures=4000) + BFMatcher(NORM_HAMMING) + ratio test 0.75 → `estimateAffinePartial2D(..., RANSAC, 3.0)`. Reject if inliers < 12 or inlier ratio < 0.25; then record a warning and fall back to identity (still process, mark `registration.method = "identity-fallback"`).
 - Anchor search: take the anchor patch, map its nominal position into target space, crop a search window of `search_radius` px around it, `cv2.matchTemplate(window, patch, cv2.TM_CCOEFF_NORMED)`, take peak. Record score. If score < `min_anchor_score`, emit a warning and use the nominal box.
 - Never score an anchor on a flat background (degenerate NCC); skip patches with std < 4.
 
-## Annotator (`formmask serve`)
+## Annotator (`fauxform serve`)
 
 Small FastAPI app, no build step, no CDN:
 
@@ -163,7 +163,7 @@ Small FastAPI app, no build step, no CDN:
 
 ## Review page
 
-`formmask review --out OUTDIR` writes a static `review.html`: per document, per field, a side-by-side crop (before / after) rendered from the PDFs at 200 dpi, plus the manifest row as a table, plus a checkbox column (`data-field="…"`) so a human can tick through them. Embed crops as base64 PNG so the file is portable.
+`fauxform review --out OUTDIR` writes a static `review.html`: per document, per field, a side-by-side crop (before / after) rendered from the PDFs at 200 dpi, plus the manifest row as a table, plus a checkbox column (`data-field="…"`) so a human can tick through them. Embed crops as base64 PNG so the file is portable.
 
 ## Tests (must all pass)
 
@@ -181,11 +181,11 @@ Small FastAPI app, no build step, no CDN:
 
 - Working package, CLI, tests, `samples/make_samples.py`, `examples/form4471c.yaml`, README with quickstart and a "how it works" section, and `NOTES.md` listing every judgement call.
 - `git init` + conventional commits (one per coherent unit: scaffold, config+render, registration+anchors, masking paths, generators, manifest+verify, review, annotator, docs/tests). Commit locally only — **never push anywhere**.
-- Finish by running `.venv/bin/python -m pytest -q` and `.venv/bin/python -m formmask run --config examples/form4471c.yaml --input samples --out /tmp/fm_out --seed 7 --review` and pasting the real output.
+- Finish by running `.venv/bin/python -m pytest -q` and `.venv/bin/python -m fauxform run --config examples/form4471c.yaml --input samples --out /tmp/fm_out --seed 7 --review` and pasting the real output.
 
 ## Rules for you, the agent
 
-- Do not modify anything outside `~/git/formmask`.
+- Do not modify anything outside `~/git/fauxform`.
 - Do not install system packages or use sudo.
 - Do not add network calls, telemetry, or non-stdlib services.
 - If a requirement is ambiguous, pick the simplest thing that satisfies the tests, and record the choice in NOTES.md.

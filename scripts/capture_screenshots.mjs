@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * Capture reproducible README screenshots of the real formmask SPA.
+ * Capture reproducible README screenshots of the real fauxform SPA.
  *
  * Usage (from the repo root):
  *   node scripts/capture_screenshots.mjs
  *
  * The script builds a clean demo workspace (outside the repo on macOS:
- * /Users/Shared/formmask-demo), generates deterministic fixtures and runs,
+ * /Users/Shared/fauxform-demo), generates deterministic fixtures and runs,
  * starts the FastAPI backend and the Vite dev server, then drives a local
  * headless Chromium over the DevTools protocol. Requires:
  *   - .venv from `uv sync`
@@ -25,8 +25,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SHOTS = path.join(ROOT, "docs", "screenshots");
 const DEMO =
   process.platform === "darwin"
-    ? "/Users/Shared/formmask-demo"
-    : path.join(os.tmpdir(), "formmask-demo");
+    ? "/Users/Shared/fauxform-demo"
+    : path.join(os.tmpdir(), "fauxform-demo");
 const VIEWPORT = { width: 1440, height: 1000, scale: 2 };
 const BIN = (name) => path.join(ROOT, ".venv", "bin", name);
 
@@ -125,7 +125,7 @@ function prepareDemo() {
   for (const [out, config, input] of runs) {
     log(`running ${input}`);
     run(
-      BIN("formmask"),
+      BIN("fauxform"),
       ["run", "--config", config, "--input", input, "--out", out, "--seed", "7", "--review"],
       { cwd: DEMO },
     );
@@ -376,10 +376,10 @@ async function main() {
   const apiPort = await freePort();
   const vitePort = await freePort();
   const debugPort = await freePort();
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "formmask-chrome-"));
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "fauxform-chrome-"));
   const api = startProcess(
     BIN("python"),
-    ["-m", "formmask_api", "--config", "configs/i9-review.yaml", "--port", String(apiPort)],
+    ["-m", "fauxform_api", "--config", "configs/i9-review.yaml", "--port", String(apiPort)],
     { cwd: DEMO },
   );
   const vite = startProcess(

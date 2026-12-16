@@ -48,7 +48,7 @@ def _sha256(path: Path) -> str:
 def _download(url: str, destination: Path) -> None:
     request = urllib.request.Request(
         url,
-        headers={"User-Agent": "formmask-template-fetcher/1.0"},
+        headers={"User-Agent": "fauxform-template-fetcher/1.0"},
     )
     temporary = destination.with_suffix(destination.suffix + ".part")
     with urllib.request.urlopen(request, timeout=60) as response:

@@ -1,0 +1,27 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fauxform-cli"
+version = "0.2.0"
+description = "Command-line interface for fauxform"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+  "fauxform-api",
+  "fauxform-core",
+  "fauxform-pages",
+  "fauxform-pipeline",
+  "opencv-python-headless>=4.8",
+  "pymupdf>=1.24",
+  "pyyaml>=6",
+  "uvicorn>=0.29",
+]
+
+[project.scripts]
+fauxform = "fauxform_cli.main:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fauxform_cli"]

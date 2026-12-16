@@ -1,12 +1,12 @@
-"""Aggregation of stage reports and the ``formmask eval`` command."""
+"""Aggregation of stage reports and the ``fauxform eval`` command."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
-from formmask_cli import main as cli_main
-from formmask_pipeline import aggregate_manifests, aggregate_stage_reports
+from fauxform_cli import main as cli_main
+from fauxform_pipeline import aggregate_manifests, aggregate_stage_reports
 
 
 def _report(

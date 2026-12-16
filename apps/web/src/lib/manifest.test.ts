@@ -87,13 +87,13 @@ describe("manifest helpers", () => {
 
   it("keys review state by output, input, page and field", () => {
     expect(reviewKey("out", record, field)).toBe(
-      "formmask.web.reviewed.out.a.pdf.1.holder",
+      "fauxform.web.reviewed.out.a.pdf.1.holder",
     );
   });
 
   it("includes the run id so a rerun is not pre-reviewed", () => {
     expect(reviewKey("out", { ...record, run_id: "run-1" }, field)).toBe(
-      "formmask.web.reviewed.out.run-1.a.pdf.1.holder",
+      "fauxform.web.reviewed.out.run-1.a.pdf.1.holder",
     );
   });
 

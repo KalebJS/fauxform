@@ -4,7 +4,7 @@
 #   python samples/make_samples.py
 #
 # Then:
-#   formmask run --config examples/multipage/multipage.sample.yaml \
+#   fauxform run --config examples/multipage/multipage.sample.yaml \
 #     --input samples/multipage_statement.pdf --out /tmp/fm_mp --review
 #
 # reference.pdf resolves against the process cwd, so run from the repo root.

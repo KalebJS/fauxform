@@ -36,7 +36,7 @@ import { pageUrl } from "@/lib/urls";
 
 /** Parse regions use amber so they never look like a static field box. */
 const PARSE_ACCENT = "#d97706";
-const PARSE_PAGE_TYPE_KEY = "formmask:parse-page-type";
+const PARSE_PAGE_TYPE_KEY = "fauxform:parse-page-type";
 
 function initialPageType(names: string[]): string {
   if (typeof window !== "undefined") {

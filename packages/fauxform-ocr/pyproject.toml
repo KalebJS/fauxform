@@ -1,0 +1,28 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fauxform-ocr"
+version = "0.2.0"
+description = "Optional OCR adapters and native text extraction for fauxform"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+  "fauxform-core",
+  "numpy>=1.24",
+  "pymupdf>=1.24",
+]
+
+[project.optional-dependencies]
+tesseract = ["pytesseract>=0.3", "pillow>=10"]
+# rapidocr-onnxruntime depends on opencv-python (the GUI wheel) even though the
+# rest of the workspace installs opencv-python-headless. Installing both wheels
+# puts two `cv2` packages in the same environment, which is unsupported and may
+# resolve to either build. This is a packaging conflict, not a code bug; see
+# README.md for the isolation workaround.
+rapidocr = ["rapidocr-onnxruntime>=1.3"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fauxform_ocr"]

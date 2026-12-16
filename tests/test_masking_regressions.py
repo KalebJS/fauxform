@@ -10,7 +10,7 @@ import pymupdf
 import yaml
 from PIL import Image, ImageDraw
 
-from formmask_cli import main as cli_main
+from fauxform_cli import main as cli_main
 
 
 def _write_config(
@@ -422,8 +422,8 @@ def test_corrupt_input_exits_nonzero(tmp_path: Path) -> None:
 def test_signature_image_uses_the_document_seed() -> None:
     from types import SimpleNamespace
 
-    from formmask_generators import ValueCache, seed_for
-    from formmask_masking.raster_layer import _signature_png
+    from fauxform_generators import ValueCache, seed_for
+    from fauxform_masking.raster_layer import _signature_png
 
     field = SimpleNamespace(
         name="signature",
@@ -456,8 +456,8 @@ def test_signature_image_uses_the_document_seed() -> None:
 def test_signature_image_shares_by_entity_key() -> None:
     from types import SimpleNamespace
 
-    from formmask_generators import ValueCache, seed_for
-    from formmask_masking.raster_layer import _signature_png
+    from fauxform_generators import ValueCache, seed_for
+    from fauxform_masking.raster_layer import _signature_png
 
     cache = ValueCache(seed_for("cfg", "a.pdf", 1))
     box = [0, 0, 200, 100]

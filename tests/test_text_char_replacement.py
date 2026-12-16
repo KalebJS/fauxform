@@ -9,7 +9,7 @@ import pymupdf
 import pytest
 import yaml
 
-from formmask_cli import main as cli_main
+from fauxform_cli import main as cli_main
 
 ROOT = Path(__file__).parent.parent
 EXAMPLES = ROOT / "examples" / "real_forms"

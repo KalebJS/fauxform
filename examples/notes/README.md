@@ -49,10 +49,10 @@ policy to `action: redact_detected` (the example already sets
 `reference.pdf` resolves against the process cwd, so run from the repo root.
 
 ```bash
-.venv/bin/formmask run --config examples/notes/notes.yaml \
+.venv/bin/fauxform run --config examples/notes/notes.yaml \
   --input samples/generated/notes_base.pdf --out /tmp/fm_notes --seed 7 --review
 
-.venv/bin/formmask run --config examples/notes/notes.yaml \
+.venv/bin/fauxform run --config examples/notes/notes.yaml \
   --input samples/generated/notes_long.pdf --out /tmp/fm_notes_long --seed 7 --review
 ```
 
@@ -71,7 +71,7 @@ page. With the shipped config (`fallback.mode: off`), pass
 `--allow-unrecognized` to leave that page untouched:
 
 ```bash
-.venv/bin/formmask run --config examples/notes/notes.yaml \
+.venv/bin/fauxform run --config examples/notes/notes.yaml \
   --input samples/generated/notes_fallback.pdf --out /tmp/fm_notes_fb \
   --seed 7 --allow-unrecognized
 ```

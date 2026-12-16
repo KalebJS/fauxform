@@ -10,9 +10,9 @@ import pymupdf
 import pytest
 import yaml
 
-from formmask_cli import main as cli_main
-from formmask_core import page_to_numpy
-from formmask_registration import register_reference_to_target
+from fauxform_cli import main as cli_main
+from fauxform_core import page_to_numpy
+from fauxform_registration import register_reference_to_target
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "tmpcheck/form_scan.pdf"

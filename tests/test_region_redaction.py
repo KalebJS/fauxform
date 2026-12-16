@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw
 from reportlab.lib.pagesizes import letter
 from reportlab.pdfgen import canvas
 
-from formmask_cli import main as cli_main
+from fauxform_cli import main as cli_main
 
 # PyMuPDF coordinate box (origin top-left). ReportLab draws with origin bottom-left,
 # so the helper below flips y values.
