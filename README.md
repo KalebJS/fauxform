@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/banner.png" alt="fauxform — deterministic PDF masking for synthetic test sets" width="100%">
+  <img src="docs/assets/banner.png?v=2" alt="fauxform — deterministic PDF masking for synthetic test sets" width="100%">
 </p>
 
 <p align="center">
@@ -20,7 +20,7 @@ be scored.
 Local-first, deterministic, no services, no network at runtime.
 
 <p align="center">
-  <img src="docs/screenshots/fields.png" alt="fauxform Fields step showing an I-9 reference page with field boxes overlaid and the selected field's editor open" width="100%">
+  <img src="docs/screenshots/fields.png?v=2" alt="fauxform Fields step showing an I-9 reference page with field boxes overlaid and the selected field's editor open" width="100%">
 </p>
 
 <p align="center"><em>Fields: draw and configure boxes in reference-page PDF points on a real I-9, with page types, generators and entity keys edited beside the page.</em></p>
@@ -64,13 +64,13 @@ Page types map each distinct layout to its reference page, and dynamic parse
 policies can be edited per page type.
 
 <p align="center">
-  <img src="docs/screenshots/document.png" alt="fauxform Document step showing a loaded I-9 config, reference PDF details and four page thumbnails with page-type labels" width="100%">
+  <img src="docs/screenshots/document.png?v=2" alt="fauxform Document step showing a loaded I-9 config, reference PDF details and four page thumbnails with page-type labels" width="100%">
 </p>
 
 <p align="center"><em>Document: open a config, inspect the reference PDF and its page labels, then jump to page types or fields.</em></p>
 
 <p align="center">
-  <img src="docs/screenshots/template.png" alt="fauxform Template step for the notes packet showing page-type cards, reference page numbers, field counts and a dynamic redact_all badge" width="100%">
+  <img src="docs/screenshots/template.png?v=2" alt="fauxform Template step for the notes packet showing page-type cards, reference page numbers, field counts and a dynamic redact_all badge" width="100%">
 </p>
 
 <p align="center"><em>Template: five page types for the notes packet with field counts, reference pages and the dynamic parse badge on the notes page.</em></p>
@@ -81,7 +81,7 @@ Test a single reference PDF or run a directory batch; progress and warnings are
 reported per document.
 
 <p align="center">
-  <img src="docs/screenshots/run.png" alt="fauxform Run step showing the I-9 reference selected, run settings, a completed job with 1 of 1 done and a progress table" width="100%">
+  <img src="docs/screenshots/run.png?v=2" alt="fauxform Run step showing the I-9 reference selected, run settings, a completed job with 1 of 1 done and a progress table" width="100%">
 </p>
 
 <p align="center"><em>Run: test the reference PDF with a seed and output directory, then watch per-document status, warnings and output location.</em></p>
@@ -93,19 +93,19 @@ crops for every field, inspects full pages with overlays and exposes the PII
 review queue with suggested entities.
 
 <p align="center">
-  <img src="docs/screenshots/review-fields.png" alt="fauxform Review Field crops tab with verification summary, field status badges and before/after crops of I-9 fields with old to new values" width="100%">
+  <img src="docs/screenshots/review-fields.png?v=2" alt="fauxform Review Field crops tab with verification summary, field status badges and before/after crops of I-9 fields with old to new values" width="100%">
 </p>
 
 <p align="center"><em>Field crops: verification summary, field statuses and before/after crops with old → new values from the I-9 batch.</em></p>
 
 <p align="center">
-  <img src="docs/screenshots/review-pages.png" alt="fauxform Review Page inspector showing the notes packet page 3 before and after with the dynamic parse redaction bar and verification metrics" width="100%">
+  <img src="docs/screenshots/review-pages.png?v=2" alt="fauxform Review Page inspector showing the notes packet page 3 before and after with the dynamic parse redaction bar and verification metrics" width="100%">
 </p>
 
 <p align="center"><em>Page inspector: the notes page before and after its dynamic parse bar, with recognition, registration, parse and verification metrics.</em></p>
 
 <p align="center">
-  <img src="docs/screenshots/review-pii.png" alt="fauxform Review PII queue showing pending candidates and suggested entity cards with member crops and Accept entity buttons" width="100%">
+  <img src="docs/screenshots/review-pii.png?v=2" alt="fauxform Review PII queue showing pending candidates and suggested entity cards with member crops and Accept entity buttons" width="100%">
 </p>
 
 <p align="center"><em>PII queue: advisory candidates grouped into suggested entities (Date, Employee, …) with crops and explicit Accept entity actions.</em></p>
