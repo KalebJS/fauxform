@@ -8,6 +8,7 @@ version = "0.2.0"
 description = "ORB page registration and anchor search for formmask"
 readme = "README.md"
 requires-python = ">=3.11"
+license = { text = "MIT" }
 dependencies = [
   "formmask-core",
   "numpy>=1.24",

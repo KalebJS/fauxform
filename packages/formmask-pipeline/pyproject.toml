@@ -8,6 +8,7 @@ version = "0.2.0"
 description = "Batch orchestration and review artifacts for formmask"
 readme = "README.md"
 requires-python = ">=3.11"
+license = { text = "MIT" }
 dependencies = [
   "formmask-core",
   "formmask-entities",

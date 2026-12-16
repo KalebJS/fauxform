@@ -1,3 +1,15 @@
+<p align="center">
+  <img src="docs/assets/banner.png" alt="formmask — deterministic PDF masking for synthetic test sets" width="100%">
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-60a5fa?style=flat-square" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/python-3.11%2B-f59e0b?style=flat-square&logo=python&logoColor=white" alt="Python 3.11+">
+  <img src="https://img.shields.io/badge/local--first-no%20network%20runtime-22c55e?style=flat-square" alt="Local-first, no network at runtime">
+  <img src="https://img.shields.io/badge/UI-React%20%2B%20Vite-61afef?style=flat-square" alt="React + Vite UI">
+  <img src="https://img.shields.io/badge/API-FastAPI-a78bfa?style=flat-square" alt="FastAPI API">
+</p>
+
 # formmask
 
 Turn a family of identical-layout PDFs (forms, statements, letters) into a
@@ -5,11 +17,98 @@ Turn a family of identical-layout PDFs (forms, statements, letters) into a
 in place with a plausible fake, plus a ground-truth manifest so predictions can
 be scored.
 
-Local-first, no services, no network at runtime.
+Local-first, deterministic, no services, no network at runtime.
+
+<p align="center">
+  <img src="docs/screenshots/fields.png" alt="formmask Fields step showing an I-9 reference page with field boxes overlaid and the selected field's editor open" width="100%">
+</p>
+
+<p align="center"><em>Fields: draw and configure boxes in reference-page PDF points on a real I-9, with page types, generators and entity keys edited beside the page.</em></p>
+
+## What it does
+
+- **One template per layout family** — a version 2 YAML maps page types to
+  reference pages and each field to PDF-point boxes, a kind and a deterministic
+  value generator.
+- **Finds the right page** — recognition walks page-map overrides, text rules,
+  bookmarks/page labels, visible headings, whole-document sequence alignment and
+  an ORB layout fallback; OCR is opt-in and local.
+- **Masks in place without flattening** — text-layer redaction, hybrid local
+  patches, 300-dpi raster inpainting and region signatures; form rules and link
+  annotations survive, while metadata, widgets and non-link annotations are
+  removed.
+- **Dynamic pages** — per-page-type `parse` policies draw a full-region bar or
+  detect/redact spans with OCR and low-confidence fallback; `parse.fallback`
+  handles pages recognition cannot match, with explicit `review_required` records.
+- **PII review is advisory** — `forms`/`regex`/optional Presidio detection queues
+  candidates and grouped entities during runs; nothing is accepted or written to
+  YAML until you explicitly accept it.
+- **Verified output and manifest v2** — every page is checked for removed old
+  values, unchanged outside-field pixels, surviving widgets and metadata; the
+  manifest records reference/target/source boxes, anchors and warnings, and
+  `formmask eval` aggregates reports for CI.
+- **Local API + React SPA** — a loopback-only FastAPI backend and Vite app cover
+  the full Document → Template → Fields → Run → Review workflow, with before/after
+  crops and page inspection.
 
 For the complete user journey — create a template, draw fields, smoke-test,
 run a batch and review the output with either the SPA or the CLI — see
 [`docs/usage.md`](docs/usage.md).
+
+## Screenshots
+
+### Project and template
+
+The SPA starts from an existing config or scaffolds one beside a reference PDF.
+Page types map each distinct layout to its reference page, and dynamic parse
+policies can be edited per page type.
+
+<p align="center">
+  <img src="docs/screenshots/document.png" alt="formmask Document step showing a loaded I-9 config, reference PDF details and four page thumbnails with page-type labels" width="100%">
+</p>
+
+<p align="center"><em>Document: open a config, inspect the reference PDF and its page labels, then jump to page types or fields.</em></p>
+
+<p align="center">
+  <img src="docs/screenshots/template.png" alt="formmask Template step for the notes packet showing page-type cards, reference page numbers, field counts and a dynamic redact_all badge" width="100%">
+</p>
+
+<p align="center"><em>Template: five page types for the notes packet with field counts, reference pages and the dynamic parse badge on the notes page.</em></p>
+
+### Batch runs
+
+Test a single reference PDF or run a directory batch; progress and warnings are
+reported per document.
+
+<p align="center">
+  <img src="docs/screenshots/run.png" alt="formmask Run step showing the I-9 reference selected, run settings, a completed job with 1 of 1 done and a progress table" width="100%">
+</p>
+
+<p align="center"><em>Run: test the reference PDF with a seed and output directory, then watch per-document status, warnings and output location.</em></p>
+
+### Review and verification
+
+Review summarizes verification health and field statuses, shows before/after
+crops for every field, inspects full pages with overlays and exposes the PII
+review queue with suggested entities.
+
+<p align="center">
+  <img src="docs/screenshots/review-fields.png" alt="formmask Review Field crops tab with verification summary, field status badges and before/after crops of I-9 fields with old to new values" width="100%">
+</p>
+
+<p align="center"><em>Field crops: verification summary, field statuses and before/after crops with old → new values from the I-9 batch.</em></p>
+
+<p align="center">
+  <img src="docs/screenshots/review-pages.png" alt="formmask Review Page inspector showing the notes packet page 3 before and after with the dynamic parse redaction bar and verification metrics" width="100%">
+</p>
+
+<p align="center"><em>Page inspector: the notes page before and after its dynamic parse bar, with recognition, registration, parse and verification metrics.</em></p>
+
+<p align="center">
+  <img src="docs/screenshots/review-pii.png" alt="formmask Review PII queue showing pending candidates and suggested entity cards with member crops and Accept entity buttons" width="100%">
+</p>
+
+<p align="center"><em>PII queue: advisory candidates grouped into suggested entities (Date, Employee, …) with crops and explicit Accept entity actions.</em></p>
 
 ## Repository layout
 
@@ -36,7 +135,10 @@ packages/
 tests/                      integration suite
 examples/                   canonical template + multi-page examples
 samples/                    generated fixture PDFs
-docs/                       architecture, design notes and historical specs
+scripts/                    reproducible README screenshot capture
+docs/                       architecture, design notes, assets and screenshots
+  assets/                   logo, banner and README branding
+  screenshots/              captured SPA screenshots
 ```
 
 Dependencies point in one direction:
@@ -675,6 +777,27 @@ and out-of-range verification failures, and stage mask/verify/preprocess.
 The target architecture and remaining pipeline phases are in
 `docs/architecture.md`.
 
+### README screenshots
+
+The screenshots and brand assets are reproducible. The capture script builds a
+clean demo workspace (on macOS `/Users/Shared/formmask-demo`, elsewhere a temp
+directory), generates fixtures and runs for the I-9 and notes-packet examples,
+starts the API and Vite dev server, drives headless Chromium over the DevTools
+protocol and writes 2× PNGs to `docs/screenshots/`:
+
+```bash
+node scripts/capture_screenshots.mjs
+```
+
+It needs `.venv` from `uv sync`, installed `apps/web` dependencies
+(`pnpm --dir apps/web install`), and a Chromium/Chrome binary (set
+`CHROMIUM_BIN` or use Playwright's cached Chromium). Regenerate the banner from
+the SVG source with:
+
+```bash
+rsvg-convert -z 2 docs/assets/banner.svg -o docs/assets/banner.png
+```
+
 ## Limits
 
 See `docs/NOTES.md`. The ones that matter in practice:
@@ -710,3 +833,7 @@ See `docs/NOTES.md`. The ones that matter in practice:
 - The API is backend-only; `GET /` returns a JSON hint, not a page. Run
   `pnpm --dir apps/web run dev` for the UI. `formmask serve` alone does not
   give you an editor.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

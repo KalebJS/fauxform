@@ -8,6 +8,7 @@ version = "0.2.0"
 description = "Page orientation, content crop, deskew and transform mapping for formmask"
 readme = "README.md"
 requires-python = ">=3.11"
+license = { text = "MIT" }
 dependencies = [
   "formmask-core",
   "numpy>=1.24",

@@ -8,6 +8,7 @@ version = "0.2.0"
 description = "Deterministic synthetic value generators for formmask"
 readme = "README.md"
 requires-python = ">=3.11"
+license = { text = "MIT" }
 dependencies = [
   "pillow>=10",
 ]
