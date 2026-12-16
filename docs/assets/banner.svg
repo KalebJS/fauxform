@@ -65,7 +65,7 @@
 
   <!-- Wordmark and tagline -->
   <text x="288" y="202" font-family="'Fira Code', 'JetBrains Mono', Menlo, Consolas, monospace" font-size="78" font-weight="700" letter-spacing="-2">
-    <tspan fill="#f2f4f8">form</tspan><tspan fill="#60a5fa">mask</tspan>
+    <tspan fill="#f2f4f8">faux</tspan><tspan fill="#60a5fa">form</tspan>
   </text>
   <text x="290" y="258" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="24" fill="#a9b2c4">Deterministic PDF masking for synthetic test sets</text>
   <text x="290" y="292" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="24" fill="#a9b2c4">Local-first · one YAML template · manifest v2 ground truth</text>
